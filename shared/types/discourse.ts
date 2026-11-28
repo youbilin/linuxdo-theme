@@ -1,0 +1,320 @@
+export type ThemeMode = 'auto' | 'light' | 'dark';
+export type ExportMdMode = 'op' | 'op-replies' | 'all';
+
+export type LdFeedKind =
+  | 'latest'
+  | 'new'
+  | 'unread'
+  | 'top'
+  | 'category'
+  | 'tag'
+  | 'bookmarks'
+  | 'search';
+
+export type LdTopPeriod = 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'yearly' | 'all';
+
+export interface LdTag {
+  id?: number;
+  name: string;
+  slug: string;
+}
+
+export interface LdCategory {
+  id: number;
+  name: string;
+  slug: string;
+  color: string;
+  text_color: string;
+  parent_category_id: number | null;
+  description_text: string;
+  topic_count: number;
+  read_restricted: boolean;
+  uploaded_logo?: string | null;
+}
+
+export interface LdUserBrief {
+  id: number;
+  username: string;
+  name?: string;
+  avatar_template: string;
+  trust_level?: number;
+  admin?: boolean;
+  moderator?: boolean;
+  flair_name?: string | null;
+}
+
+export interface LdCurrentUser extends LdUserBrief {
+  trust_level: number;
+  unread_notifications: number;
+  unread_high_priority_notifications: number;
+  all_unread_notifications_count: number;
+  new_personal_messages_notifications_count: number;
+  can_create_topic: boolean;
+  can_chat: boolean;
+}
+
+export interface LdTopicListItem {
+  id: number;
+  title: string;
+  slug: string;
+  posts_count: number;
+  reply_count: number;
+  highest_post_number: number;
+  created_at: string;
+  last_posted_at: string;
+  bumped_at: string;
+  views: number;
+  like_count: number;
+  category_id: number;
+  tags: LdTag[];
+  pinned: boolean;
+  closed: boolean;
+  archived: boolean;
+  unseen?: boolean;
+  unread_posts?: number;
+  last_read_post_number?: number;
+  excerpt?: string;
+  has_accepted_answer?: boolean;
+  author: LdUserBrief | null;
+  lastPoster: LdUserBrief | null;
+  archetype?: string;
+}
+
+export interface LdReaction {
+  id: string;
+  type: string;
+  count: number;
+}
+
+export interface LdCurrentReaction {
+  id: string;
+  type: string;
+  can_undo?: boolean;
+}
+
+export interface LdPostItem {
+  id: number;
+  topic_id: number;
+  post_number: number;
+  post_type: number;
+  username: string;
+  name?: string;
+  display_username?: string;
+  avatar_template: string;
+  created_at: string;
+  updated_at?: string;
+  cooked: string;
+  raw?: string;
+  reply_count: number;
+  reply_to_post_number?: number | null;
+  reply_to_user?: { username: string; name?: string; avatar_template?: string } | null;
+  yours?: boolean;
+  can_edit?: boolean;
+  can_delete?: boolean;
+  trust_level?: number;
+  admin?: boolean;
+  moderator?: boolean;
+  staff?: boolean;
+  primary_group_name?: string | null;
+  flair_name?: string | null;
+  reactions: LdReaction[];
+  current_user_reaction: LdCurrentReaction | null;
+  like_count: number;
+  liked: boolean;
+  can_like: boolean;
+  bookmarked: boolean;
+  bookmark_id?: number | null;
+  reads?: number;
+  accepted_answer?: boolean;
+}
+
+export interface LdTopicDetail {
+  id: number;
+  title: string;
+  slug: string;
+  category_id: number;
+  tags: LdTag[];
+  posts_count: number;
+  highest_post_number: number;
+  last_read_post_number?: number;
+  views: number;
+  like_count: number;
+  created_at: string;
+  last_posted_at: string;
+  closed: boolean;
+  archived: boolean;
+  pinned: boolean;
+  archetype?: string;
+  stream: number[];
+  posts: LdPostItem[];
+  can_create_post: boolean;
+  bookmarked?: boolean;
+  participants?: Array<LdUserBrief & { post_count: number }>;
+}
+
+export interface LdNotificationItem {
+  id: number;
+  notification_type: number;
+  read: boolean;
+  high_priority?: boolean;
+  created_at: string;
+  post_number?: number;
+  topic_id?: number;
+  slug?: string;
+  fancy_title?: string;
+  acting_user_avatar_template?: string;
+  acting_user_name?: string;
+  data: {
+    topic_title?: string;
+    original_username?: string;
+    display_username?: string;
+    display_name?: string;
+    badge_name?: string;
+    reaction_icon?: string;
+    count?: number;
+    message?: string;
+  };
+}
+
+export interface LdBookmarkItem {
+  id: number;
+  bookmarkable_id: number;
+  bookmarkable_type: string;
+  topic_id: number;
+  linked_post_number: number;
+  title: string;
+  slug: string;
+  category_id: number;
+  tags: LdTag[];
+  excerpt?: string;
+  name?: string;
+  created_at: string;
+  bumped_at?: string;
+  user?: LdUserBrief;
+}
+
+export interface LdUserSummary {
+  likes_given: number;
+  likes_received: number;
+  days_visited: number;
+  posts_read_count: number;
+  topics_entered: number;
+  topic_count: number;
+  post_count: number;
+  time_read: number;
+  recent_time_read?: number;
+}
+
+export interface LdUserProfile {
+  id: number;
+  username: string;
+  name?: string;
+  avatar_template: string;
+  trust_level: number;
+  admin?: boolean;
+  moderator?: boolean;
+  title?: string | null;
+  bio_cooked?: string;
+  bio_raw?: string;
+  location?: string;
+  website_name?: string;
+  website?: string;
+  created_at?: string;
+  last_seen_at?: string;
+  badge_count?: number;
+  profile_view_count?: number;
+  summary?: LdUserSummary;
+}
+
+export interface LdUserActionItem {
+  action_type: number;
+  created_at: string;
+  excerpt: string;
+  post_number: number;
+  topic_id: number;
+  slug: string;
+  title: string;
+  category_id: number;
+  username: string;
+  avatar_template: string;
+}
+
+export interface LdSearchResult {
+  topics: Array<{
+    id: number;
+    title: string;
+    slug: string;
+    posts_count: number;
+    reply_count: number;
+    views?: number;
+    like_count?: number;
+    category_id: number;
+    tags: LdTag[];
+    created_at: string;
+    last_posted_at?: string;
+    closed?: boolean;
+    archived?: boolean;
+  }>;
+  posts: Array<{
+    id: number;
+    username: string;
+    avatar_template: string;
+    created_at: string;
+    like_count: number;
+    blurb: string;
+    post_number: number;
+    topic_id: number;
+  }>;
+  users: LdUserBrief[];
+  categories: LdCategory[];
+  tags: LdTag[];
+}
+
+export interface KeywordFilterRule {
+  id: string;
+  pattern: string;
+  target: 'title' | 'author' | 'tag' | 'both';
+  isRegex: boolean;
+  enabled: boolean;
+}
+
+export interface ReadingHistoryItem {
+  topicId: number;
+  title: string;
+  slug?: string;
+  authorName: string;
+  categoryId: number;
+  visitedAt: number;
+}
+
+export interface LdSettings {
+  enabled: boolean;
+  theme: ThemeMode;
+  pinnedCategoryIds: number[];
+  hidePinnedTopics: boolean;
+  hideReadTopics: boolean;
+  hideClosedTopics: boolean;
+  autoFoldLongCode: boolean;
+  showTopBarTrustLevel: boolean;
+  defaultMdExportMode: ExportMdMode;
+  topicSheetExpanded: boolean;
+  lowMemoryMode: boolean;
+  syncReadTimings: boolean;
+  keywordFilters: KeywordFilterRule[];
+  blockedUsersLocal: string[];
+  mutedCategoryIds: number[];
+  pollUnreadSeconds: number;
+}
+
+export interface ToastMessage {
+  id: number;
+  text: string;
+  tone?: 'default' | 'success' | 'error' | 'warning';
+}
+
+export interface LdUnreadCounts {
+  all: number;
+  notifications: number;
+  highPriority: number;
+  messages: number;
+}

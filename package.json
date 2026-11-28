@@ -1,0 +1,40 @@
+{
+  "name": "linuxdo-theme",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Modern Userscript theme ecosystem for LINUX DO (Discourse) — Zero-FOUC SPA experience, flagship Apple UI theme & Multi-Theme Monorepo SDK",
+  "keywords": [
+    "linuxdo",
+    "discourse",
+    "userscript",
+    "tampermonkey",
+    "violentmonkey",
+    "scriptcat",
+    "theme",
+    "apple-ui",
+    "preact",
+    "typescript",
+    "vite-plugin-monkey"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "npm run dev:apple-ui",
+    "build": "npm run build:apple-ui",
+    "build:all": "npm run build:apple-ui",
+    "typecheck": "npm run typecheck:apple-ui",
+    "typecheck:all": "npm run typecheck:apple-ui",
+    "dev:apple-ui": "vite --config themes/apple-ui/vite.config.ts",
+    "build:apple-ui": "tsc -p themes/apple-ui/tsconfig.json --noEmit && vite build --config themes/apple-ui/vite.config.ts",
+    "typecheck:apple-ui": "tsc -p themes/apple-ui/tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "preact": "^10.25.4"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.9.3",
+    "typescript": "^5.7.3",
+    "vite": "^6.0.11",
+    "vite-plugin-monkey": "^5.0.4"
+  }
+}

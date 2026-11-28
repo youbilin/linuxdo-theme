@@ -1,0 +1,277 @@
+import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
+import type {
+  LdCurrentUser,
+  LdNotificationItem,
+  LdTopicListItem,
+} from '@ld-shared/types/discourse';
+import {
+  apiMarkNotificationsRead,
+  fetchNotifications,
+  fetchPrivateMessages,
+} from '@ld-shared/services/discourse-api';
+import {
+  formatNotificationDesc,
+  formatRelativeTime,
+  resolveAvatarUrl,
+} from '@ld-shared/utils/format';
+import { IconBell, IconCheck, IconClose, IconMessage } from './Icons';
+
+export type InboxTab = 'all' | 'replies' | 'likes' | 'messages';
+
+interface InboxSheetProps {
+  user: LdCurrentUser | null;
+  initialTab?: InboxTab;
+  onClose: () => void;
+  onOpenTopic: (topicId: number, postNumber?: number) => void;
+  onMarkedAllRead: () => void;
+  onMarkedOneRead: () => void;
+  onToast: (text: string, tone?: 'default' | 'success' | 'error' | 'warning') => void;
+}
+
+export function InboxSheet({
+  user,
+  initialTab = 'all',
+  onClose,
+  onOpenTopic,
+  onMarkedAllRead,
+  onMarkedOneRead,
+  onToast,
+}: InboxSheetProps) {
+  const [tab, setTab] = useState<InboxTab>(initialTab);
+  const [notifications, setNotifications] = useState<LdNotificationItem[]>([]);
+  const [messages, setMessages] = useState<LdTopicListItem[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const loadData = useCallback(async () => {
+    if (!user) return;
+    setLoading(true);
+    try {
+      const [notifs, pms] = await Promise.all([
+        fetchNotifications(50),
+        fetchPrivateMessages(user.username).catch(() => []),
+      ]);
+      setNotifications(notifs);
+      setMessages(pms);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '加载通知失败', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [user, onToast]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  const filteredNotifs = useMemo(() => {
+    if (tab === 'replies') {
+      return notifications.filter((n) => [1, 2, 3, 6, 7, 9].includes(n.notification_type));
+    }
+    if (tab === 'likes') {
+      return notifications.filter((n) => [5, 19, 25].includes(n.notification_type));
+    }
+    return notifications;
+  }, [notifications, tab]);
+
+  const handleMarkAll = async () => {
+    try {
+      await apiMarkNotificationsRead();
+      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+      onMarkedAllRead();
+      onToast('全部通知已标记为已读', 'success');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '操作失败', 'error');
+    }
+  };
+
+  const handleClickNotif = (n: LdNotificationItem) => {
+    if (!n.read) {
+      setNotifications((prev) => prev.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
+      onMarkedOneRead();
+      void apiMarkNotificationsRead(n.id).catch(() => {});
+    }
+    if (n.topic_id) {
+      onClose();
+      onOpenTopic(n.topic_id, n.post_number);
+    }
+  };
+
+  const unreadCount = notifications.filter((n) => !n.read).length;
+
+  return (
+    <div class="ld-sheet-layer is-open">
+      <div class="ld-sheet-scrim" onClick={onClose} />
+      <div class="ld-sheet-panel is-medium" role="dialog" aria-label="通知与私信">
+        <div class="ld-sheet-header">
+          <div class="ld-sheet-header-left">
+            <button type="button" class="ld-icon-btn" onClick={onClose} aria-label="关闭">
+              <IconClose size={17} />
+            </button>
+            <strong style={{ fontSize: '15px' }}>收件箱</strong>
+          </div>
+
+          <div class="ld-sheet-header-right">
+            {unreadCount > 0 && (
+              <button type="button" class="ld-btn ld-btn-secondary ld-btn-sm" onClick={() => void handleMarkAll()}>
+                <IconCheck size={13} />
+                全部已读
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div
+          style={{
+            padding: '10px 18px',
+            borderBottom: '0.5px solid var(--ld-border-hairline)',
+            display: 'flex',
+            gap: '6px',
+            flexWrap: 'wrap',
+          }}
+        >
+          {(
+            [
+              { id: 'all', label: '全部通知' },
+              { id: 'replies', label: '回复与 @我' },
+              { id: 'likes', label: '赞与回应' },
+              { id: 'messages', label: `私信 (${messages.length})` },
+            ] as Array<{ id: InboxTab; label: string }>
+          ).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              class={`ld-chip-btn ${tab === t.id ? 'is-active' : ''}`}
+              onClick={() => setTab(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        <div class="ld-sheet-scroll" style={{ padding: '14px 18px 28px' }}>
+          {loading ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {Array.from({ length: 7 }).map((_, i) => (
+                <div key={i} class="ld-skel" style={{ height: '62px', borderRadius: '12px' }} />
+              ))}
+            </div>
+          ) : tab === 'messages' ? (
+            <div class="ld-grouped-list">
+              {messages.length === 0 ? (
+                <div class="ld-empty">
+                  <IconMessage size={24} />
+                  <div>暂无私信会话</div>
+                </div>
+              ) : (
+                messages.map((pm) => (
+                  <div
+                    key={pm.id}
+                    class="ld-topic-row"
+                    onClick={() => {
+                      onClose();
+                      onOpenTopic(pm.id, pm.last_read_post_number || undefined);
+                    }}
+                  >
+                    <img
+                      class="ld-avatar"
+                      src={resolveAvatarUrl(pm.author?.avatar_template, 72)}
+                      alt=""
+                      width={34}
+                      height={34}
+                    />
+                    <div class="ld-topic-body">
+                      <div class="ld-topic-title-row">
+                        <span class="ld-topic-title" style={{ fontSize: '14px' }}>
+                          {pm.title}
+                        </span>
+                      </div>
+                      <div class="ld-topic-meta">
+                        {pm.author && <span>@{pm.author.username}</span>}
+                        <span>· {formatRelativeTime(pm.last_posted_at || pm.created_at)}</span>
+                        <span>· {pm.posts_count} 条消息</span>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          ) : (
+            <div class="ld-grouped-list">
+              {filteredNotifs.length === 0 ? (
+                <div class="ld-empty">
+                  <IconBell size={24} />
+                  <div>暂时没有相关通知</div>
+                </div>
+              ) : (
+                filteredNotifs.map((n) => {
+                  const actor = n.data.display_username || n.acting_user_name || n.data.original_username || '';
+                  const title = n.fancy_title || n.data.topic_title || '';
+                  const desc = formatNotificationDesc(n.notification_type, n.data as Record<string, unknown>);
+                  return (
+                    <div
+                      key={n.id}
+                      class={`ld-topic-row ${n.read ? 'is-read' : ''}`}
+                      style={{ alignItems: 'flex-start', padding: '12px 14px' }}
+                      onClick={() => handleClickNotif(n)}
+                    >
+                      <img
+                        class="ld-avatar"
+                        src={resolveAvatarUrl(n.acting_user_avatar_template, 72)}
+                        alt={actor}
+                        width={34}
+                        height={34}
+                      />
+                      <div class="ld-topic-body">
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '3px' }}>
+                          {!n.read && (
+                            <span
+                              style={{
+                                width: '7px',
+                                height: '7px',
+                                borderRadius: '50%',
+                                background: 'var(--ld-accent)',
+                                flexShrink: 0,
+                              }}
+                            />
+                          )}
+                          <strong style={{ fontSize: '13.5px' }}>{actor || '系统'}</strong>
+                          <span style={{ fontSize: '12.5px', color: 'var(--ld-text-secondary)' }}>
+                            {desc}
+                          </span>
+                          <span
+                            style={{
+                              marginLeft: 'auto',
+                              fontSize: '11.5px',
+                              color: 'var(--ld-text-tertiary)',
+                              flexShrink: 0,
+                            }}
+                          >
+                            {formatRelativeTime(n.created_at)}
+                          </span>
+                        </div>
+                        {title && (
+                          <div
+                            style={{
+                              fontSize: '13px',
+                              color: 'var(--ld-text-secondary)',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {title}
+                            {n.post_number ? ` · #${n.post_number}` : ''}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

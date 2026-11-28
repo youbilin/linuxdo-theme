@@ -227,3 +227,22 @@ export function IconEdit({ size = 15, class: cls }: IconProps) {
     </svg>
   );
 }
+
+export function IconCoins({ size = 15, class: cls }: IconProps) {
+  return (
+    <svg {...base(size)} class={cls}>
+      <circle cx="9" cy="9" r="6" />
+      <path d="M15.47 10.12A6 6 0 1 1 10.12 15.47" />
+      <path d="M9 6.5v5M7.5 8h3" />
+    </svg>
+  );
+}
+
+export function IconAward({ size = 15, class: cls }: IconProps) {
+  return (
+    <svg {...base(size)} class={cls}>
+      <circle cx="12" cy="8" r="6" />
+      <path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11" />
+    </svg>
+  );
+}

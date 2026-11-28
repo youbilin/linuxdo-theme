@@ -13,7 +13,7 @@ import {
   resolveAvatarUrl,
   stripHtml,
 } from '@ld-shared/utils/format';
-import { IconClose, IconExternal, IconMessage } from './Icons';
+import { IconClose, IconCoins, IconExternal, IconMessage } from './Icons';
 
 interface ProfileSheetProps {
   username: string;
@@ -21,6 +21,7 @@ interface ProfileSheetProps {
   onClose: () => void;
   onOpenTopic: (topicId: number, postNumber?: number) => void;
   onSendMessage: (username: string) => void;
+  onTransferLdc: (username: string) => void;
 }
 
 export function ProfileSheet({
@@ -29,6 +30,7 @@ export function ProfileSheet({
   onClose,
   onOpenTopic,
   onSendMessage,
+  onTransferLdc,
 }: ProfileSheetProps) {
   const [profile, setProfile] = useState<LdUserProfile | null>(null);
   const [tab, setTab] = useState<'topics' | 'replies'>('topics');
@@ -68,17 +70,30 @@ export function ProfileSheet({
           </div>
           <div class="ld-sheet-header-right">
             {currentUser && !isSelf && (
-              <button
-                type="button"
-                class="ld-btn ld-btn-primary ld-btn-sm"
-                onClick={() => {
-                  onClose();
-                  onSendMessage(username);
-                }}
-              >
-                <IconMessage size={13} />
-                发私信
-              </button>
+              <>
+                <button
+                  type="button"
+                  class="ld-btn ld-btn-secondary ld-btn-sm"
+                  onClick={() => {
+                    onClose();
+                    onTransferLdc(username);
+                  }}
+                >
+                  <IconCoins size={13} />
+                  转账 LDC
+                </button>
+                <button
+                  type="button"
+                  class="ld-btn ld-btn-primary ld-btn-sm"
+                  onClick={() => {
+                    onClose();
+                    onSendMessage(username);
+                  }}
+                >
+                  <IconMessage size={13} />
+                  发私信
+                </button>
+              </>
             )}
             <a
               class="ld-icon-btn"

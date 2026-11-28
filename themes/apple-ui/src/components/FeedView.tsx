@@ -161,13 +161,6 @@ export function FeedView({
       >
         隐藏已闭
       </button>
-      <button
-        type="button"
-        class={`ld-chip-btn ${settings.hideReadTopics ? 'is-active' : ''}`}
-        onClick={() => onUpdateSettings({ hideReadTopics: !settings.hideReadTopics })}
-      >
-        只看未读
-      </button>
       {filtered.hiddenCount > 0 && (
         <button
           type="button"

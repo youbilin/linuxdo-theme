@@ -36,6 +36,7 @@ import { TopicSheet } from './components/TopicSheet';
 import { ComposerModal } from './components/ComposerModal';
 import { Spotlight } from './components/Spotlight';
 import { InboxSheet, type InboxTab } from './components/InboxSheet';
+import { EcosystemSheet, type EcosystemTab } from './components/EcosystemSheet';
 import { ProfileSheet } from './components/ProfileSheet';
 import { SettingsModal } from './components/SettingsModal';
 import { Lightbox } from './components/Lightbox';
@@ -86,6 +87,11 @@ export function App() {
     open: initialRoute.inboxOpen,
     tab: initialRoute.inboxTab,
   });
+  const [ecosystemState, setEcosystemState] = useState<{
+    open: boolean;
+    tab: EcosystemTab;
+    transferTo?: string | null;
+  }>({ open: false, tab: 'credit', transferTo: null });
   const [profileUsername, setProfileUsername] = useState<string | null>(initialRoute.profileUsername);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [lightboxState, setLightboxState] = useState<{ images: string[]; index: number } | null>(null);
@@ -380,6 +386,8 @@ export function App() {
           setSettingsOpen(false);
         } else if (inboxState.open) {
           setInboxState((s) => ({ ...s, open: false }));
+        } else if (ecosystemState.open) {
+          setEcosystemState((s) => ({ ...s, open: false, transferTo: null }));
         } else if (profileUsername) {
           setProfileUsername(null);
         } else if (activeTopic) {
@@ -408,7 +416,7 @@ export function App() {
           e.preventDefault();
           updateSettings({ topicSheetExpanded: !settings.topicSheetExpanded });
         }
-      } else if (!spotlightOpen && !composerState.open && !settingsOpen && !inboxState.open && !profileUsername) {
+      } else if (!spotlightOpen && !composerState.open && !settingsOpen && !inboxState.open && !ecosystemState.open && !profileUsername) {
         if (e.key === 'r' || e.key === 'R') {
           e.preventDefault();
           void loadFeed({ force: true });
@@ -435,6 +443,7 @@ export function App() {
     composerState.open,
     settingsOpen,
     inboxState.open,
+    ecosystemState.open,
     profileUsername,
     activeTopic,
     closeTopic,
@@ -463,6 +472,7 @@ export function App() {
         onOpenSpotlight={() => setSpotlightOpen(true)}
         onOpenComposer={() => setComposerState({ open: true, recipient: null })}
         onOpenInbox={() => setInboxState({ open: true, tab: 'all' })}
+        onOpenEcosystem={(tab) => setEcosystemState({ open: true, tab, transferTo: null })}
         onOpenProfile={(uname) => setProfileUsername(uname)}
         onOpenSettings={() => setSettingsOpen(true)}
         onToggleTheme={() =>
@@ -565,6 +575,16 @@ export function App() {
         />
       )}
 
+      {ecosystemState.open && (
+        <EcosystemSheet
+          initialTab={ecosystemState.tab}
+          initialTransferUsername={ecosystemState.transferTo}
+          user={user}
+          onClose={() => setEcosystemState((s) => ({ ...s, open: false, transferTo: null }))}
+          onToast={pushToast}
+        />
+      )}
+
       {profileUsername && (
         <ProfileSheet
           username={profileUsername}
@@ -572,6 +592,9 @@ export function App() {
           onClose={() => setProfileUsername(null)}
           onOpenTopic={openTopic}
           onSendMessage={(uname) => setComposerState({ open: true, recipient: uname })}
+          onTransferLdc={(uname) =>
+            setEcosystemState({ open: true, tab: 'credit', transferTo: uname })
+          }
         />
       )}
 

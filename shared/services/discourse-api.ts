@@ -6,6 +6,7 @@ import type {
   LdNotificationItem,
   LdPostItem,
   LdSearchResult,
+  LdTagSuggestion,
   LdTopicDetail,
   LdTopicListItem,
   LdTopPeriod,
@@ -840,6 +841,7 @@ export async function fetchUserProfile(username: string): Promise<LdUserProfile>
     last_seen_at: typeof u.last_seen_at === 'string' ? u.last_seen_at : undefined,
     badge_count: typeof u.badge_count === 'number' ? u.badge_count : undefined,
     profile_view_count: typeof u.profile_view_count === 'number' ? u.profile_view_count : undefined,
+    gamification_score: typeof u.gamification_score === 'number' ? u.gamification_score : undefined,
     summary: s
       ? {
           likes_given: Number(s.likes_given || 0),
@@ -876,4 +878,39 @@ export async function fetchUserActions(
     username: String(a.username || username),
     avatar_template: String(a.avatar_template || ''),
   }));
+}
+
+export async function searchTags(
+  query: string,
+  opts?: { categoryId?: number | null; limit?: number; selectedTags?: string[]; signal?: AbortSignal }
+): Promise<LdTagSuggestion[]> {
+  const params = new URLSearchParams();
+  params.set('q', query.trim());
+  params.set('limit', String(Math.min(8, opts?.limit ?? 8)));
+  if (opts?.categoryId && opts.categoryId > 0) {
+    params.set('categoryId', String(opts.categoryId));
+  }
+  if (opts?.selectedTags && opts.selectedTags.length > 0) {
+    for (const t of opts.selectedTags) {
+      params.append('selected_tags[]', t);
+    }
+  }
+  const res = await fetchJson<{ results?: Array<Record<string, unknown>> }>(
+    `/tags/filter/search.json?${params.toString()}`,
+    { signal: opts?.signal }
+  );
+  return (res.results || [])
+    .map((r) => {
+      const targetTag = r.target_tag as Record<string, unknown> | null | undefined;
+      const name = String(r.name || r.text || '').trim();
+      const slug = String(r.slug || name).trim();
+      return {
+        id: typeof r.id === 'number' ? r.id : undefined,
+        name,
+        slug,
+        count: Number(r.count || 0),
+        targetTagName: targetTag && typeof targetTag.name === 'string' ? targetTag.name : undefined,
+      };
+    })
+    .filter((t) => Boolean(t.name));
 }

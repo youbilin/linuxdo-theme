@@ -22,9 +22,9 @@ export default defineConfig({
       userscript: {
         name: 'linuxdo-apple-ui',
         namespace: 'https://github.com/youbilin/linuxdo-theme',
-        version: '1.0.0',
+        version: '1.1.0',
         description:
-          'Minimalist Apple-inspired SPA theme for LINUX DO (Discourse): Ceramic Light & Obsidian Dark, Liquid Glass TopBar, iPadOS floating reading sheet, Discourse reactions & bookmarks, native image paste upload, Spotlight search (⌘K), unified notifications & PMs, Trust Level profile & Zero-FOUC first paint.',
+          'Minimalist Apple-inspired SPA theme for LINUX DO (Discourse): Ceramic Light & Obsidian Dark, Liquid Glass TopBar, iPadOS floating reading sheet, Discourse reactions & bookmarks, tag autocomplete, LDC Credit wallet & transfer, Connect Trust Level progress, native image paste upload & Spotlight search (⌘K).',
         author: 'youbilin',
         license: 'MIT',
         homepageURL: 'https://github.com/youbilin/linuxdo-theme',
@@ -50,6 +50,7 @@ export default defineConfig({
         ],
         icon: 'https://cdn3.ldstatic.com/original/4X/c/c/d/ccd8c210609d498cbeb3d5201d4c259348447562.png',
         'run-at': 'document-start',
+        connect: ['credit.linux.do', 'connect.linux.do'],
         grant: [
           'unsafeWindow',
           'GM_getValue',
@@ -57,6 +58,7 @@ export default defineConfig({
           'GM_deleteValue',
           'GM_registerMenuCommand',
           'GM_addStyle',
+          'GM_xmlhttpRequest',
         ],
       },
       build: {

@@ -19,6 +19,14 @@ export interface LdTag {
   slug: string;
 }
 
+export interface LdTagSuggestion {
+  id?: number;
+  name: string;
+  slug: string;
+  count: number;
+  targetTagName?: string;
+}
+
 export interface LdCategory {
   id: number;
   name: string;
@@ -223,7 +231,75 @@ export interface LdUserProfile {
   last_seen_at?: string;
   badge_count?: number;
   profile_view_count?: number;
+  gamification_score?: number;
   summary?: LdUserSummary;
+}
+
+export interface LdCreditUserInfo {
+  id: string;
+  username: string;
+  nickname: string;
+  trust_level: number;
+  avatar_url: string;
+  total_receive: string;
+  total_payment: string;
+  total_transfer?: string;
+  total_community: string;
+  community_balance: string;
+  available_balance: string;
+  pending_balance: string;
+  pay_score: number;
+  is_pay_key: boolean;
+  is_admin: boolean;
+  remain_quota: string;
+  pay_level: number;
+  daily_limit: number | null;
+}
+
+export interface LdCreditDailyStat {
+  date: string;
+  income: string;
+  expense: string;
+}
+
+export interface LdCreditMyRank {
+  user_id: number;
+  rank: number;
+  available_balance: string;
+}
+
+export interface LdCreditSnapshot {
+  loggedIn: boolean;
+  user: LdCreditUserInfo | null;
+  dailyStats: LdCreditDailyStat[];
+  myRank: LdCreditMyRank | null;
+  gamificationScore: number | null;
+  errorMsg?: string;
+  fetchedAt: number;
+}
+
+export interface LdConnectMetric {
+  label: string;
+  current: number;
+  target: number;
+  currentText: string;
+  targetText: string;
+  met: boolean;
+  desc?: string;
+}
+
+export interface LdConnectTrustProgress {
+  loggedIn: boolean;
+  title: string;
+  subtitle: string;
+  achieved: boolean;
+  badgeText: string;
+  summaryNote: string;
+  activityRings: LdConnectMetric[];
+  engagementBars: LdConnectMetric[];
+  complianceQuotas: LdConnectMetric[];
+  complianceVetos: Array<{ label: string; desc: string; value: string; met: boolean }>;
+  fetchedAt: number;
 }
 
 export interface LdUserActionItem {

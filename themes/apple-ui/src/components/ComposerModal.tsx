@@ -1,6 +1,12 @@
-import { useMemo, useRef, useState } from 'preact/hooks';
-import type { LdCategory } from '@ld-shared/types/discourse';
-import { apiCreateTopic, apiUploadImage } from '@ld-shared/services/discourse-api';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { LdCategory, LdTagSuggestion } from '@ld-shared/types/discourse';
+import {
+  apiCreateTopic,
+  apiUploadImage,
+  isAbortError,
+  searchTags,
+} from '@ld-shared/services/discourse-api';
+import { formatCompactCount } from '@ld-shared/utils/format';
 import { loadDraft, saveDraft } from '@ld-shared/services/storage';
 import { IconClose, IconImage, IconSend } from './Icons';
 
@@ -26,12 +32,19 @@ export function ComposerModal({
 
   const [title, setTitle] = useState('');
   const [categoryId, setCategoryId] = useState<number>(defaultCategoryId || 4);
-  const [tagsRaw, setTagsRaw] = useState('');
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [tagQuery, setTagQuery] = useState('');
+  const [tagSuggestions, setTagSuggestions] = useState<LdTagSuggestion[]>([]);
+  const [tagMenuOpen, setTagMenuOpen] = useState(false);
+  const [tagLoading, setTagLoading] = useState(false);
+  const [tagActiveIdx, setTagActiveIdx] = useState(0);
+
   const [recipient, setRecipient] = useState(targetRecipient || '');
   const [body, setBody] = useState(() => loadDraft(draftKey));
   const [submitting, setSubmitting] = useState(false);
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const tagBoxRef = useRef<HTMLDivElement>(null);
 
   const groupedCategories = useMemo(() => {
     const parents = categories.filter((c) => c.parent_category_id === null);
@@ -45,6 +58,73 @@ export function ComposerModal({
     }
     return out;
   }, [categories]);
+
+  // Fetch matching Discourse tags whenever tag picker is open or query/category changes
+  useEffect(() => {
+    if (isPm || !tagMenuOpen) return;
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(() => {
+      setTagLoading(true);
+      void searchTags(tagQuery, {
+        categoryId,
+        limit: 8,
+        selectedTags,
+        signal: ctrl.signal,
+      })
+        .then((list) => {
+          const picked = new Set(selectedTags.map((s) => s.toLowerCase()));
+          const filtered = list.filter((t) => {
+            const actual = (t.targetTagName || t.name).toLowerCase();
+            return !picked.has(actual);
+          });
+          setTagSuggestions(filtered);
+          setTagActiveIdx(0);
+        })
+        .catch((err) => {
+          if (!isAbortError(err)) setTagSuggestions([]);
+        })
+        .finally(() => {
+          if (!ctrl.signal.aborted) setTagLoading(false);
+        });
+    }, 160);
+
+    return () => {
+      window.clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [isPm, tagMenuOpen, tagQuery, categoryId, selectedTags]);
+
+  // Close tag dropdown on outside click
+  useEffect(() => {
+    if (!tagMenuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (tagBoxRef.current && !tagBoxRef.current.contains(e.target as Node)) {
+        setTagMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [tagMenuOpen]);
+
+  const addTag = (rawName: string) => {
+    const clean = rawName.replace(/^#/, '').trim();
+    if (!clean) return;
+    if (selectedTags.some((t) => t.toLowerCase() === clean.toLowerCase())) {
+      setTagQuery('');
+      return;
+    }
+    if (selectedTags.length >= 5) {
+      onToast('最多可添加 5 个标签', 'warning');
+      return;
+    }
+    setSelectedTags((prev) => [...prev, clean]);
+    setTagQuery('');
+    setTagActiveIdx(0);
+  };
+
+  const removeTag = (tag: string) => {
+    setSelectedTags((prev) => prev.filter((t) => t !== tag));
+  };
 
   const uploadFile = async (file: File) => {
     setUploading(true);
@@ -69,15 +149,15 @@ export function ComposerModal({
     }
     setSubmitting(true);
     try {
-      const tags = tagsRaw
-        .split(/[\s,，]+/)
-        .map((s) => s.replace(/^#/, '').trim())
-        .filter(Boolean);
+      const finalTags = [...selectedTags];
+      const leftover = tagQuery.replace(/^#/, '').trim();
+      if (leftover && !finalTags.includes(leftover)) finalTags.push(leftover);
+
       const res = await apiCreateTopic({
         title: title.trim(),
         raw: body.trim(),
         categoryId,
-        tags,
+        tags: finalTags,
         targetRecipients: isPm ? recipient.trim() : undefined,
       });
       saveDraft(draftKey, '');
@@ -100,10 +180,10 @@ export function ComposerModal({
           </button>
         </div>
 
-        <div class="ld-settings-body" style={{ gap: '12px' }}>
+        <div class="ld-settings-body" style={{ gap: '12px', overflow: 'visible' }}>
           <input
             class="ld-input"
-            style={{ height: '40px', fontSize: '15px', fontWeight: 600 }}
+            style={{ width: '100%', height: '42px', fontSize: '15px', fontWeight: 600 }}
             placeholder={isPm ? '私信标题…' : '输入清晰简洁的话题标题…'}
             value={title}
             onInput={(e) => setTitle((e.target as HTMLInputElement).value)}
@@ -113,15 +193,16 @@ export function ComposerModal({
           {isPm ? (
             <input
               class="ld-input"
+              style={{ width: '100%' }}
               placeholder="收件人用户名（多个用英文逗号分隔）"
               value={recipient}
               onInput={(e) => setRecipient((e.target as HTMLInputElement).value)}
             />
           ) : (
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'flex-start' }}>
               <select
                 class="ld-select"
-                style={{ minWidth: '210px', flex: '0 0 auto' }}
+                style={{ minWidth: '210px', height: '38px', flex: '0 0 auto' }}
                 value={categoryId}
                 onChange={(e) => setCategoryId(Number((e.target as HTMLSelectElement).value))}
               >
@@ -131,13 +212,103 @@ export function ComposerModal({
                   </option>
                 ))}
               </select>
-              <input
-                class="ld-input"
-                style={{ flex: 1, minWidth: '180px' }}
-                placeholder="标签（可选，空格或逗号分隔，如 claude codex）"
-                value={tagsRaw}
-                onInput={(e) => setTagsRaw((e.target as HTMLInputElement).value)}
-              />
+
+              {/* Real-time Discourse Tag Picker */}
+              <div ref={tagBoxRef} class="ld-tag-picker">
+                <div
+                  class="ld-tag-picker-field"
+                  onClick={() => setTagMenuOpen(true)}
+                >
+                  {selectedTags.map((tag) => (
+                    <span key={tag} class="ld-tag-selected">
+                      #{tag}
+                      <button
+                        type="button"
+                        aria-label={`移除标签 ${tag}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          removeTag(tag);
+                        }}
+                      >
+                        <IconClose size={11} />
+                      </button>
+                    </span>
+                  ))}
+                  <input
+                    class="ld-tag-picker-input"
+                    placeholder={selectedTags.length === 0 ? '搜索并选择标签（如 人工智能、开源）…' : '继续添加标签…'}
+                    value={tagQuery}
+                    onFocus={() => setTagMenuOpen(true)}
+                    onInput={(e) => {
+                      setTagQuery((e.target as HTMLInputElement).value);
+                      setTagMenuOpen(true);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'ArrowDown') {
+                        e.preventDefault();
+                        setTagActiveIdx((i) => Math.min(tagSuggestions.length - 1, i + 1));
+                      } else if (e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        setTagActiveIdx((i) => Math.max(0, i - 1));
+                      } else if (e.key === 'Enter' || e.key === ',') {
+                        e.preventDefault();
+                        const pick = tagSuggestions[tagActiveIdx];
+                        if (pick) {
+                          addTag(pick.targetTagName || pick.name);
+                        } else if (tagQuery.trim()) {
+                          addTag(tagQuery);
+                        }
+                      } else if (e.key === 'Backspace' && !tagQuery && selectedTags.length > 0) {
+                        removeTag(selectedTags[selectedTags.length - 1]);
+                      } else if (e.key === 'Escape') {
+                        setTagMenuOpen(false);
+                      }
+                    }}
+                  />
+                </div>
+
+                {tagMenuOpen && (
+                  <div class="ld-tag-dropdown" role="listbox" aria-label="匹配标签">
+                    {tagLoading && tagSuggestions.length === 0 ? (
+                      <div class="ld-tag-dropdown-empty">正在搜索匹配标签…</div>
+                    ) : tagSuggestions.length === 0 ? (
+                      <div class="ld-tag-dropdown-empty">
+                        {tagQuery.trim() ? '未找到匹配的已有标签' : '暂无推荐标签'}
+                      </div>
+                    ) : (
+                      tagSuggestions.map((item, idx) => {
+                        const target = item.targetTagName || item.name;
+                        return (
+                          <button
+                            key={`${item.slug}-${item.name}`}
+                            type="button"
+                            role="option"
+                            aria-selected={idx === tagActiveIdx}
+                            class={`ld-tag-option ${idx === tagActiveIdx ? 'is-active' : ''}`}
+                            onMouseEnter={() => setTagActiveIdx(idx)}
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              addTag(target);
+                            }}
+                          >
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                              <strong>#{item.name}</strong>
+                              {item.targetTagName && item.targetTagName !== item.name && (
+                                <span style={{ fontSize: '11.5px', color: 'var(--ld-accent)' }}>
+                                  → {item.targetTagName}
+                                </span>
+                              )}
+                            </span>
+                            <span class="ld-num" style={{ fontSize: '11.5px', color: 'var(--ld-text-tertiary)' }}>
+                              {formatCompactCount(item.count)}
+                            </span>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 

@@ -16,9 +16,11 @@ import {
 } from '@ld-shared/utils/format';
 import { fetchUserProfile } from '@ld-shared/services/discourse-api';
 import {
+  IconAward,
   IconBell,
   IconBookmark,
   IconChevronDown,
+  IconCoins,
   IconExternal,
   IconFlame,
   IconMoon,
@@ -41,6 +43,7 @@ interface TopBarProps {
   onOpenSpotlight: () => void;
   onOpenComposer: () => void;
   onOpenInbox: () => void;
+  onOpenEcosystem: (tab: 'credit' | 'connect') => void;
   onOpenProfile: (username: string) => void;
   onOpenSettings: () => void;
   onToggleTheme: () => void;
@@ -59,6 +62,7 @@ export function TopBar({
   onOpenSpotlight,
   onOpenComposer,
   onOpenInbox,
+  onOpenEcosystem,
   onOpenProfile,
   onOpenSettings,
   onToggleTheme,
@@ -192,24 +196,6 @@ export function TopBar({
               <IconFlame size={13} />
               热门
             </button>
-            {user && (
-              <>
-                <button
-                  type="button"
-                  class={`ld-seg-item ${feedKind === 'new' ? 'is-active' : ''}`}
-                  onClick={() => onSelectFeed('new', null)}
-                >
-                  新帖
-                </button>
-                <button
-                  type="button"
-                  class={`ld-seg-item ${feedKind === 'unread' ? 'is-active' : ''}`}
-                  onClick={() => onSelectFeed('unread', null)}
-                >
-                  未读
-                </button>
-              </>
-            )}
             {pinnedCategories.map((cat) => (
               <button
                 key={cat.id}
@@ -246,6 +232,19 @@ export function TopBar({
             <span>搜索</span>
             <span class="ld-kbd">⌘K</span>
           </button>
+
+          {user && (
+            <button
+              type="button"
+              class="ld-chip-btn"
+              style={{ height: '32px', padding: '0 10px', gap: '5px' }}
+              onClick={() => onOpenEcosystem('credit')}
+              title="LDC 积分钱包与转账 (credit.linux.do)"
+            >
+              <IconCoins size={14} />
+              <span>LDC</span>
+            </button>
+          )}
 
           {user && user.can_create_topic && (
             <button
@@ -312,7 +311,17 @@ export function TopBar({
                 height={26}
               />
               {settings.showTopBarTrustLevel && tl && (
-                <span class={`ld-tl-badge is-${tl.tone}`}>{tl.short}</span>
+                <span
+                  class={`ld-tl-badge is-${tl.tone}`}
+                  title="查看社区等级升级进度 (connect.linux.do)"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setAccountOpen(false);
+                    onOpenEcosystem('connect');
+                  }}
+                >
+                  {tl.short}
+                </span>
               )}
             </button>
           ) : (
@@ -460,6 +469,35 @@ export function TopBar({
                 </div>
               </div>
             )}
+
+            <button
+              type="button"
+              class="ld-menu-item"
+              onClick={() => {
+                setAccountOpen(false);
+                onOpenEcosystem('connect');
+              }}
+            >
+              <span class="ld-menu-item-left">
+                <IconAward size={15} />
+                社区等级进度 (Connect)
+              </span>
+              {tl && <span class={`ld-tl-badge is-${tl.tone}`}>{tl.short}</span>}
+            </button>
+
+            <button
+              type="button"
+              class="ld-menu-item"
+              onClick={() => {
+                setAccountOpen(false);
+                onOpenEcosystem('credit');
+              }}
+            >
+              <span class="ld-menu-item-left">
+                <IconCoins size={15} />
+                LDC 积分与转账 (Credit)
+              </span>
+            </button>
 
             <button
               type="button"

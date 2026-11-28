@@ -33,6 +33,12 @@
 ### ⌘K 全局 Spotlight 搜索（本地模糊 + 实时 `/search.json`）
 ![Spotlight Search](docs/screenshots/apple-ui/05-spotlight.png)
 
+### 社区专属生态：Connect 信任等级进度（Apple Fitness 风格）
+![Connect Trust Level](docs/screenshots/apple-ui/10-connect-level.png)
+
+### 发帖 Discourse 标签实时联想与同义词解析
+![Composer Tags](docs/screenshots/apple-ui/09-composer-tags.png)
+
 ### Obsidian Dark 深色信息流与阅读浮层
 ![Obsidian Dark Feed](docs/screenshots/apple-ui/07-feed-dark.png)
 ![Obsidian Dark Topic Sheet](docs/screenshots/apple-ui/08-topic-sheet-dark.png)
@@ -48,7 +54,10 @@
   - 实时接入 `/session/current.json`、`/site.json`、`/latest.json`、`/top.json`、`/new.json`、`/unread.json`、`/c/{slug}/{id}.json`、`/tag/{slug}.json` 与 `/u/{username}/bookmarks.json`。
   - 原生支持 `discourse-reactions` 表情回应切换与多表情面板、`post_stream.stream[]` 分页加载与 `#楼层` 直达、主帖与楼层书签、原帖编辑（`PUT /posts/{id}.json`）。
   - 支持自动上报 `/topics/timings` 阅读进度与阅读时长，保持官方已读计数与 **TL3 活跃等级统计**准确同步。
-  - 底部弹性回复框与新建话题/私信弹窗支持 `Ctrl+V` 剪贴板直传图片至 LINUX DO 原生图床（`POST /uploads.json`）。
+  - 底部弹性回复框与新建话题/私信弹窗支持 **Discourse 实时标签联想** 与 `Ctrl+V` 剪贴板直传图片至 LINUX DO 原生图床（`POST /uploads.json`）。
+- **LINUX DO 生态深度集成**：
+  - **LDC 积分钱包 & 转账（`credit.linux.do`）**：直连展示当前余额、在途积分、今日剩余额度、Leaderboard 点数与排名、累计/近 7 日收入与支出统计趋势，并支持自动校验收款人 UID 的 LDC 快捷转账（也可从任意用户主页一键发起转账）。
+  - **社区等级升级进度（`connect.linux.do`）**：点击顶栏 `TL` 徽章即可弹出 Apple Fitness 风格环形进度与进度条，实时查看访问天数、浏览话题/帖子、回复与获赞、合规红线等升级指标。
 - **高性能与隐私安全**：并发请求池上限 4、字节预算 LRU TTL 缓存、请求去重、`content-visibility: auto` 长列表渲染、重型弹层按需条件挂载，以及一键开启的省内存模式。
 - **随时一键还原**：按 `Alt+Shift+O` 或通过油猴插件菜单 / 账号浮层随时切回原版 Discourse 界面。
 

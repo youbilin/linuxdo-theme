@@ -29,6 +29,7 @@ import {
   isAbortError,
 } from '@ld-shared/services/discourse-api';
 import { buildFeedRouteUrl, parseCurrentRoute, resolveTheme } from '@ld-shared/router/routes';
+import { fetchMyChatChannels } from '@ld-shared/services/chat-api';
 import { filterTopicList } from '@ld-shared/services/filters';
 import { useUnreadCounts } from '@ld-shared/hooks/useUnreadCounts';
 import { TopBar } from './components/TopBar';
@@ -37,6 +38,7 @@ import { TopicSheet } from './components/TopicSheet';
 import { ComposerModal } from './components/ComposerModal';
 import { Spotlight } from './components/Spotlight';
 import { InboxSheet, type InboxTab } from './components/InboxSheet';
+import { ChatSheet } from './components/ChatSheet';
 import { EcosystemSheet, type EcosystemTab } from './components/EcosystemSheet';
 import { ProfileSheet } from './components/ProfileSheet';
 import { SettingsModal } from './components/SettingsModal';
@@ -88,6 +90,16 @@ export function App() {
     open: initialRoute.inboxOpen,
     tab: initialRoute.inboxTab,
   });
+  const [chatState, setChatState] = useState<{
+    open: boolean;
+    username?: string | null;
+    channelId?: number | null;
+  }>({
+    open: initialRoute.chatOpen,
+    username: null,
+    channelId: initialRoute.chatChannelId ?? null,
+  });
+  const [chatUnreadCount, setChatUnreadCount] = useState(0);
   const [ecosystemState, setEcosystemState] = useState<{
     open: boolean;
     tab: EcosystemTab;
@@ -149,6 +161,11 @@ export function App() {
       .then(([u, cats]) => {
         setUser(u);
         setCategories(cats);
+        if (u) {
+          void fetchMyChatChannels()
+            .then((res) => setChatUnreadCount(res.totalUnread))
+            .catch(() => {});
+        }
       })
       .catch(() => {});
   }, []);
@@ -323,6 +340,7 @@ export function App() {
       setTopPeriod(r.topPeriod);
       setProfileUsername(r.profileUsername);
       setInboxState({ open: r.inboxOpen, tab: r.inboxTab });
+      setChatState({ open: r.chatOpen, username: null, channelId: r.chatChannelId ?? null });
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -414,6 +432,8 @@ export function App() {
           setSettingsOpen(false);
         } else if (inboxState.open) {
           setInboxState((s) => ({ ...s, open: false }));
+        } else if (chatState.open) {
+          setChatState({ open: false, username: null, channelId: null });
         } else if (ecosystemState.open) {
           setEcosystemState((s) => ({ ...s, open: false, transferTo: null }));
         } else if (profileUsername) {
@@ -444,7 +464,7 @@ export function App() {
           e.preventDefault();
           updateSettings({ topicSheetExpanded: !settings.topicSheetExpanded });
         }
-      } else if (!spotlightOpen && !composerState.open && !settingsOpen && !inboxState.open && !ecosystemState.open && !profileUsername) {
+      } else if (!spotlightOpen && !composerState.open && !settingsOpen && !inboxState.open && !chatState.open && !ecosystemState.open && !profileUsername) {
         if (e.key === 'r' || e.key === 'R') {
           e.preventDefault();
           void loadFeed({ force: true });
@@ -471,6 +491,7 @@ export function App() {
     composerState.open,
     settingsOpen,
     inboxState.open,
+    chatState.open,
     ecosystemState.open,
     profileUsername,
     activeTopic,
@@ -496,9 +517,11 @@ export function App() {
         feedKind={feedKind}
         activeCategoryId={activeCategoryId}
         unreadCounts={unreadCounts}
+        chatUnreadCount={chatUnreadCount}
         onSelectFeed={(kind, catId) => navigateFeed(kind, catId ?? null)}
         onOpenSpotlight={() => setSpotlightOpen(true)}
         onOpenComposer={() => setComposerState({ open: true, recipient: null })}
+        onOpenChat={() => setChatState({ open: true, username: null, channelId: null })}
         onOpenInbox={() => setInboxState({ open: true, tab: 'all' })}
         onOpenEcosystem={(tab) => setEcosystemState({ open: true, tab, transferTo: null })}
         onOpenProfile={(uname) => setProfileUsername(uname)}
@@ -600,8 +623,23 @@ export function App() {
           initialTab={inboxState.tab}
           onClose={() => setInboxState((s) => ({ ...s, open: false }))}
           onOpenTopic={openTopic}
+          onOpenChat={() => setChatState({ open: true, username: null, channelId: null })}
           onMarkedAllRead={clearAllUnread}
           onMarkedOneRead={decrementOne}
+          onToast={pushToast}
+        />
+      )}
+
+      {chatState.open && (
+        <ChatSheet
+          user={user}
+          initialUsername={chatState.username}
+          initialChannelId={chatState.channelId}
+          onClose={() => setChatState({ open: false, username: null, channelId: null })}
+          onOpenProfile={(uname) => setProfileUsername(uname)}
+          onOpenTopic={openTopic}
+          onOpenImages={(images, index) => setLightboxState({ images, index })}
+          onUnreadTotalChange={setChatUnreadCount}
           onToast={pushToast}
         />
       )}
@@ -622,6 +660,7 @@ export function App() {
           currentUser={user}
           onClose={() => setProfileUsername(null)}
           onOpenTopic={openTopic}
+          onStartChat={(uname) => setChatState({ open: true, username: uname, channelId: null })}
           onSendMessage={(uname) => setComposerState({ open: true, recipient: uname })}
           onTransferLdc={(uname) =>
             setEcosystemState({ open: true, tab: 'credit', transferTo: uname })

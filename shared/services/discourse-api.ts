@@ -917,13 +917,19 @@ export async function apiEditPost(postId: number, raw: string, topicId?: number)
   return normalizePost((res.post || res) as Record<string, unknown>);
 }
 
-export async function apiUploadImage(file: File): Promise<{ url: string; short_url?: string; markdown: string }> {
+export async function apiUploadImage(file: File): Promise<{
+  id: number;
+  url: string;
+  short_url?: string;
+  markdown: string;
+}> {
   const form = new FormData();
   form.append('upload_type', 'composer');
   form.append('type', 'composer');
   form.append('synchronous', 'true');
   form.append('files[]', file, file.name || `image-${Date.now()}.png`);
   const res = await mutateJson<Record<string, unknown>>('/uploads.json?client_id=ld-apple-ui', 'POST', form);
+  const id = Number(res.id || 0);
   const url = String(res.url || res.short_url || '');
   const shortUrl = typeof res.short_url === 'string' ? res.short_url : url;
   const w = Number(res.width || 0);
@@ -931,6 +937,7 @@ export async function apiUploadImage(file: File): Promise<{ url: string; short_u
   const alt = (file.name || 'image').replace(/\.[^.]+$/, '');
   const dims = w > 0 && h > 0 ? `|${w}x${h}` : '';
   return {
+    id,
     url,
     short_url: shortUrl,
     markdown: `![${alt}${dims}](${shortUrl})`,

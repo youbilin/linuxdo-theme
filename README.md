@@ -49,7 +49,8 @@
 
 ## 核心特性（专为 LINUX DO / Discourse 原生构建）
 
-- **Zero-FOUC 预绘保护**：`@run-at document-start` 同步接管背景色与画布，杜绝原版页面闪屏；遇到 `/login`、`/signup`、`/auth/*`、`/admin`、`/chat`、`/my/preferences` 与 Cloudflare 验证页自动退让，绝不干扰鉴权流程。
+- **Zero-FOUC 预绘保护**：`@run-at document-start` 同步接管背景色与画布，杜绝原版页面闪屏；遇到 `/login`、`/signup`、`/auth/*`、`/admin`、`/my/preferences` 与 Cloudflare 验证页自动退让，绝不干扰鉴权流程。
+- **Apple Messages 风格实时聊天（原生 Chat API）**：内置双栏悬浮聊天面板，支持私聊会话（DM）、公开频道浏览与一键加入、实时轮询新消息、图片粘贴上传、消息引用回复、表情回应与本人消息撤回；在任意用户个人主页可直接点击「聊天」一键开启实时私聊，无需跳回原生 `/chat`。
 - **完整 Discourse JSON 能力**：
   - 实时接入 `/session/current.json`、`/site.json`、`/latest.json`、`/top.json`、`/new.json`、`/unread.json`、`/c/{slug}/{id}.json`、`/tag/{slug}.json` 与 `/u/{username}/bookmarks.json`。
   - 原生支持 `discourse-reactions` 表情回应切换（动态同步站点启用表情、独立主赞按钮与 CSRF 自动刷新重试）、`discourse-boosts` 快捷短回复与气泡撤回、`post_stream.stream[]` 分页加载与 `#楼层` 直达、主帖与楼层书签、原帖编辑（`PUT /posts/{id}.json`）。

@@ -421,3 +421,66 @@ export interface LdUnreadCounts {
   highPriority: number;
   messages: number;
 }
+
+export interface LdChatUser {
+  id: number;
+  username: string;
+  name?: string;
+  avatar_template: string;
+}
+
+export interface LdChatChannel {
+  id: number;
+  title: string;
+  unicode_title: string;
+  slug: string;
+  description?: string;
+  status: string;
+  chatable_type: 'Category' | 'DirectMessage' | string;
+  category_color?: string;
+  memberships_count: number;
+  unread_count: number;
+  mention_count: number;
+  dm_users: LdChatUser[];
+  last_message?: {
+    id: number;
+    message: string;
+    cooked: string;
+    created_at: string;
+    user?: LdChatUser;
+  } | null;
+  following?: boolean;
+}
+
+export interface LdChatUpload {
+  id: number;
+  url: string;
+  short_url?: string;
+  original_filename?: string;
+  width?: number;
+  height?: number;
+}
+
+export interface LdChatReaction {
+  emoji: string;
+  count: number;
+  reacted: boolean;
+}
+
+export interface LdChatMessage {
+  id: number;
+  chat_channel_id: number;
+  message: string;
+  cooked: string;
+  created_at: string;
+  deleted_at?: string | null;
+  edited?: boolean;
+  user: LdChatUser;
+  in_reply_to?: {
+    id: number;
+    excerpt: string;
+    user: LdChatUser;
+  } | null;
+  reactions: LdChatReaction[];
+  uploads: LdChatUpload[];
+}

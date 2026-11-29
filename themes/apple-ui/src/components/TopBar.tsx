@@ -23,6 +23,7 @@ import {
   IconCoins,
   IconExternal,
   IconFlame,
+  IconMessage,
   IconMoon,
   IconPlus,
   IconSearch,
@@ -39,9 +40,11 @@ interface TopBarProps {
   feedKind: LdFeedKind;
   activeCategoryId: number | null;
   unreadCounts: LdUnreadCounts;
+  chatUnreadCount: number;
   onSelectFeed: (kind: LdFeedKind, categoryId?: number | null) => void;
   onOpenSpotlight: () => void;
   onOpenComposer: () => void;
+  onOpenChat: () => void;
   onOpenInbox: () => void;
   onOpenEcosystem: (tab: 'credit' | 'connect') => void;
   onOpenProfile: (username: string) => void;
@@ -58,9 +61,11 @@ export function TopBar({
   feedKind,
   activeCategoryId,
   unreadCounts,
+  chatUnreadCount,
   onSelectFeed,
   onOpenSpotlight,
   onOpenComposer,
+  onOpenChat,
   onOpenInbox,
   onOpenEcosystem,
   onOpenProfile,
@@ -262,6 +267,23 @@ export function TopBar({
             <button
               type="button"
               class="ld-icon-btn"
+              onClick={onOpenChat}
+              title="实时聊天 (Chat)"
+              aria-label="实时聊天"
+            >
+              <IconMessage size={16} />
+              {chatUnreadCount > 0 && (
+                <span class="ld-badge-dot ld-num">
+                  {chatUnreadCount > 99 ? '99+' : chatUnreadCount}
+                </span>
+              )}
+            </button>
+          )}
+
+          {user && (
+            <button
+              type="button"
+              class="ld-icon-btn"
               onClick={onOpenInbox}
               title="通知与私信"
               aria-label="通知与私信"
@@ -353,10 +375,17 @@ export function TopBar({
                   <IconBookmark size={13} />
                   我的书签
                 </button>
-                <a class="ld-chip-btn" href="/chat" title="进入原生 Discourse 聊天">
-                  原生 Chat
-                  <IconExternal size={12} />
-                </a>
+                <button
+                  type="button"
+                  class="ld-chip-btn"
+                  onClick={() => {
+                    setMegaOpen(false);
+                    onOpenChat();
+                  }}
+                >
+                  <IconMessage size={13} />
+                  实时聊天
+                </button>
               </div>
             )}
 

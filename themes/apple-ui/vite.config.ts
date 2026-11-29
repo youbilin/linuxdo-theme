@@ -22,9 +22,9 @@ export default defineConfig({
       userscript: {
         name: 'linuxdo-apple-ui',
         namespace: 'https://github.com/youbilin/linuxdo-theme',
-        version: '1.2.0',
+        version: '1.3.0',
         description:
-          'Minimalist Apple-inspired SPA theme for LINUX DO (Discourse): Ceramic Light & Obsidian Dark, Liquid Glass TopBar, iPadOS floating reading sheet, Discourse reactions, Boost quick-reply & bookmarks, tag autocomplete, LDC Credit wallet & transfer, Connect Trust Level progress, native image paste upload & Spotlight search (⌘K).',
+          'Minimalist Apple-inspired SPA theme for LINUX DO (Discourse): Ceramic Light & Obsidian Dark, Liquid Glass TopBar, iPadOS floating reading sheet, Apple Messages-style Chat (DM & channels), Discourse reactions, Boost quick-reply & bookmarks, tag autocomplete, LDC Credit wallet & transfer, Connect Trust Level progress, native image paste upload & Spotlight search (⌘K).',
         author: 'youbilin',
         license: 'MIT',
         homepageURL: 'https://github.com/youbilin/linuxdo-theme',
@@ -38,7 +38,6 @@ export default defineConfig({
           'https://linux.do/session/*',
           'https://linux.do/auth/*',
           'https://linux.do/admin*',
-          'https://linux.do/chat*',
           'https://linux.do/my/preferences*',
           'https://linux.do/u/*/preferences*',
           'https://www.linux.do/login*',
@@ -46,7 +45,6 @@ export default defineConfig({
           'https://www.linux.do/session/*',
           'https://www.linux.do/auth/*',
           'https://www.linux.do/admin*',
-          'https://www.linux.do/chat*',
         ],
         icon: 'https://cdn3.ldstatic.com/original/4X/c/c/d/ccd8c210609d498cbeb3d5201d4c259348447562.png',
         'run-at': 'document-start',

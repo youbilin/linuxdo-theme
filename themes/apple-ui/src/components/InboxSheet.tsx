@@ -23,6 +23,7 @@ interface InboxSheetProps {
   initialTab?: InboxTab;
   onClose: () => void;
   onOpenTopic: (topicId: number, postNumber?: number) => void;
+  onOpenChat: () => void;
   onMarkedAllRead: () => void;
   onMarkedOneRead: () => void;
   onToast: (text: string, tone?: 'default' | 'success' | 'error' | 'warning') => void;
@@ -33,6 +34,7 @@ export function InboxSheet({
   initialTab = 'all',
   onClose,
   onOpenTopic,
+  onOpenChat,
   onMarkedAllRead,
   onMarkedOneRead,
   onToast,
@@ -93,6 +95,9 @@ export function InboxSheet({
     if (n.topic_id) {
       onClose();
       onOpenTopic(n.topic_id, n.post_number);
+    } else if (n.notification_type === 29 || n.notification_type === 30) {
+      onClose();
+      onOpenChat();
     }
   };
 

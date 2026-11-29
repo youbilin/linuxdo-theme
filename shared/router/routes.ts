@@ -6,7 +6,6 @@ export const EXCLUDED_PREFIXES = [
   '/session/',
   '/auth/',
   '/admin',
-  '/chat',
   '/my/preferences',
   '/safe-mode',
   '/invites',
@@ -30,6 +29,8 @@ export interface ParsedLdRoute {
   profileUsername: string | null;
   inboxOpen: boolean;
   inboxTab: 'all' | 'replies' | 'messages';
+  chatOpen: boolean;
+  chatChannelId?: number | null;
 }
 
 export function resolveTheme(mode: ThemeMode): 'light' | 'dark' {
@@ -53,7 +54,17 @@ export function parseCurrentRoute(): ParsedLdRoute {
     profileUsername: null,
     inboxOpen: false,
     inboxTab: 'all',
+    chatOpen: false,
+    chatChannelId: null,
   };
+
+  // Chat route: /chat or /chat/c/{slug}/{channelId}
+  if (path === '/chat' || path.startsWith('/chat/')) {
+    base.chatOpen = true;
+    const chMatch = /^\/chat\/c\/(?:[^/]+\/)?(\d+)/i.exec(path);
+    if (chMatch) base.chatChannelId = parseInt(chMatch[1], 10);
+    return base;
+  }
 
   // Topic route: /t/{slug}/{id} or /t/{slug}/{id}/{postNumber} or /t/{id}
   const tMatch = /^\/t\/(?:[^/]+\/)?(\d+)(?:\/(\d+))?/i.exec(path);

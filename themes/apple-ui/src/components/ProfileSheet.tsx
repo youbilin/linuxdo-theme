@@ -13,13 +13,14 @@ import {
   resolveAvatarUrl,
   stripHtml,
 } from '@ld-shared/utils/format';
-import { IconClose, IconCoins, IconExternal, IconMessage } from './Icons';
+import { IconClose, IconCoins, IconExternal, IconMessage, IconSend } from './Icons';
 
 interface ProfileSheetProps {
   username: string;
   currentUser: LdCurrentUser | null;
   onClose: () => void;
   onOpenTopic: (topicId: number, postNumber?: number) => void;
+  onStartChat: (username: string) => void;
   onSendMessage: (username: string) => void;
   onTransferLdc: (username: string) => void;
 }
@@ -29,6 +30,7 @@ export function ProfileSheet({
   currentUser,
   onClose,
   onOpenTopic,
+  onStartChat,
   onSendMessage,
   onTransferLdc,
 }: ProfileSheetProps) {
@@ -84,14 +86,26 @@ export function ProfileSheet({
                 </button>
                 <button
                   type="button"
-                  class="ld-btn ld-btn-primary ld-btn-sm"
+                  class="ld-btn ld-btn-secondary ld-btn-sm"
                   onClick={() => {
                     onClose();
                     onSendMessage(username);
                   }}
                 >
-                  <IconMessage size={13} />
+                  <IconSend size={13} />
                   发私信
+                </button>
+                <button
+                  type="button"
+                  class="ld-btn ld-btn-primary ld-btn-sm"
+                  onClick={() => {
+                    onClose();
+                    onStartChat(username);
+                  }}
+                  title={`与 @${username} 实时私聊 (Chat)`}
+                >
+                  <IconMessage size={13} />
+                  聊天
                 </button>
               </>
             )}

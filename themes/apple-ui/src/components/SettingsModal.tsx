@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'preact/hooks';
+import { useFocusTrap } from '@ld-shared/hooks/useFocusTrap';
 import type {
   ExportMdMode,
   KeywordFilterRule,
@@ -95,9 +96,11 @@ export function SettingsModal({
     setNewUser('');
   };
 
+  const cardRef = useFocusTrap<HTMLDivElement>(true);
+
   return (
     <div class="ld-modal-layer" onClick={onClose}>
-      <div class="ld-modal-card is-wide" onClick={(e) => e.stopPropagation()}>
+      <div ref={cardRef} class="ld-modal-card is-wide" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
         <div class="ld-sheet-header">
           <strong style={{ fontSize: '15px' }}>LINUX DO Apple UI 偏好设置</strong>
           <button type="button" class="ld-icon-btn" onClick={onClose} aria-label="关闭设置">

@@ -453,7 +453,9 @@ export const TopBar = memo(function TopBar({
         <>
           <div class="ld-popover-backdrop" onClick={() => setAccountOpen(false)} />
           <div
-            class="ld-popover"
+            class="ld-popover ld-account-popover"
+            role="menu"
+            aria-label="账号菜单"
             style={{ top: `${accountPos.top}px`, right: `${accountPos.right}px`, width: '276px' }}
           >
             <div class="ld-account-head">

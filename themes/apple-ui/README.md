@@ -50,5 +50,62 @@
 | `F` | 帖内关键词搜索或输入 `#楼层号` 回车直达 |
 | `S` | 一键导出当前话题为 Markdown 文件 |
 | `R` | 刷新当前信息流 |
+| `T` | 切换明暗主题 |
 | `Esc` | 逐层关闭灯箱 / 弹窗 / 浮层 |
 | `Alt + Shift + O` | 立即停用 Apple UI 并切回原版 Discourse |
+
+---
+
+## 设计与实现约定
+
+这一节记录 Apple UI 与 `shared/` SDK 的分工，改动前先读 [架构说明](../../docs/ARCHITECTURE.md)。
+
+**数据与交互在 `shared/hooks/`，本目录只负责视觉**
+
+| 能力 | 来源 |
+| --- | --- |
+| 列表加载 / 取消 / 分页 / 书签 | `useFeedController` |
+| auto/light/dark + 低内存 | `useThemeMode` |
+| 单例键盘监听与分层 Esc | `useKeyboardCascade` |
+| 弹层焦点（入焦 / Tab 循环 / 归位） | `useFocusTrap` |
+| toast 队列 | `useToasts` |
+| 通知 / 聊天未读 | `useUnreadCounts` / `useChatUnread` |
+| 文档标题、顶栏滚动态 | `useDocumentChrome` |
+
+**DOM 契约**（`shared/theme/dom.ts` 靠这两个标记定位，不猜类名）
+
+```tsx
+<div id="ld-apple-root" data-ld-theme-root="" data-theme={resolvedTheme}>
+  <main class="ld-main-scroll" data-ld-scroller="">…</main>
+</div>
+```
+
+`data-ld-theme-root` 承载 `data-scrolled`，`data-ld-scroller` 是滚动监听与焦点归位的落点。改结构时保留这两个属性，否则顶栏投影与 Esc 关闭后的焦点回收会失效。
+
+**样式分层**（`src/styles/shell.css` 只做 `@import`，顺序即层叠顺序）
+
+```text
+tokens → base → controls → topbar → popovers → feed → sheet → prose
+       → modal → lightbox-toast → inpost-tagpicker → ecosystem → chat → responsive
+```
+
+**两套颜色令牌**
+
+- `--ld-accent`：填充、描边、图标。
+- `--ld-accent-ink`：**画在 `--ld-accent-soft` 之上的文字**。主色文字放在自身 11% 底色上只有约 4.03:1，不达标；墨色 `#005bb8`（暗色 `#6fb5ff`）可以到 5.6–6.3:1。
+
+**已固化的无障碍基线**
+
+- 所有 11px–13px 辅助文字对比度 ≥ 4.5:1（浅色 4.66–16.8，深色 5.2–6.3）。
+- 话题行是 `role="link"` + `tabIndex=0`，Enter/Space 打开，`:focus-visible` 有 2px 内描边。
+- 每个浮层 `role="dialog"` + `aria-modal="true"` + 可访问名，并挂 `useFocusTrap`。
+- 手机端用 `env(safe-area-inset-*)` 与 `100dvh`；列表行在 700px 以下把统计并进 meta 行，行高从 111–135px 降到 66–87px。
+
+**回归验收**
+
+```bash
+npm run check
+npm run build:apple-ui
+npm run dev:smoke -- --theme=apple-ui   # 16 步真实点击
+npm run dev:a11y  -- --theme=apple-ui   # 对比度 / 焦点 / Tab 逃逸
+```

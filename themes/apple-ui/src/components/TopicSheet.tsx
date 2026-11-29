@@ -34,6 +34,8 @@ import {
   IconExternal,
   IconSearch,
 } from './Icons';
+import { useFocusTrap } from '@ld-shared/hooks/useFocusTrap';
+import { TopicSheetHeader, InPostSearch } from './topic/TopicSheetHeader';
 import { TopicPostCard } from './TopicPostCard';
 import { ReplyDock, type ReplyTarget } from './ReplyDock';
 
@@ -798,6 +800,10 @@ export function TopicSheet({
     });
   }, []);
 
+  const panelRef = useFocusTrap<HTMLDivElement>(Boolean(topicId), {
+    initialFocus: '.ld-icon-btn',
+  });
+
   const opPost = posts.find((p) => p.post_number === 1) || posts[0];
   const category = detail ? categoryMap.get(detail.category_id) : undefined;
   const canReplyTopic = Boolean(detail && user && detail.can_create_post && !detail.closed && !detail.archived);
@@ -806,150 +812,48 @@ export function TopicSheet({
     <div class={`ld-sheet-layer ${topicId ? 'is-open' : ''}`} aria-hidden={!topicId}>
       <div class="ld-sheet-scrim" onClick={onClose} />
       <div
+        ref={panelRef}
         class={`ld-sheet-panel ${settings.topicSheetExpanded ? 'is-expanded' : ''}`}
         role="dialog"
+        aria-modal="true"
         aria-label={detail?.title || '话题阅读'}
       >
-        <div class="ld-sheet-header">
-          <div class="ld-sheet-header-left">
-            <button type="button" class="ld-icon-btn" onClick={onClose} title="关闭 (Esc)">
-              <IconClose size={17} />
-            </button>
-            <button
-              type="button"
-              class="ld-icon-btn"
-              disabled={!hasPrev}
-              onClick={onPrevTopic}
-              title="上一篇 ([)"
-            >
-              <IconChevronUp size={16} />
-            </button>
-            <button
-              type="button"
-              class="ld-icon-btn"
-              disabled={!hasNext}
-              onClick={onNextTopic}
-              title="下一篇 (])"
-            >
-              <IconChevronDown size={16} />
-            </button>
-          </div>
+        <TopicSheetHeader
+          detail={detail}
+          posts={posts}
+          opPost={opPost}
+          category={category}
+          settings={settings}
+          stickyTitle={showStickyTitle}
+          searchOpen={searchOpen}
+          onlyOp={onlyOp}
+          hasPrev={hasPrev}
+          hasNext={hasNext}
+          progressRef={progressRef}
+          onClose={onClose}
+          onPrevTopic={onPrevTopic}
+          onNextTopic={onNextTopic}
+          onToggleSearch={() => {
+            setSearchOpen((v) => !v);
+            later(40, () => searchInputRef.current?.focus());
+          }}
+          onToggleOnlyOp={() => setOnlyOp((v) => !v)}
+          onToggleBookmark={handleToggleBookmark}
+          onToggleExpand={onToggleExpand}
+          onToast={onToast}
+        />
 
-          <div class={`ld-sheet-header-title ${showStickyTitle ? 'is-visible' : ''}`}>
-            {detail?.title || ''}
-          </div>
-
-          <div class="ld-sheet-header-right">
-            <button
-              type="button"
-              class={`ld-icon-btn ${searchOpen ? 'is-active' : ''}`}
-              onClick={() => {
-                setSearchOpen((v) => !v);
-                later(40, () => searchInputRef.current?.focus());
-              }}
-              title="帖内搜索或跳转楼层 (F)"
-            >
-              <IconSearch size={15} />
-            </button>
-            <button
-              type="button"
-              class={`ld-chip-btn ${onlyOp ? 'is-active' : ''}`}
-              onClick={() => setOnlyOp((v) => !v)}
-              title="只看楼主发言"
-            >
-              只看楼主
-            </button>
-            {opPost && (
-              <button
-                type="button"
-                class={`ld-icon-btn ${opPost.bookmarked ? 'is-active' : ''}`}
-                onClick={() => void handleToggleBookmark(opPost)}
-                title={opPost.bookmarked ? '取消书签' : '收藏到书签'}
-              >
-                <IconBookmark size={15} filled={opPost.bookmarked} />
-              </button>
-            )}
-            {detail && (
-              <button
-                type="button"
-                class="ld-icon-btn"
-                onClick={() => {
-                  const md = buildTopicMarkdown(detail, posts, settings.defaultMdExportMode, category);
-                  downloadMarkdown(detail.title, md);
-                  onToast('已导出 Markdown 文件', 'success');
-                }}
-                title="导出 Markdown (S)"
-              >
-                <IconDownload size={15} />
-              </button>
-            )}
-            <button
-              type="button"
-              class={`ld-icon-btn ${settings.topicSheetExpanded ? 'is-active' : ''}`}
-              onClick={onToggleExpand}
-              title="切换阅读宽幅 (W)"
-            >
-              <IconExpand size={15} />
-            </button>
-            {detail && (
-              <a
-                class="ld-icon-btn"
-                href={`/t/${detail.slug}/${detail.id}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                title="新标签页打开原帖"
-              >
-                <IconExternal size={15} />
-              </a>
-            )}
-          </div>
-
-          <div ref={progressRef} class="ld-progress-line" />
-        </div>
-
-        {/* In-topic search & floor jumper */}
-        {searchOpen && (
-          <div class="ld-inpost-search">
-            <IconSearch size={14} />
-            <input
-              ref={searchInputRef}
-              class="ld-input"
-              style={{ flex: 1, height: '30px' }}
-              placeholder="输入关键词筛选楼层，或输入 #楼层号（如 #25）回车直达…"
-              value={searchTerm}
-              onInput={(e) => setSearchTerm((e.target as HTMLInputElement).value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  const m = /^#?(\d+)$/.exec(searchTerm.trim());
-                  if (m) void jumpToFloor(parseInt(m[1], 10));
-                }
-              }}
-            />
-            {/^#?\d+$/.test(searchTerm.trim()) && (
-              <button
-                type="button"
-                class="ld-btn ld-btn-primary ld-btn-sm"
-                onClick={() => {
-                  const m = /^#?(\d+)$/.exec(searchTerm.trim());
-                  if (m) void jumpToFloor(parseInt(m[1], 10));
-                }}
-              >
-                跳转
-              </button>
-            )}
-            <button
-              type="button"
-              class="ld-icon-btn"
-              style={{ width: '28px', height: '28px' }}
-              onClick={() => {
-                setSearchOpen(false);
-                setSearchTerm('');
-              }}
-            >
-              <IconClose size={14} />
-            </button>
-          </div>
-        )}
+        <InPostSearch
+          open={searchOpen}
+          term={searchTerm}
+          inputRef={searchInputRef}
+          onChange={setSearchTerm}
+          onJump={(floor) => void jumpToFloor(floor)}
+          onClose={() => {
+            setSearchOpen(false);
+            setSearchTerm('');
+          }}
+        />
 
         {/* Scrollable Content */}
         <div ref={scrollRef} class="ld-sheet-scroll" onScroll={handleScroll}>

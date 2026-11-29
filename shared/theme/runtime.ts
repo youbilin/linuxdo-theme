@@ -38,14 +38,21 @@ export const DEFAULT_LOGO_FULL =
 
 export const DEFAULT_SITE_ORIGIN = 'https://linux.do';
 
+/**
+ * Neutral fallback runtime.
+ *
+ * Nothing theme-specific may live here: `configureThemeRuntime()` is the only
+ * source of a theme's identity, and a placeholder id keeps a mis-ordered import
+ * from silently inheriting another theme's prefixes or storage namespace.
+ */
 const BASE_RUNTIME: LdThemeRuntime = {
-  id: 'apple-ui',
-  displayName: 'LINUX DO Apple UI',
+  id: 'unconfigured',
+  displayName: 'Unconfigured Theme',
   version: '0.0.0',
-  classPrefix: 'ld-apple',
-  mountId: 'ld-apple-host',
-  storagePrefix: 'ld_apple',
-  uploadClientId: 'ld-apple-ui',
+  classPrefix: 'ld-theme',
+  mountId: 'ld-theme-host',
+  storagePrefix: 'ld_theme',
+  uploadClientId: 'ld-theme',
   siteOrigin: DEFAULT_SITE_ORIGIN,
   brand: {
     name: 'LINUX DO',

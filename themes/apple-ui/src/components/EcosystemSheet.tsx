@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
+import { useFocusTrap } from '@ld-shared/hooks/useFocusTrap';
 import type {
   LdConnectTrustProgress,
   LdCreditSnapshot,
@@ -221,10 +222,12 @@ export function EcosystemSheet({
   const isLoading = tab === 'credit' ? creditLoading : connectLoading;
   const externalUrl = tab === 'credit' ? 'https://credit.linux.do/home' : 'https://connect.linux.do/';
 
+  const panelRef = useFocusTrap<HTMLDivElement>(true, { initialFocus: '.ld-icon-btn' });
+
   return (
     <div class="ld-sheet-layer is-open">
       <div class="ld-sheet-scrim" onClick={onClose} />
-      <div class="ld-sheet-panel is-medium" role="dialog" aria-label="LINUX DO 社区生态">
+      <div ref={panelRef} class="ld-sheet-panel is-medium" role="dialog" aria-modal="true" aria-label="LINUX DO 社区生态">
         <div class="ld-sheet-header">
           <div class="ld-sheet-header-left">
             <button type="button" class="ld-icon-btn" onClick={onClose} aria-label="关闭">

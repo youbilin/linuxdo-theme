@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { useFocusTrap } from '@ld-shared/hooks/useFocusTrap';
 import type {
   LdCurrentUser,
   LdUserActionItem,
@@ -59,10 +60,12 @@ export function ProfileSheet({
   const tl = profile ? formatTrustLevel(profile.trust_level) : null;
   const isSelf = currentUser?.username.toLowerCase() === username.toLowerCase();
 
+  const panelRef = useFocusTrap<HTMLDivElement>(true, { initialFocus: '.ld-icon-btn' });
+
   return (
     <div class="ld-sheet-layer is-open">
       <div class="ld-sheet-scrim" onClick={onClose} />
-      <div class="ld-sheet-panel is-medium" role="dialog" aria-label={`@${username} 主页`}>
+      <div ref={panelRef} class="ld-sheet-panel is-medium" role="dialog" aria-modal="true" aria-label={`@${username} 主页`}>
         <div class="ld-sheet-header">
           <div class="ld-sheet-header-left">
             <button type="button" class="ld-icon-btn" onClick={onClose} aria-label="关闭">

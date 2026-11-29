@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { usePolling } from '@ld-shared/hooks/usePolling';
+import { useFocusTrap } from '@ld-shared/hooks/useFocusTrap';
 import type {
   LdChatChannel,
   LdChatMessage,
@@ -27,6 +28,8 @@ import {
   resolveAvatarUrl,
   stripHtml,
 } from '@ld-shared/utils/format';
+import { ChatMessageRow } from './chat/ChatMessageRow';
+import { ChatChannelList, getDmPartner, getChannelDisplayName } from './chat/ChatChannelList';
 import {
   IconChevronUp,
   IconClose,
@@ -52,26 +55,7 @@ interface ChatSheetProps {
   onToast: (text: string, tone?: 'default' | 'success' | 'error' | 'warning') => void;
 }
 
-const QUICK_CHAT_REACTIONS = ['heart', '+1', 'laughing'];
 const MAX_LIVE_MESSAGES = 600;
-
-function getDmPartner(channel: LdChatChannel, meUsername?: string): LdChatUser | null {
-  if (channel.chatable_type !== 'DirectMessage') return null;
-  const me = (meUsername || '').toLowerCase();
-  return (
-    channel.dm_users.find((u) => u.username.toLowerCase() !== me) ||
-    channel.dm_users[0] ||
-    null
-  );
-}
-
-function getChannelDisplayName(channel: LdChatChannel, meUsername?: string): string {
-  const partner = getDmPartner(channel, meUsername);
-  if (partner) {
-    return partner.name || partner.username;
-  }
-  return channel.unicode_title || channel.title || `频道 #${channel.id}`;
-}
 
 function mergeMessages(
   prev: LdChatMessage[],
@@ -538,6 +522,8 @@ export function ChatSheet({
     }
   };
 
+  const chatPanelRef = useFocusTrap<HTMLDivElement>(true, { initialFocus: '.ld-icon-btn' });
+
   const activePartner = activeChannel ? getDmPartner(activeChannel, user?.username) : null;
   const activeTitle = activeChannel ? getChannelDisplayName(activeChannel, user?.username) : '选择一个会话';
   const joinedPublicIds = useMemo(() => new Set(publicChannels.map((c) => c.id)), [publicChannels]);
@@ -549,8 +535,10 @@ export function ChatSheet({
     <div class="ld-sheet-layer is-open">
       <div class="ld-sheet-scrim" onClick={onClose} />
       <div
+        ref={chatPanelRef}
         class={`ld-sheet-panel is-chat ${mobileShowStage ? 'is-mobile-stage' : ''}`}
         role="dialog"
+        aria-modal="true"
         aria-label="LINUX DO 聊天"
       >
         <div class="ld-chat-shell">
@@ -640,175 +628,24 @@ export function ChatSheet({
             </div>
 
             {/* Channel / DM List */}
+            {/* Channel / DM List */}
             <div class="ld-chat-side-list">
-              {sidebarMode === 'my' ? (
-                loadingChannels && allMyChannels.length === 0 ? (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '10px' }}>
-                    {Array.from({ length: 6 }).map((_, idx) => (
-                      <div key={idx} class="ld-skel" style={{ height: '52px', borderRadius: '12px' }} />
-                    ))}
-                  </div>
-                ) : (
-                  <>
-                    <div class="ld-chat-section-label">私聊会话 ({dmChannels.length})</div>
-                    {dmChannels.length === 0 ? (
-                      <div class="ld-chat-side-empty">暂无私聊，点击右上角 + 或去对方主页发起</div>
-                    ) : (
-                      dmChannels.map((ch) => {
-                        const partner = getDmPartner(ch, user?.username);
-                        const name = getChannelDisplayName(ch, user?.username);
-                        const preview = ch.last_message
-                          ? stripHtml(ch.last_message.cooked || ch.last_message.message).slice(0, 42)
-                          : '';
-                        return (
-                          <button
-                            key={ch.id}
-                            type="button"
-                            class={`ld-chat-item ${activeChannelId === ch.id ? 'is-active' : ''}`}
-                            onClick={() => {
-                              setActiveChannelId(ch.id);
-                              setMobileShowStage(true);
-                            }}
-                          >
-                            <img
-                              class="ld-avatar"
-                              src={resolveAvatarUrl(partner?.avatar_template, 72)}
-                              alt={name}
-                              width={36}
-                              height={36}
-                              loading="lazy"
-                            />
-                            <div class="ld-chat-item-body">
-                              <div class="ld-chat-item-top">
-                                <span class="ld-chat-item-name">{name}</span>
-                                {ch.last_message?.created_at && (
-                                  <span class="ld-chat-item-time">
-                                    {formatRelativeTime(ch.last_message.created_at)}
-                                  </span>
-                                )}
-                              </div>
-                              <div class="ld-chat-item-sub">
-                                <span class="ld-chat-item-preview">{preview || `@${partner?.username || ''}`}</span>
-                                {ch.unread_count > 0 && (
-                                  <span class="ld-chat-unread-pill ld-num">
-                                    {ch.unread_count > 99 ? '99+' : ch.unread_count}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </button>
-                        );
-                      })
-                    )}
-
-                    <div class="ld-chat-section-label" style={{ marginTop: '10px' }}>
-                      公开频道 ({publicChannels.length})
-                    </div>
-                    {publicChannels.length === 0 ? (
-                      <div class="ld-chat-side-empty">暂未加入公开频道，可切换「发现频道」浏览</div>
-                    ) : (
-                      publicChannels.map((ch) => {
-                        const preview = ch.last_message
-                          ? stripHtml(ch.last_message.cooked || ch.last_message.message).slice(0, 42)
-                          : ch.description || '';
-                        return (
-                          <button
-                            key={ch.id}
-                            type="button"
-                            class={`ld-chat-item ${activeChannelId === ch.id ? 'is-active' : ''}`}
-                            onClick={() => {
-                              setActiveChannelId(ch.id);
-                              setMobileShowStage(true);
-                            }}
-                          >
-                            <span
-                              class="ld-chat-ch-badge"
-                              style={{
-                                backgroundColor: ch.category_color ? `#${ch.category_color}22` : 'var(--ld-accent-soft)',
-                                color: ch.category_color ? `#${ch.category_color}` : 'var(--ld-accent)',
-                              }}
-                            >
-                              #
-                            </span>
-                            <div class="ld-chat-item-body">
-                              <div class="ld-chat-item-top">
-                                <span class="ld-chat-item-name">{ch.unicode_title || ch.title}</span>
-                                {ch.last_message?.created_at && (
-                                  <span class="ld-chat-item-time">
-                                    {formatRelativeTime(ch.last_message.created_at)}
-                                  </span>
-                                )}
-                              </div>
-                              <div class="ld-chat-item-sub">
-                                <span class="ld-chat-item-preview">{preview || `${ch.memberships_count} 位成员`}</span>
-                                {ch.unread_count > 0 && (
-                                  <span class="ld-chat-unread-pill ld-num">
-                                    {ch.unread_count > 99 ? '99+' : ch.unread_count}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </button>
-                        );
-                      })
-                    )}
-                  </>
-                )
-              ) : loadingBrowse ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '10px' }}>
-                  {Array.from({ length: 5 }).map((_, idx) => (
-                    <div key={idx} class="ld-skel" style={{ height: '58px', borderRadius: '12px' }} />
-                  ))}
-                </div>
-              ) : browseChannels.length === 0 ? (
-                <div class="ld-chat-side-empty">暂无可加入的公开频道</div>
-              ) : (
-                browseChannels.map((ch) => {
-                  const joined = joinedPublicIds.has(ch.id) || ch.following;
-                  return (
-                    <div key={ch.id} class="ld-chat-browse-card">
-                      <div style={{ minWidth: 0, flex: 1 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <span
-                            class="ld-cat-dot"
-                            style={{ backgroundColor: `#${ch.category_color || '0071e3'}` }}
-                          />
-                          <strong style={{ fontSize: '13.5px' }}>{ch.unicode_title || ch.title}</strong>
-                        </div>
-                        {ch.description && (
-                          <div class="ld-chat-item-preview" style={{ marginTop: '3px' }}>
-                            {ch.description}
-                          </div>
-                        )}
-                        <div style={{ fontSize: '11px', color: 'var(--ld-text-tertiary)', marginTop: '3px' }}>
-                          {ch.memberships_count} 人已加入
-                        </div>
-                      </div>
-                      {joined ? (
-                        <button
-                          type="button"
-                          class="ld-btn ld-btn-secondary ld-btn-sm"
-                          onClick={() => {
-                            setSidebarMode('my');
-                            setActiveChannelId(ch.id);
-                            setMobileShowStage(true);
-                          }}
-                        >
-                          进入
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          class="ld-btn ld-btn-primary ld-btn-sm"
-                          onClick={() => void handleJoinChannel(ch)}
-                        >
-                          加入
-                        </button>
-                      )}
-                    </div>
-                  );
-                })
-              )}
+              <ChatChannelList
+                mode={sidebarMode}
+                loadingChannels={loadingChannels}
+                loadingBrowse={loadingBrowse}
+                activeChannelId={activeChannelId}
+                dmChannels={dmChannels}
+                publicChannels={publicChannels}
+                browseChannels={browseChannels}
+                joinedPublicIds={joinedPublicIds}
+                meUsername={user?.username}
+                onSelect={(id) => {
+                  setActiveChannelId(id);
+                  setMobileShowStage(true);
+                }}
+                onJoin={(ch) => void handleJoinChannel(ch)}
+              />
             </div>
           </aside>
 
@@ -957,159 +794,24 @@ export function ChatSheet({
                       <div>还没有消息，打个招呼吧</div>
                     </div>
                   ) : (
-                    messages.map((msg, idx) => {
-                      const prev = idx > 0 ? messages[idx - 1] : null;
-                      const isMine = Boolean(
-                        user && msg.user.username.toLowerCase() === user.username.toLowerCase()
-                      );
-                      const prevTs = prev ? Date.parse(prev.created_at) : 0;
-                      const curTs = Date.parse(msg.created_at);
-                      const grouped =
-                        Boolean(prev) &&
-                        prev!.user.username === msg.user.username &&
-                        Number.isFinite(curTs - prevTs) &&
-                        curTs - prevTs < 5 * 60_000;
-
-                      return (
-                        <div
-                          key={msg.id}
-                          class={`ld-chat-msg ${isMine ? 'is-mine' : 'is-other'} ${grouped ? 'is-grouped' : ''}`}
-                        >
-                          {!isMine && (
-                            <div class="ld-chat-msg-avatar-col">
-                              {!grouped && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    onClose();
-                                    onOpenProfile(msg.user.username);
-                                  }}
-                                  title={`@${msg.user.username}`}
-                                >
-                                  <img
-                                    class="ld-avatar"
-                                    src={resolveAvatarUrl(msg.user.avatar_template, 64)}
-                                    alt={msg.user.username}
-                                    width={30}
-                                    height={30}
-                                    loading="lazy"
-                                  />
-                                </button>
-                              )}
-                            </div>
-                          )}
-
-                          <div class="ld-chat-msg-main">
-                            {!grouped && (
-                              <div class="ld-chat-msg-meta">
-                                {!isMine && (
-                                  <button
-                                    type="button"
-                                    class="ld-chat-msg-author"
-                                    onClick={() => {
-                                      onClose();
-                                      onOpenProfile(msg.user.username);
-                                    }}
-                                  >
-                                    {msg.user.name || msg.user.username}
-                                  </button>
-                                )}
-                                <span title={formatExactTime(msg.created_at)}>
-                                  {formatRelativeTime(msg.created_at)}
-                                </span>
-                                {msg.edited && <span>· 已编辑</span>}
-                              </div>
-                            )}
-
-                            <div class="ld-chat-bubble-wrap">
-                              <div class={`ld-chat-bubble ${isMine ? 'is-mine' : ''}`}>
-                                {msg.in_reply_to && (
-                                  <div class="ld-chat-quote">
-                                    <strong>@{msg.in_reply_to.user.username}</strong>
-                                    <span>{stripHtml(msg.in_reply_to.excerpt).slice(0, 64)}</span>
-                                  </div>
-                                )}
-
-                                {(msg.cooked || msg.message) && (
-                                  <div
-                                    class="ld-chat-cooked"
-                                    dangerouslySetInnerHTML={{
-                                      __html: msg.cooked || msg.message,
-                                    }}
-                                  />
-                                )}
-
-                                {msg.uploads.length > 0 && (
-                                  <div class="ld-chat-uploads">
-                                    {msg.uploads.map((u) => (
-                                      <img
-                                        key={u.id || u.url}
-                                        src={u.url.startsWith('/') ? siteUrl(u.url) : u.url}
-                                        alt={u.original_filename || ''}
-                                        class="ld-chat-upload-img"
-                                        loading="lazy"
-                                      />
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
-
-                              {/* Hover Quick Actions */}
-                              <div class="ld-chat-hover-actions">
-                                {QUICK_CHAT_REACTIONS.map((emoji) => (
-                                  <button
-                                    key={emoji}
-                                    type="button"
-                                    class="ld-chat-act-btn"
-                                    title={emoji}
-                                    onClick={() => void handleReactMessage(msg, emoji)}
-                                  >
-                                    {getReactionEmoji(emoji)}
-                                  </button>
-                                ))}
-                                <button
-                                  type="button"
-                                  class="ld-chat-act-btn"
-                                  title="回复此消息"
-                                  onClick={() => {
-                                    setReplyTo(msg);
-                                    textareaRef.current?.focus();
-                                  }}
-                                >
-                                  <IconReply size={12} />
-                                </button>
-                                {isMine && (
-                                  <button
-                                    type="button"
-                                    class="ld-chat-act-btn is-danger"
-                                    title="撤回消息"
-                                    onClick={() => void handleDeleteMessage(msg)}
-                                  >
-                                    <IconTrash size={12} />
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-
-                            {msg.reactions.length > 0 && (
-                              <div class={`ld-chat-reactions ${isMine ? 'is-mine' : ''}`}>
-                                {msg.reactions.map((r) => (
-                                  <button
-                                    key={r.emoji}
-                                    type="button"
-                                    class={`ld-chat-react-chip ${r.reacted ? 'is-reacted' : ''}`}
-                                    onClick={() => void handleReactMessage(msg, r.emoji)}
-                                  >
-                                    <span>{getReactionEmoji(r.emoji)}</span>
-                                    <span class="ld-num">{r.count}</span>
-                                  </button>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })
+                    messages.map((msg, idx) => (
+                      <ChatMessageRow
+                        key={msg.id}
+                        msg={msg}
+                        prev={idx > 0 ? messages[idx - 1] : null}
+                        meUsername={user?.username}
+                        onReact={handleReactMessage}
+                        onReply={(m) => {
+                          setReplyTo(m);
+                          textareaRef.current?.focus();
+                        }}
+                        onDelete={handleDeleteMessage}
+                        onOpenProfile={(username) => {
+                          onClose();
+                          onOpenProfile(username);
+                        }}
+                      />
+                    ))
                   )}
                 </div>
 

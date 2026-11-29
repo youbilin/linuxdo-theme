@@ -60,6 +60,7 @@
   - **LDC 积分钱包 & 转账（`credit.linux.do`）**：直连展示当前余额、在途积分、今日剩余额度、Leaderboard 点数与排名、累计/近 7 日收入与支出统计趋势，并支持自动校验收款人 UID 的 LDC 快捷转账（也可从任意用户主页一键发起转账）。
   - **社区等级升级进度（`connect.linux.do`）**：点击顶栏 `TL` 徽章即可弹出 Apple Fitness 风格环形进度与进度条，实时查看访问天数、浏览话题/帖子、回复与获赞、合规红线等升级指标。
 - **高性能与隐私安全**：并发请求池上限 4、字节预算 LRU TTL 缓存、请求去重、`content-visibility: auto` 长列表渲染、重型弹层按需条件挂载，以及一键开启的省内存模式。
+- **键盘与无障碍**：`/` 或 `⌘K` 搜索、`J/K` 选行、`Enter` 打开、`R` 刷新、`T` 切换明暗、`[` `]` 上下篇、`W` 切换宽幅、`Esc` 逐层关闭；每个浮层具备焦点陷阱与关闭后焦点归位，正文与辅助文字对比度均 ≥ 4.5:1。
 - **随时一键还原**：按 `Alt+Shift+O` 或通过油猴插件菜单 / 账号浮层随时切回原版 Discourse 界面。
 
 ---
@@ -73,15 +74,46 @@ npm install
 # 查看仓库里有哪些主题
 npm run theme:list
 
+# 架构契约检查（shared 不引用/不硬编码主题 / 清单唯一 / 目录名=id / 单文件 ≤1000 行 / CSS 选择器锚定）
+npm run check
+
+# 脚手架自检（真跑一遍 theme:create → typecheck → build → check，然后清理）
+npm run check:scaffold
+
 # 类型检查 / 构建全部主题（自动发现 themes/*/theme.json）
 npm run typecheck
 npm run build
+
+# 一次跑完契约 + 脚手架 + 类型 + 构建
+npm run verify
 
 # 只处理某个主题
 npm run typecheck -- --theme=apple-ui
 npm run build -- --theme=apple-ui
 npm run dev:theme -- apple-ui
 ```
+
+### 实机验收（可选，需要已登录的调试浏览器）
+
+先按下面的命令起一个带调试端口的 Chrome 并登录 LINUX DO：
+
+```bash
+"C:\Program Files\Google\Chrome\Application\chrome.exe" \
+  --user-data-dir="D:\Desktop\project\Linuxdo-theme\.playwright-cli\profile" \
+  --remote-debugging-port=9222 "https://linux.do/login"
+```
+
+然后把构建产物注入这个页面，做几何/交互/无障碍三层验收：
+
+```bash
+npm run dev:inject -- --theme=apple-ui            # 挂载状态、几何、控制台错误
+npm run dev:smoke  -- --theme=apple-ui            # 真实点击：话题/浮层/深色/手机宽度
+npm run dev:a11y   -- --theme=apple-ui            # 对比度、焦点陷阱、Tab 逃逸
+```
+
+三个脚本都直接连接 `http://localhost:9222`，在页面内执行产物（产物只探测
+`typeof GM_*`，无油猴时回落到 localStorage + fetch），因此能在真实登录态下
+调用真实接口。
 
 构建产物输出至 `themes/<id>/dist/*.user.js`（Apple UI 为 `themes/apple-ui/dist/linuxdo-apple-ui.user.js`），可直接拖拽至 Tampermonkey / Violentmonkey 安装测试。构建脚本会按 `theme.json.build.budget` 检查 raw / gzip 体积，超预算直接失败。
 
@@ -92,7 +124,7 @@ npm run theme:create -- aurora "Aurora Glass"
 npm run dev:theme -- aurora
 ```
 
-脚手架会生成 `theme.json`、Vite 配置、入口、最小 App 和样式骨架；主题会被构建、类型检查与 CI 自动发现，不需要改根脚本。详见 [主题开发指南](docs/THEME-AUTHORING.md)。
+脚手架会生成 `theme.json`、Vite 配置、入口、可运行的论坛壳层（真实列表 + 深链路由 + 阅读浮层 + 焦点陷阱）与样式骨架；主题会被构建、类型检查与 CI 自动发现，不需要改根脚本。生成前会校验 id 格式、前缀冲突与占位符替换结果，失败不落盘。详见 [主题开发指南](docs/THEME-AUTHORING.md)。
 
 ---
 
@@ -102,26 +134,34 @@ npm run dev:theme -- aurora
 Linuxdo-theme/
 ├─ shared/                    # 多主题共享 SDK
 │  ├─ theme/runtime.ts        # 主题隔离配置（前缀 / 挂载点 / 存储 / 站点）
+│  ├─ theme/dom.ts            # 根节点与滚动容器解析（data-ld-* 契约）
 │  ├─ bootstrap/              # Zero-FOUC 预绘、菜单、挂载与回退
-│  ├─ router/                 # URL 解析、userscript match / exclude
+│  ├─ router/                 # URL 解析 / 生成、userscript match / exclude
 │  ├─ services/               # HTTP 并发池 + CSRF、字节预算缓存、Domain API、批量存储
-│  ├─ hooks/                  # 可见性感知轮询、未读数
+│  ├─ hooks/                  # 交互契约：feed 控制器、主题模式、快捷键、焦点陷阱、
+│  │                          #   toast、未读、轮询、文档标题
 │  ├─ types/
 │  └─ utils/
 ├─ themes/
 │  └─ apple-ui/               # LINUX DO Apple UI 主题源码与构建产物
 │     ├─ src/
+│     │  ├─ App.tsx           # 状态编排
+│     │  ├─ components/       # 顶栏/列表/阅读浮层/聊天/生态/设置…
+│     │  │  ├─ chat/          # 聊天子域（消息行、频道列表）
+│     │  │  └─ topic/         # 阅读子域（表头、帖内搜索）
+│     │  └─ styles/           # shell.css 入口 + 分层样式
 │     ├─ dist/linuxdo-apple-ui.user.js
 │     ├─ theme.json           # 版本 / 运行时 / 油猴元数据唯一来源
 │     └─ README.md
 ├─ build/theme-vite.ts        # 从 theme.json 生成 vite-plugin-monkey 配置
-├─ scripts/                   # 主题发现、批量构建、类型检查、脚手架
-├─ templates/theme/           # 新主题模板
+├─ scripts/                   # 主题发现、构建、类型检查、脚手架、架构检查、
+│                             #   脚手架自检、浏览器验收
+├─ templates/theme/           # 新主题模板（含可运行的论坛壳层）
 ├─ docs/
-│  ├─ ARCHITECTURE.md         # 分层、请求链路、缓存、预绘、性能约定
+│  ├─ ARCHITECTURE.md         # 分层、hook 契约、请求链路、缓存、预绘、验收
 │  ├─ THEME-AUTHORING.md      # 新增主题完整指南
 │  └─ screenshots/            # 各主题实机截图
-└─ .github/workflows/ci.yml   # typecheck + build + 产物上传
+└─ .github/workflows/ci.yml   # 架构契约 + 脚手架自检 + typecheck + build + 产物上传
 ```
 
 架构细节见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。

@@ -87,16 +87,28 @@ const TopicRow = memo(function TopicRow({
 }: TopicRowProps) {
   const unreadCount = topic.unread_posts && topic.unread_posts > 0 ? topic.unread_posts : 0;
   const author = topic.author;
+  const open = () => {
+    onCancelPrefetch();
+    onOpenTopic(topic.id, topic.last_read_post_number || undefined);
+  };
 
   return (
     <div
-      class={`ld-topic-row ${isRead ? 'is-read' : ''} ${isSelected ? 'is-selected' : ''}`}
-      onClick={() => {
-        onCancelPrefetch();
-        onOpenTopic(topic.id, topic.last_read_post_number || undefined);
+      class={`ld-topic-row ${isRead ? 'is-read' : ''} ${isSelected ? 'is-selected' : ''} ${unreadCount > 0 ? 'is-unread' : ''}`}
+      role="link"
+      tabIndex={0}
+      aria-label={`${topic.title}${unreadCount > 0 ? `，${unreadCount} 条未读` : ''}`}
+      onClick={open}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          open();
+        }
       }}
       onMouseEnter={() => onPrefetch(topic.id)}
       onMouseLeave={onCancelPrefetch}
+      onFocus={() => onPrefetch(topic.id)}
+      onBlur={onCancelPrefetch}
     >
       <button
         type="button"
@@ -157,7 +169,7 @@ const TopicRow = memo(function TopicRow({
               {category.name}
             </button>
           )}
-          {(topic.tags || []).slice(0, 3).map((t) => (
+          {(topic.tags || []).slice(0, 2).map((t) => (
             <button
               key={t.slug}
               type="button"
@@ -170,6 +182,15 @@ const TopicRow = memo(function TopicRow({
               #{t.name}
             </button>
           ))}
+          <span class="ld-topic-meta-stats ld-num">
+            <span class={`ld-reply-pill is-inline ${unreadCount > 0 ? 'has-unread' : ''}`} aria-hidden="true">
+              {unreadCount > 0 ? `+${unreadCount}` : formatCompactCount(topic.reply_count)}
+            </span>
+            <span class="ld-topic-stats-sub is-inline">
+              {formatCompactCount(topic.views)} 阅
+              {topic.like_count > 0 ? ` · ${formatCompactCount(topic.like_count)} 赞` : ''}
+            </span>
+          </span>
         </div>
       </div>
 

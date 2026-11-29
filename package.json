@@ -18,6 +18,9 @@
   ],
   "license": "MIT",
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "node scripts/run-theme.mjs dev",
     "dev:theme": "node scripts/run-theme.mjs dev",
@@ -28,7 +31,13 @@
     "typecheck:all": "node scripts/typecheck-all.mjs",
     "typecheck:apple-ui": "node scripts/run-theme.mjs typecheck apple-ui",
     "theme:list": "node scripts/themes.mjs list",
-    "theme:create": "node scripts/create-theme.mjs"
+    "theme:create": "node scripts/create-theme.mjs",
+    "check": "node scripts/check-architecture.mjs",
+    "check:scaffold": "node scripts/check-scaffold.mjs",
+    "dev:inject": "node scripts/dev-inject.mjs",
+    "dev:smoke": "node scripts/dev-smoke.mjs",
+    "dev:a11y": "node scripts/dev-a11y.mjs",
+    "verify": "node scripts/check-architecture.mjs && node scripts/check-scaffold.mjs && node scripts/typecheck-all.mjs && node scripts/build-all.mjs"
   },
   "dependencies": {
     "preact": "^10.25.4"

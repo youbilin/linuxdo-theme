@@ -5,8 +5,12 @@ on:
     branches: [main]
   pull_request:
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build:
+  verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,6 +25,12 @@ jobs:
 
       - name: Discover themes
         run: npm run theme:list
+
+      - name: Architecture contract
+        run: npm run check
+
+      - name: Scaffold self-test
+        run: npm run check:scaffold
 
       - name: Typecheck
         run: npm run typecheck

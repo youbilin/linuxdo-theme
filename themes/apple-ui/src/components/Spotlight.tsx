@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useFocusTrap } from '@ld-shared/hooks/useFocusTrap';
 import type {
   LdCategory,
   LdSearchResult,
@@ -235,9 +236,11 @@ export function Spotlight({
 
   let lastGroup = '';
 
+  const cardRef = useFocusTrap<HTMLDivElement>(true);
+
   return (
     <div class="ld-modal-layer" onClick={onClose}>
-      <div class="ld-modal-card" onClick={(e) => e.stopPropagation()}>
+      <div ref={cardRef} class="ld-modal-card" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
         <div class="ld-spotlight-input-row">
           <IconSearch size={18} />
           <input

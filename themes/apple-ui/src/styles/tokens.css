@@ -18,22 +18,42 @@
   --ld-border-subtle: rgba(0, 0, 0, 0.12);
   --ld-border-glass: rgba(0, 0, 0, 0.07);
   --ld-inner-highlight: inset 0 0.5px 0 rgba(255, 255, 255, 0.9);
+  --ld-bg-selection: rgba(0, 113, 227, 0.18);
+
+  --ld-safe-left: env(safe-area-inset-left, 0px);
+  --ld-safe-right: env(safe-area-inset-right, 0px);
+  --ld-safe-top: env(safe-area-inset-top, 0px);
+  --ld-safe-bottom: env(safe-area-inset-bottom, 0px);
+
+  --ld-main-pad-x: 20px;
+  --ld-main-pad-y: 20px;
+  --ld-main-pad-b: 64px;
+
+  /* Feed row rhythm: avatar 36 + gap 14 + padding 16 keeps the divider aligned. */
+  --ld-row-pad-x: 16px;
+  --ld-row-pad-y: 14px;
+  --ld-row-gap: 14px;
+  --ld-avatar-md: 36px;
+  --ld-row-inset: calc(var(--ld-row-pad-x) + var(--ld-avatar-md) + var(--ld-row-gap));
 
   --ld-text-primary: #1d1d1f;
   --ld-text-secondary: #5c5c61;
-  --ld-text-tertiary: #86868b;
-  --ld-text-read: #7c7c82;
+  --ld-text-tertiary: #6e6e73;
+  --ld-text-read: #74747a;
 
   --ld-accent: #0071e3;
   --ld-accent-hover: #0077ed;
   --ld-accent-soft: rgba(0, 113, 227, 0.11);
+  /* Text drawn ON accent-soft. #0071e3 on its own 11% tint is only 4.03:1,
+     so tinted surfaces use this deeper ink while fills keep --ld-accent. */
+  --ld-accent-ink: #005bb8;
   --ld-accent-text: #ffffff;
 
-  --ld-amber: #c26a00;
+  --ld-amber: #a35a00;
   --ld-amber-soft: rgba(255, 149, 0, 0.13);
-  --ld-green: #1d8a3a;
+  --ld-green: #1a7d33;
   --ld-green-soft: rgba(52, 199, 89, 0.14);
-  --ld-danger: #d92d20;
+  --ld-danger: #c9261a;
   --ld-danger-soft: rgba(255, 59, 48, 0.12);
 
   --ld-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.035), 0 0 0 0.5px rgba(0, 0, 0, 0.065);
@@ -84,22 +104,24 @@
   --ld-border-subtle: rgba(255, 255, 255, 0.14);
   --ld-border-glass: rgba(255, 255, 255, 0.09);
   --ld-inner-highlight: inset 0 0.5px 0 rgba(255, 255, 255, 0.06);
+  --ld-bg-selection: rgba(10, 132, 255, 0.32);
 
   --ld-text-primary: #f5f5f7;
   --ld-text-secondary: #a1a1a6;
-  --ld-text-tertiary: #737378;
-  --ld-text-read: #7e7e85;
+  --ld-text-tertiary: #8e8e93;
+  --ld-text-read: #9a9aa0;
 
   --ld-accent: #0a84ff;
   --ld-accent-hover: #3399ff;
   --ld-accent-soft: rgba(10, 132, 255, 0.18);
+  --ld-accent-ink: #6fb5ff;
   --ld-accent-text: #ffffff;
 
-  --ld-amber: #ff9f0a;
+  --ld-amber: #ffb340;
   --ld-amber-soft: rgba(255, 159, 10, 0.18);
   --ld-green: #30d158;
   --ld-green-soft: rgba(48, 209, 88, 0.16);
-  --ld-danger: #ff453a;
+  --ld-danger: #ff6961;
   --ld-danger-soft: rgba(255, 69, 58, 0.18);
 
   --ld-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
@@ -133,5 +155,46 @@ html.ld-apple-active body > #d-splash {
   #ld-apple-root * {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+  }
+}
+
+/* Selection + contrast + transparency preferences. */
+#ld-apple-root ::selection {
+  background: var(--ld-bg-selection);
+  color: var(--ld-text-primary);
+}
+
+@media (prefers-contrast: more) {
+  #ld-apple-root {
+    --ld-border-hairline: rgba(0, 0, 0, 0.28);
+    --ld-border-subtle: rgba(0, 0, 0, 0.4);
+    --ld-border-glass: rgba(0, 0, 0, 0.26);
+    --ld-text-secondary: #3a3a3f;
+    --ld-text-tertiary: #45454a;
+    --ld-bg-glass: rgba(255, 255, 255, 0.97);
+    --ld-bg-glass-strong: rgba(255, 255, 255, 0.99);
+  }
+  #ld-apple-root[data-theme="dark"] {
+    --ld-border-hairline: rgba(255, 255, 255, 0.3);
+    --ld-border-subtle: rgba(255, 255, 255, 0.44);
+    --ld-border-glass: rgba(255, 255, 255, 0.3);
+    --ld-text-secondary: #d2d2d7;
+    --ld-text-tertiary: #c7c7cc;
+    --ld-bg-glass: rgba(18, 18, 20, 0.97);
+    --ld-bg-glass-strong: rgba(18, 18, 20, 0.99);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  #ld-apple-root .ld-topbar,
+  #ld-apple-root .ld-sheet-header,
+  #ld-apple-root .ld-modal-card,
+  #ld-apple-root .ld-modal-layer,
+  #ld-apple-root .ld-popover,
+  #ld-apple-root .ld-tag-dropdown,
+  #ld-apple-root .ld-toast {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: var(--ld-bg-surface) !important;
   }
 }

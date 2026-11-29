@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useFocusTrap } from '@ld-shared/hooks/useFocusTrap';
 import type { LdCategory, LdTagSuggestion } from '@ld-shared/types/discourse';
 import {
   apiCreateTopic,
@@ -204,9 +205,11 @@ export function ComposerModal({
     }
   };
 
+  const cardRef = useFocusTrap<HTMLDivElement>(true);
+
   return (
     <div class="ld-modal-layer" onClick={onClose}>
-      <div class="ld-modal-card is-wide" onClick={(e) => e.stopPropagation()}>
+      <div ref={cardRef} class="ld-modal-card is-wide" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
         <div class="ld-sheet-header">
           <strong style={{ fontSize: '15px' }}>{isPm ? `发送私信给 @${recipient}` : '发布新话题'}</strong>
           <button type="button" class="ld-icon-btn" onClick={onClose} aria-label="关闭">

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
+import { useFocusTrap } from '@ld-shared/hooks/useFocusTrap';
 import type {
   LdCurrentUser,
   LdNotificationItem,
@@ -23,7 +24,7 @@ interface InboxSheetProps {
   initialTab?: InboxTab;
   onClose: () => void;
   onOpenTopic: (topicId: number, postNumber?: number) => void;
-  onOpenChat: () => void;
+  onOpenChat: (username?: string) => void;
   onMarkedAllRead: () => void;
   onMarkedOneRead: () => void;
   onToast: (text: string, tone?: 'default' | 'success' | 'error' | 'warning') => void;
@@ -103,10 +104,12 @@ export function InboxSheet({
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
+  const panelRef = useFocusTrap<HTMLDivElement>(true, { initialFocus: '.ld-icon-btn' });
+
   return (
     <div class="ld-sheet-layer is-open">
       <div class="ld-sheet-scrim" onClick={onClose} />
-      <div class="ld-sheet-panel is-medium" role="dialog" aria-label="通知与私信">
+      <div ref={panelRef} class="ld-sheet-panel is-medium" role="dialog" aria-modal="true" aria-label="通知与私信">
         <div class="ld-sheet-header">
           <div class="ld-sheet-header-left">
             <button type="button" class="ld-icon-btn" onClick={onClose} aria-label="关闭">

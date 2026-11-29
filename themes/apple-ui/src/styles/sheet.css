@@ -1,0 +1,129 @@
+/* ── Signature iPadOS Floating Reading Sheet ──────────────────────────────── */
+.ld-sheet-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  pointer-events: none;
+  visibility: hidden;
+  transition: visibility 0s linear var(--ld-dur-sheet-out);
+}
+.ld-sheet-layer.is-open {
+  pointer-events: auto;
+  visibility: visible;
+  transition: visibility 0s linear 0s;
+}
+.ld-sheet-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--ld-bg-scrim);
+  opacity: 0;
+  transition: opacity var(--ld-dur-sheet-in) var(--ld-ease-spring);
+}
+.ld-sheet-layer.is-open .ld-sheet-scrim { opacity: 1; }
+
+.ld-sheet-panel {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  width: min(980px, calc(100vw - 24px));
+  background: var(--ld-bg-surface);
+  border-radius: var(--ld-radius-xl);
+  box-shadow: var(--ld-shadow-sheet), var(--ld-inner-highlight);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  contain: layout style;
+  opacity: 0;
+  transform: translate3d(60px, 0, 0);
+  transition: transform var(--ld-dur-sheet-in) var(--ld-ease-spring), opacity var(--ld-dur-sheet-out) ease, width var(--ld-dur-sheet-in) var(--ld-ease-spring), right var(--ld-dur-sheet-in) var(--ld-ease-spring);
+}
+.ld-sheet-layer.is-open .ld-sheet-panel {
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+}
+.ld-sheet-panel.is-expanded {
+  width: min(1280px, calc(100vw - 28px));
+  right: max(14px, calc((100vw - 1280px) / 2));
+}
+.ld-sheet-panel.is-medium {
+  width: min(680px, calc(100vw - 24px));
+}
+
+.ld-sheet-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  height: 54px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 14px;
+  background: var(--ld-bg-glass);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 0.5px solid var(--ld-border-hairline);
+}
+.ld-sheet-header-left,
+.ld-sheet-header-right {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.ld-sheet-header-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+.ld-sheet-header-title.is-visible { opacity: 1; }
+
+.ld-progress-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--ld-accent);
+  transform-origin: left center;
+  transform: scaleX(0);
+}
+
+.ld-sheet-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  padding: 24px 30px 36px;
+}
+
+.ld-article-wrap {
+  max-width: 840px;
+  margin: 0 auto;
+}
+.ld-sheet-panel.is-expanded .ld-article-wrap { max-width: 1120px; }
+
+.ld-article-title {
+  margin: 0 0 12px;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+}
+
+.ld-article-tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}

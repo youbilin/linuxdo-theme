@@ -9,7 +9,10 @@ import type {
 declare function GM_getValue<T>(key: string, defaultValue: T): T;
 declare function GM_setValue<T>(key: string, value: T): void;
 
-let storagePrefix = 'ld_apple';
+// Neutral default on purpose: the theme entry must call
+// `configureStorageNamespace(runtime.storagePrefix)` before reading storage, so
+// a missing call surfaces as an empty namespace instead of another theme's data.
+let storagePrefix = 'ld_theme';
 
 // ── In-memory layer ──────────────────────────────────────────────────────────
 // GM_getValue / GM_setValue are synchronous IPC calls. Reading + parsing the

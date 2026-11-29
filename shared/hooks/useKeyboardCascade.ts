@@ -1,0 +1,133 @@
+import { useEffect, useRef } from 'preact/hooks';
+
+export type KeyboardLayer =
+  | 'lightbox'
+  | 'spotlight'
+  | 'composer'
+  | 'settings'
+  | 'inbox'
+  | 'chat'
+  | 'ecosystem'
+  | 'profile'
+  | 'topic';
+
+export interface KeyboardCommandHandlers {
+  onToggleSpotlight: () => void;
+  onToggleTheme: () => void;
+  onOpenSpotlight: () => void;
+  onDisableTheme: () => void;
+  onRefreshFeed: () => void;
+  onNextTopic: () => void;
+  onPrevTopic: () => void;
+  onToggleExpand: () => void;
+  onMoveSelection: (delta: 1 | -1) => void;
+  onOpenSelection: () => void;
+  /** Closes the top-most layer only. */
+  onEscape: () => boolean;
+  /** True while any overlay owns the keyboard. */
+  hasOverlay: boolean;
+  hasTopic: boolean;
+}
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el) return false;
+  const tag = el.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  return Boolean(el.isContentEditable);
+}
+
+/**
+ * One document-level keydown listener for the whole shell.
+ *
+ * The previous version resubscribed on ~20 dependencies (including the feed
+ * array), so every poll tick tore down and rebuilt the listener. This hook
+ * subscribes once and reads the latest handlers through a ref; it also keeps
+ * the shortcut table in a single readable place instead of a 90-line if-tree.
+ */
+export function useKeyboardCascade(handlers: KeyboardCommandHandlers): void {
+  const ref = useRef(handlers);
+  ref.current = handlers;
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const h = ref.current;
+      const meta = e.metaKey || e.ctrlKey;
+      const key = e.key.toLowerCase();
+
+      // Alt+Shift+O — always available emergency escape hatch.
+      if (e.altKey && e.shiftKey && key === 'o') {
+        e.preventDefault();
+        h.onDisableTheme();
+        return;
+      }
+
+      // ⌘/Ctrl+K — toggle Spotlight from anywhere, even inside an input.
+      if (meta && key === 'k') {
+        e.preventDefault();
+        h.onToggleSpotlight();
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        if (h.onEscape()) e.preventDefault();
+        return;
+      }
+
+      if (isTypingTarget(e.target)) return;
+      if (meta || e.altKey) return;
+
+      if (e.key === '/') {
+        e.preventDefault();
+        h.onOpenSpotlight();
+        return;
+      }
+
+      if (h.hasTopic) {
+        if (e.key === '[') {
+          e.preventDefault();
+          h.onPrevTopic();
+        } else if (e.key === ']') {
+          e.preventDefault();
+          h.onNextTopic();
+        } else if (key === 'w') {
+          e.preventDefault();
+          h.onToggleExpand();
+        }
+        return;
+      }
+
+      if (h.hasOverlay) return;
+
+      switch (key) {
+        case 'r':
+          e.preventDefault();
+          h.onRefreshFeed();
+          break;
+        case 'j':
+          e.preventDefault();
+          h.onMoveSelection(1);
+          break;
+        case 'k':
+          e.preventDefault();
+          h.onMoveSelection(-1);
+          break;
+        case 'enter':
+          if (h.onOpenSelection) {
+            e.preventDefault();
+            h.onOpenSelection();
+          }
+          break;
+        case 't':
+          e.preventDefault();
+          h.onToggleTheme();
+          break;
+        default:
+          break;
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+}

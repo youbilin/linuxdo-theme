@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type {
+  LdBoostItem,
   LdCategory,
   LdCurrentUser,
   LdPostItem,
@@ -8,50 +9,38 @@ import type {
 } from '@ld-shared/types/discourse';
 import {
   apiCreateBookmark,
-  apiCreateReply,
+  apiCreateBoost,
   apiDeleteBookmark,
+  apiDeleteBoost,
   apiEditPost,
   apiSendTimings,
   apiToggleReaction,
-  apiUploadImage,
   fetchPostRaw,
   fetchTopicDetail,
   fetchTopicPostsByIds,
+  getSiteCapabilities,
   isAbortError,
 } from '@ld-shared/services/discourse-api';
-import {
-  formatCompactCount,
-  formatExactTime,
-  formatRelativeTime,
-  formatTrustLevel,
-  getReactionEmoji,
-  REACTION_LIST,
-  resolveAvatarUrl,
-} from '@ld-shared/utils/format';
-import { enhanceDiscourseProse } from '@ld-shared/utils/rich-render';
+import { formatCompactCount, stripHtml } from '@ld-shared/utils/format';
 import { buildTopicMarkdown, downloadMarkdown } from '@ld-shared/utils/export-md';
-import { loadDraft, saveDraft } from '@ld-shared/services/storage';
 import {
   IconBookmark,
   IconChevronDown,
   IconChevronUp,
   IconClose,
   IconDownload,
-  IconEdit,
   IconExpand,
   IconExternal,
-  IconImage,
-  IconReply,
   IconSearch,
-  IconSend,
-  IconSmile,
 } from './Icons';
+import { TopicPostCard } from './TopicPostCard';
+import { ReplyDock, type ReplyTarget } from './ReplyDock';
 
 interface TopicSheetProps {
   topicId: number | null;
   initialPostNumber?: number;
   user: LdCurrentUser | null;
-  categories: LdCategory[];
+  categoryMap: Map<number, LdCategory>;
   settings: LdSettings;
   hasPrev: boolean;
   hasNext: boolean;
@@ -68,11 +57,65 @@ interface TopicSheetProps {
   onToast: (text: string, tone?: 'default' | 'success' | 'error' | 'warning') => void;
 }
 
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function applyOptimisticReaction(
+  post: LdPostItem,
+  reactionId: string,
+  mainReactionId: string
+): LdPostItem {
+  const prevCur = post.current_user_reaction?.id || (post.liked ? mainReactionId : null);
+  const removing = prevCur === reactionId;
+  const nextReactions = post.reactions.map((r) => ({ ...r }));
+
+  if (prevCur) {
+    const idx = nextReactions.findIndex((r) => r.id === prevCur);
+    if (idx >= 0) {
+      nextReactions[idx].count = Math.max(0, nextReactions[idx].count - 1);
+    }
+  }
+  if (!removing) {
+    const idx = nextReactions.findIndex((r) => r.id === reactionId);
+    if (idx >= 0) {
+      nextReactions[idx].count += 1;
+    } else {
+      nextReactions.push({ id: reactionId, type: 'emoji', count: 1 });
+    }
+  }
+
+  const filtered = nextReactions.filter((r) => r.count > 0);
+  const nextMain = filtered.find((r) => r.id === mainReactionId);
+  const nextLiked = !removing && reactionId === mainReactionId;
+  const nextLikeCount =
+    nextMain?.count ??
+    (reactionId === mainReactionId
+      ? Math.max(0, post.like_count + (removing ? -1 : 1))
+      : prevCur === mainReactionId
+        ? Math.max(0, post.like_count - 1)
+        : post.like_count);
+
+  return {
+    ...post,
+    reactions: filtered,
+    current_user_reaction: removing ? null : { id: reactionId, type: 'emoji', can_undo: true },
+    current_user_used_main_reaction: nextLiked,
+    liked: nextLiked,
+    like_count: nextLikeCount,
+    can_undo_like: true,
+  };
+}
+
 export function TopicSheet({
   topicId,
   initialPostNumber,
   user,
-  categories,
+  categoryMap,
   settings,
   hasPrev,
   hasNext,
@@ -95,7 +138,6 @@ export function TopicSheet({
   const [error, setError] = useState<string | null>(null);
   const [onlyOp, setOnlyOp] = useState(false);
   const [showStickyTitle, setShowStickyTitle] = useState(false);
-  const [scrollProgress, setScrollProgress] = useState(0);
   const [highlightedFloor, setHighlightedFloor] = useState<number | null>(null);
 
   // In-topic search & floor jump
@@ -103,16 +145,17 @@ export function TopicSheet({
   const [searchTerm, setSearchTerm] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  // Reaction picker state (postId)
+  // Popover & per-post pending states
   const [pickerPostId, setPickerPostId] = useState<number | null>(null);
+  const [boostPostId, setBoostPostId] = useState<number | null>(null);
+  const [reactingIds, setReactingIds] = useState<Set<number>>(() => new Set());
+  const [boostingIds, setBoostingIds] = useState<Set<number>>(() => new Set());
+  const reactingRef = useRef<Set<number>>(new Set());
+  const boostingRef = useRef<Set<number>>(new Set());
 
-  // Reply composer state
-  const [replyText, setReplyText] = useState('');
-  const [replyTarget, setReplyTarget] = useState<{ postNumber: number; username: string } | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  // Reply dock target & focus signal
+  const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null);
+  const [replyFocusSeq, setReplyFocusSeq] = useState(0);
 
   // Post inline editing state
   const [editingPostId, setEditingPostId] = useState<number | null>(null);
@@ -121,12 +164,12 @@ export function TopicSheet({
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const progressRef = useRef<HTMLDivElement>(null);
+  const scrollRafRef = useRef<number | null>(null);
+  const stickyTitleRef = useRef(false);
+  const sentTimingsRef = useRef<Set<number>>(new Set());
 
-  const categoryMap = useMemo(() => {
-    const m = new Map<number, LdCategory>();
-    for (const c of categories) m.set(c.id, c);
-    return m;
-  }, [categories]);
+  const capabilities = useMemo(() => getSiteCapabilities(), []);
 
   // Fetch topic when topicId changes
   useEffect(() => {
@@ -134,6 +177,8 @@ export function TopicSheet({
       setDetail(null);
       setPosts([]);
       setError(null);
+      setPickerPostId(null);
+      setBoostPostId(null);
       return;
     }
 
@@ -146,9 +191,13 @@ export function TopicSheet({
     setReplyTarget(null);
     setEditingPostId(null);
     setPickerPostId(null);
+    setBoostPostId(null);
     setShowStickyTitle(false);
-    setScrollProgress(0);
-    setReplyText(loadDraft(`reply:${topicId}`));
+    stickyTitleRef.current = false;
+    sentTimingsRef.current.clear();
+    if (progressRef.current) {
+      progressRef.current.style.transform = 'scaleX(0)';
+    }
 
     void fetchTopicDetail(topicId, { postNumber: initialPostNumber, signal: ctrl.signal })
       .then((d) => {
@@ -174,32 +223,66 @@ export function TopicSheet({
       });
 
     return () => ctrl.abort();
-  }, [topicId, initialPostNumber]);
+  }, [topicId, initialPostNumber, onTopicLoaded]);
 
-  // Sync Discourse read timings so TL3 stats & unread badges stay accurate
+  // Cancel any pending rAF on unmount
+  useEffect(() => {
+    return () => {
+      if (scrollRafRef.current !== null) {
+        cancelAnimationFrame(scrollRafRef.current);
+      }
+    };
+  }, []);
+
+  // Close reaction picker & boost popover on outside click
+  useEffect(() => {
+    if (pickerPostId === null && boostPostId === null) return;
+    const onDocClick = () => {
+      setPickerPostId(null);
+      setBoostPostId(null);
+    };
+    document.addEventListener('click', onDocClick);
+    return () => document.removeEventListener('click', onDocClick);
+  }, [pickerPostId, boostPostId]);
+
+  // Sync Discourse read timings for newly loaded/visible posts
   useEffect(() => {
     if (!detail || !user || !settings.syncReadTimings || posts.length === 0) return;
+    const unsent = posts
+      .map((p) => p.post_number)
+      .filter((n) => !sentTimingsRef.current.has(n))
+      .slice(0, 12);
+    if (unsent.length === 0) return;
+
     const timer = window.setTimeout(() => {
-      const nums = posts.slice(0, 12).map((p) => p.post_number);
-      void apiSendTimings(detail.id, nums, 2500);
+      for (const n of unsent) sentTimingsRef.current.add(n);
+      void apiSendTimings(detail.id, unsent, 2500);
     }, 2200);
     return () => window.clearTimeout(timer);
-  }, [detail?.id, posts.length, user, settings.syncReadTimings]);
+  }, [detail?.id, posts, user, settings.syncReadTimings]);
 
-  // Enhance Discourse cooked prose whenever posts render
-  useEffect(() => {
-    const el = bodyRef.current;
-    if (!el || posts.length === 0) return;
-    enhanceDiscourseProse(el, {
-      autoFoldLongCode: settings.autoFoldLongCode,
-      onToast,
-    });
-  }, [posts, settings.autoFoldLongCode, onToast]);
-
-  // Keyboard shortcuts specific to open TopicSheet (F search, S export)
+  // Capture-phase Escape + F/S shortcuts for open TopicSheet
   useEffect(() => {
     if (!topicId) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (pickerPostId !== null || boostPostId !== null) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          setPickerPostId(null);
+          setBoostPostId(null);
+          return;
+        }
+        if (searchOpen) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          setSearchOpen(false);
+          setSearchTerm('');
+          return;
+        }
+        return;
+      }
+
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -210,20 +293,44 @@ export function TopicSheet({
       } else if (e.key === 's' || e.key === 'S') {
         e.preventDefault();
         if (detail) {
-          const md = buildTopicMarkdown(detail, posts, settings.defaultMdExportMode, categoryMap.get(detail.category_id));
+          const md = buildTopicMarkdown(
+            detail,
+            posts,
+            settings.defaultMdExportMode,
+            categoryMap.get(detail.category_id)
+          );
           downloadMarkdown(detail.title, md);
           onToast('已导出 Markdown 文件', 'success');
         }
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [topicId, detail, posts, settings.defaultMdExportMode, categoryMap, onToast]);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [
+    topicId,
+    detail,
+    posts,
+    pickerPostId,
+    boostPostId,
+    searchOpen,
+    settings.defaultMdExportMode,
+    categoryMap,
+    onToast,
+  ]);
 
   const opUsername = useMemo(
     () => posts.find((p) => p.post_number === 1)?.username || posts[0]?.username || '',
     [posts]
   );
+
+  // Pre-strip plain text for accurate in-topic search (won't match HTML tags/classes)
+  const plainTextMap = useMemo(() => {
+    const m = new Map<number, string>();
+    for (const p of posts) {
+      m.set(p.id, stripHtml(p.cooked).toLowerCase());
+    }
+    return m;
+  }, [posts]);
 
   const visiblePosts = useMemo(() => {
     let list = posts;
@@ -235,11 +342,12 @@ export function TopicSheet({
       list = list.filter(
         (p) =>
           p.username.toLowerCase().includes(q) ||
-          p.cooked.toLowerCase().includes(q)
+          (p.name || '').toLowerCase().includes(q) ||
+          (plainTextMap.get(p.id) || '').includes(q)
       );
     }
     return list;
-  }, [posts, onlyOp, opUsername, searchTerm]);
+  }, [posts, onlyOp, opUsername, searchTerm, plainTextMap]);
 
   const unloadedIds = useMemo(() => {
     if (!detail) return [];
@@ -274,7 +382,6 @@ export function TopicSheet({
         existing.scrollIntoView({ behavior: 'smooth', block: 'center' });
         return;
       }
-      // Fetch topic centered around that floor
       try {
         setLoadingMore(true);
         const around = await fetchTopicDetail(detail.id, { postNumber: floorNum, force: true });
@@ -297,198 +404,338 @@ export function TopicSheet({
     [detail, onToast]
   );
 
-  const handleToggleReaction = async (post: LdPostItem, reactionId: string) => {
-    if (!user) {
-      onToast('请先登录后再回应帖子', 'warning');
-      return;
-    }
-    setPickerPostId(null);
-    try {
-      const res = await apiToggleReaction(post.id, reactionId);
-      setPosts((prev) =>
-        prev.map((p) => {
-          if (p.id !== post.id) return p;
-          if (res.reactions) {
-            return {
-              ...p,
-              reactions: res.reactions.filter((r) => r.count > 0),
-              current_user_reaction: res.current_user_reaction ?? null,
-            };
-          }
-          // Optimistic fallback for heart
-          const nextLiked = !p.liked;
-          return {
-            ...p,
-            liked: nextLiked,
-            like_count: Math.max(0, p.like_count + (nextLiked ? 1 : -1)),
-          };
-        })
-      );
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : '回应失败', 'error');
-    }
-  };
+  const handleToggleReaction = useCallback(
+    async (post: LdPostItem, reactionId: string) => {
+      if (!user) {
+        onToast('请先登录后再点赞或回应', 'warning');
+        return;
+      }
+      if (post.yours) {
+        onToast('不能给自己的帖子点赞或回应', 'warning');
+        return;
+      }
+      if (detail?.archived) {
+        onToast('已归档的话题无法互动', 'warning');
+        return;
+      }
+      if (post.current_user_reaction && !post.can_undo_like) {
+        onToast('已超过取消/修改回应的时间窗口', 'warning');
+        return;
+      }
 
-  const handleToggleBookmark = async (post: LdPostItem) => {
-    if (!user) {
-      onToast('请先登录后再收藏书签', 'warning');
-      return;
-    }
-    try {
-      if (post.bookmarked && post.bookmark_id) {
-        await apiDeleteBookmark(post.bookmark_id);
-        setPosts((prev) =>
-          prev.map((p) => (p.id === post.id ? { ...p, bookmarked: false, bookmark_id: null } : p))
-        );
-        onToast('已取消书签', 'default');
-      } else {
-        const res = await apiCreateBookmark(post.id);
+      setPickerPostId(null);
+
+      // Synchronous guard against concurrent double-clicks on the same post
+      if (reactingRef.current.has(post.id)) return;
+      reactingRef.current.add(post.id);
+      setReactingIds(new Set(reactingRef.current));
+
+      const snapshot = post;
+      const optimistic = applyOptimisticReaction(post, reactionId, capabilities.mainReactionId);
+      setPosts((prev) => prev.map((p) => (p.id === post.id ? optimistic : p)));
+
+      try {
+        const patch = await apiToggleReaction(post.id, reactionId, {
+          currentlyLiked: snapshot.liked,
+          topicId: snapshot.topic_id,
+        });
+        if (patch) {
+          setPosts((prev) => prev.map((p) => (p.id === post.id ? { ...p, ...patch } : p)));
+        }
+      } catch (err) {
+        // Roll back optimistic state on failure
+        setPosts((prev) => prev.map((p) => (p.id === post.id ? snapshot : p)));
+        onToast(err instanceof Error ? err.message : '回应失败', 'error');
+      } finally {
+        reactingRef.current.delete(post.id);
+        setReactingIds(new Set(reactingRef.current));
+      }
+    },
+    [user, detail?.archived, capabilities.mainReactionId, onToast]
+  );
+
+  const handleTogglePicker = useCallback((postId: number) => {
+    setBoostPostId(null);
+    setPickerPostId((cur) => (cur === postId ? null : postId));
+  }, []);
+
+  const handleToggleBoost = useCallback((postId: number) => {
+    setPickerPostId(null);
+    setBoostPostId((cur) => (cur === postId ? null : postId));
+  }, []);
+
+  const handleCreateBoost = useCallback(
+    async (post: LdPostItem, raw: string): Promise<boolean> => {
+      if (!user) {
+        onToast('请先登录后再发送 Boost', 'warning');
+        return false;
+      }
+      if (post.yours) {
+        onToast('不能给自己的帖子发送 Boost', 'warning');
+        return false;
+      }
+
+      const tempId = `pending-${Date.now()}`;
+      const optimisticBoost: LdBoostItem = {
+        id: tempId,
+        raw,
+        cooked: `<p>${escapeHtml(raw)}</p>`,
+        can_delete: true,
+        user: {
+          id: user.id,
+          username: user.username,
+          name: user.name,
+          avatar_template: user.avatar_template,
+        },
+      };
+
+      if (boostingRef.current.has(post.id)) return false;
+      boostingRef.current.add(post.id);
+      setBoostingIds(new Set(boostingRef.current));
+      setBoostPostId(null);
+      setPosts((prev) =>
+        prev.map((p) =>
+          p.id === post.id
+            ? { ...p, boosts: [...p.boosts, optimisticBoost], can_boost: false }
+            : p
+        )
+      );
+
+      try {
+        const created = await apiCreateBoost(post.id, raw, post.topic_id);
         setPosts((prev) =>
           prev.map((p) =>
-            p.id === post.id ? { ...p, bookmarked: true, bookmark_id: res.id || null } : p
+            p.id === post.id
+              ? { ...p, boosts: p.boosts.map((b) => (b.id === tempId ? created : b)), can_boost: false }
+              : p
           )
         );
-        onToast('已添加到我的书签', 'success');
+        onToast('已发送 Boost 快捷回复', 'success');
+        return true;
+      } catch (err) {
+        setPosts((prev) =>
+          prev.map((p) =>
+            p.id === post.id
+              ? { ...p, boosts: p.boosts.filter((b) => b.id !== tempId), can_boost: true }
+              : p
+          )
+        );
+        onToast(err instanceof Error ? err.message : 'Boost 发送失败', 'error');
+        return false;
+      } finally {
+        boostingRef.current.delete(post.id);
+        setBoostingIds(new Set(boostingRef.current));
       }
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : '书签操作失败', 'error');
-    }
-  };
+    },
+    [user, onToast]
+  );
 
-  const handleStartEdit = async (post: LdPostItem) => {
-    try {
-      const raw = post.raw || (await fetchPostRaw(post.id));
-      setEditingPostId(post.id);
-      setEditingRaw(raw);
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : '获取帖子源码失败', 'error');
-    }
-  };
+  const handleDeleteBoost = useCallback(
+    async (post: LdPostItem, boost: LdBoostItem) => {
+      if (String(boost.id).startsWith('pending-')) return;
+      const prevBoosts = post.boosts;
+      const isMine = user && boost.user.id === user.id;
 
-  const handleSaveEdit = async (post: LdPostItem) => {
-    if (!editingRaw.trim() || savingEdit) return;
-    setSavingEdit(true);
-    try {
-      const updated = await apiEditPost(post.id, editingRaw.trim(), post.topic_id);
-      setPosts((prev) => prev.map((p) => (p.id === post.id ? { ...p, ...updated } : p)));
-      setEditingPostId(null);
-      onToast('帖子已更新', 'success');
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : '更新失败', 'error');
-    } finally {
-      setSavingEdit(false);
-    }
-  };
+      setPosts((prev) =>
+        prev.map((p) =>
+          p.id === post.id
+            ? {
+                ...p,
+                boosts: p.boosts.filter((b) => b.id !== boost.id),
+                can_boost: isMine ? true : p.can_boost,
+              }
+            : p
+        )
+      );
 
-  const uploadImageFile = async (file: File) => {
-    setUploading(true);
-    try {
-      const res = await apiUploadImage(file);
-      const next = replyText ? `${replyText}\n${res.markdown}\n` : `${res.markdown}\n`;
-      setReplyText(next);
-      if (topicId) saveDraft(`reply:${topicId}`, next);
-      onToast('图片已上传并插入 Markdown', 'success');
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : '图片上传失败', 'error');
-    } finally {
-      setUploading(false);
-    }
-  };
+      try {
+        await apiDeleteBoost(boost.id, post.topic_id);
+        onToast('已撤回 Boost', 'default');
+      } catch (err) {
+        setPosts((prev) =>
+          prev.map((p) =>
+            p.id === post.id ? { ...p, boosts: prevBoosts, can_boost: post.can_boost } : p
+          )
+        );
+        onToast(err instanceof Error ? err.message : '删除 Boost 失败', 'error');
+      }
+    },
+    [user, onToast]
+  );
 
-  const handleSubmitReply = async () => {
-    if (!detail || !replyText.trim() || submitting) return;
-    setSubmitting(true);
-    try {
-      const created = await apiCreateReply({
-        topicId: detail.id,
-        raw: replyText.trim(),
-        replyToPostNumber: replyTarget?.postNumber || null,
+  const handleToggleBookmark = useCallback(
+    async (post: LdPostItem) => {
+      if (!user) {
+        onToast('请先登录后再收藏书签', 'warning');
+        return;
+      }
+      try {
+        if (post.bookmarked && post.bookmark_id) {
+          await apiDeleteBookmark(post.bookmark_id);
+          setPosts((prev) =>
+            prev.map((p) => (p.id === post.id ? { ...p, bookmarked: false, bookmark_id: null } : p))
+          );
+          onToast('已取消书签', 'default');
+        } else {
+          const res = await apiCreateBookmark(post.id);
+          setPosts((prev) =>
+            prev.map((p) =>
+              p.id === post.id ? { ...p, bookmarked: true, bookmark_id: res.id || null } : p
+            )
+          );
+          onToast('已添加到我的书签', 'success');
+        }
+      } catch (err) {
+        onToast(err instanceof Error ? err.message : '书签操作失败', 'error');
+      }
+    },
+    [user, onToast]
+  );
+
+  const handleStartEdit = useCallback(
+    async (post: LdPostItem) => {
+      try {
+        const raw = post.raw || (await fetchPostRaw(post.id));
+        setEditingPostId(post.id);
+        setEditingRaw(raw);
+      } catch (err) {
+        onToast(err instanceof Error ? err.message : '获取帖子源码失败', 'error');
+      }
+    },
+    [onToast]
+  );
+
+  const handleSaveEdit = useCallback(
+    async (post: LdPostItem) => {
+      if (!editingRaw.trim() || savingEdit) return;
+      setSavingEdit(true);
+      try {
+        const updated = await apiEditPost(post.id, editingRaw.trim(), post.topic_id);
+        setPosts((prev) => prev.map((p) => (p.id === post.id ? { ...p, ...updated } : p)));
+        setEditingPostId(null);
+        onToast('帖子已更新', 'success');
+      } catch (err) {
+        onToast(err instanceof Error ? err.message : '更新失败', 'error');
+      } finally {
+        setSavingEdit(false);
+      }
+    },
+    [editingRaw, savingEdit, onToast]
+  );
+
+  const handleCancelEdit = useCallback(() => {
+    setEditingPostId(null);
+  }, []);
+
+  const handleReplyToPost = useCallback((postNumber: number, username: string) => {
+    setReplyTarget({ postNumber, username });
+    setReplyFocusSeq((n) => n + 1);
+  }, []);
+
+  const handleReplied = useCallback(
+    (created: LdPostItem) => {
+      setPosts((prev) => {
+        const map = new Map(prev.map((p) => [p.id, p]));
+        map.set(created.id, created);
+        return Array.from(map.values()).sort((a, b) => a.post_number - b.post_number);
       });
-      setPosts((prev) => [...prev, created]);
       setDetail((prev) =>
         prev
           ? {
               ...prev,
               posts_count: prev.posts_count + 1,
               highest_post_number: Math.max(prev.highest_post_number, created.post_number),
-              stream: [...prev.stream, created.id],
+              stream: prev.stream.includes(created.id) ? prev.stream : [...prev.stream, created.id],
             }
           : prev
       );
-      setReplyText('');
-      setReplyTarget(null);
-      saveDraft(`reply:${detail.id}`, '');
       onToast(`已回复至 #${created.post_number}`, 'success');
       window.setTimeout(() => {
         const el = bodyRef.current?.querySelector(`[data-post-number="${created.post_number}"]`);
         el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }, 100);
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : '回复发送失败', 'error');
-    } finally {
-      setSubmitting(false);
-    }
-  };
+    },
+    [onToast]
+  );
 
-  const collectGalleryImages = (clickedUrl: string) => {
-    const imgs = Array.from(bodyRef.current?.querySelectorAll<HTMLImageElement>('img.ld-content-img') || [])
-      .map((img) => {
-        const a = img.closest('a.lightbox') as HTMLAnchorElement | null;
-        return a?.href || img.src;
-      })
-      .filter(Boolean);
-    const deduped = Array.from(new Set(imgs));
-    const idx = deduped.indexOf(clickedUrl);
-    if (idx >= 0) {
-      onOpenImages(deduped, idx);
-    } else {
-      onOpenImages([clickedUrl], 0);
-    }
-  };
+  const collectGalleryImages = useCallback(
+    (clickedUrl: string) => {
+      const imgs = Array.from(
+        bodyRef.current?.querySelectorAll<HTMLImageElement>('img.ld-content-img') || []
+      )
+        .map((img) => {
+          const a = img.closest('a.lightbox') as HTMLAnchorElement | null;
+          return a?.href || img.src;
+        })
+        .filter(Boolean);
+      const deduped = Array.from(new Set(imgs));
+      const idx = deduped.indexOf(clickedUrl);
+      if (idx >= 0) {
+        onOpenImages(deduped, idx);
+      } else {
+        onOpenImages([clickedUrl], 0);
+      }
+    },
+    [onOpenImages]
+  );
 
-  const handleProseClick = (e: MouseEvent) => {
-    const target = e.target as HTMLElement | null;
-    if (!target) return;
-    // Image click -> Lightbox
-    if (target.tagName === 'IMG' && target.classList.contains('ld-content-img')) {
-      e.preventDefault();
-      const img = target as HTMLImageElement;
-      const anchor = img.closest('a.lightbox') as HTMLAnchorElement | null;
-      collectGalleryImages(anchor?.href || img.src);
-      return;
-    }
-    // Internal Discourse link interception
-    const link = target.closest('a') as HTMLAnchorElement | null;
-    if (!link) return;
-    const href = link.getAttribute('href') || '';
-    if (link.classList.contains('lightbox')) {
-      e.preventDefault();
-      collectGalleryImages(link.href);
-      return;
-    }
-    const topicMatch = /^(?:https?:\/\/linux\.do)?\/t\/(?:[^/]+\/)?(\d+)(?:\/(\d+))?/i.exec(href);
-    if (topicMatch) {
-      e.preventDefault();
-      onOpenTopic(parseInt(topicMatch[1], 10), topicMatch[2] ? parseInt(topicMatch[2], 10) : undefined);
-      return;
-    }
-    const userMatch = /^(?:https?:\/\/linux\.do)?\/u\/([^/?#]+)$/i.exec(href);
-    if (userMatch) {
-      e.preventDefault();
-      onOpenProfile(decodeURIComponent(userMatch[1]));
-    }
-  };
+  const handleProseClick = useCallback(
+    (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (target.tagName === 'IMG' && target.classList.contains('ld-content-img')) {
+        e.preventDefault();
+        const img = target as HTMLImageElement;
+        const anchor = img.closest('a.lightbox') as HTMLAnchorElement | null;
+        collectGalleryImages(anchor?.href || img.src);
+        return;
+      }
+      const link = target.closest('a') as HTMLAnchorElement | null;
+      if (!link) return;
+      const href = link.getAttribute('href') || '';
+      if (link.classList.contains('lightbox')) {
+        e.preventDefault();
+        collectGalleryImages(link.href);
+        return;
+      }
+      const topicMatch = /^(?:https?:\/\/linux\.do)?\/t\/(?:[^/]+\/)?(\d+)(?:\/(\d+))?/i.exec(href);
+      if (topicMatch) {
+        e.preventDefault();
+        onOpenTopic(parseInt(topicMatch[1], 10), topicMatch[2] ? parseInt(topicMatch[2], 10) : undefined);
+        return;
+      }
+      const userMatch = /^(?:https?:\/\/linux\.do)?\/u\/([^/?#]+)$/i.exec(href);
+      if (userMatch) {
+        e.preventDefault();
+        onOpenProfile(decodeURIComponent(userMatch[1]));
+      }
+    },
+    [collectGalleryImages, onOpenTopic, onOpenProfile]
+  );
 
-  const handleScroll = () => {
-    const el = scrollRef.current;
-    if (!el) return;
-    setShowStickyTitle(el.scrollTop > 88);
-    const max = Math.max(1, el.scrollHeight - el.clientHeight);
-    setScrollProgress(Math.min(1, el.scrollTop / max));
-  };
+  // Zero-re-render scroll handler using rAF + direct DOM transform
+  const handleScroll = useCallback(() => {
+    if (scrollRafRef.current !== null) return;
+    scrollRafRef.current = requestAnimationFrame(() => {
+      scrollRafRef.current = null;
+      const el = scrollRef.current;
+      if (!el) return;
+      const nextSticky = el.scrollTop > 88;
+      if (nextSticky !== stickyTitleRef.current) {
+        stickyTitleRef.current = nextSticky;
+        setShowStickyTitle(nextSticky);
+      }
+      if (progressRef.current) {
+        const max = Math.max(1, el.scrollHeight - el.clientHeight);
+        const ratio = Math.min(1, el.scrollTop / max);
+        progressRef.current.style.transform = `scaleX(${ratio})`;
+      }
+    });
+  }, []);
 
   const opPost = posts.find((p) => p.post_number === 1) || posts[0];
   const category = detail ? categoryMap.get(detail.category_id) : undefined;
+  const canReplyTopic = Boolean(detail && user && detail.can_create_post && !detail.closed && !detail.archived);
 
   return (
     <div class={`ld-sheet-layer ${topicId ? 'is-open' : ''}`} aria-hidden={!topicId}>
@@ -551,7 +798,7 @@ export function TopicSheet({
               <button
                 type="button"
                 class={`ld-icon-btn ${opPost.bookmarked ? 'is-active' : ''}`}
-                onClick={() => handleToggleBookmark(opPost)}
+                onClick={() => void handleToggleBookmark(opPost)}
                 title={opPost.bookmarked ? '取消书签' : '收藏到书签'}
               >
                 <IconBookmark size={15} filled={opPost.bookmarked} />
@@ -592,7 +839,7 @@ export function TopicSheet({
             )}
           </div>
 
-          <div class="ld-progress-line" style={{ transform: `scaleX(${scrollProgress})` }} />
+          <div ref={progressRef} class="ld-progress-line" />
         </div>
 
         {/* In-topic search & floor jumper */}
@@ -700,198 +947,41 @@ export function TopicSheet({
                   </span>
                 </div>
 
-                {visiblePosts.map((post) => {
-                  const isOp = post.post_number === 1;
-                  const isOpAuthor = post.username === opUsername;
-                  const tl = typeof post.trust_level === 'number' ? formatTrustLevel(post.trust_level) : null;
-                  const isEditing = editingPostId === post.id;
-
-                  return (
-                    <article
-                      key={post.id}
-                      data-post-number={post.post_number}
-                      class={`ld-post-block ${isOp ? 'is-op' : ''} ${highlightedFloor === post.post_number ? 'is-highlighted' : ''}`}
-                    >
-                      <div class="ld-post-head">
-                        <button
-                          type="button"
-                          class="ld-author-line"
-                          onClick={() => onOpenProfile(post.username)}
-                        >
-                          <img
-                            class="ld-avatar"
-                            src={resolveAvatarUrl(post.avatar_template, 80)}
-                            alt={post.username}
-                            width={36}
-                            height={36}
-                            loading="lazy"
-                          />
-                          <div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                              <span class="ld-author-name">{post.name || post.username}</span>
-                              {isOpAuthor && <span class="ld-micro-badge is-pin">楼主</span>}
-                              {tl && <span class={`ld-tl-badge is-${tl.tone}`}>{tl.short}</span>}
-                              {(post.admin || post.moderator) && (
-                                <span class="ld-micro-badge is-solved">管理</span>
-                              )}
-                            </div>
-                            <div class="ld-author-sub">
-                              <span>@{post.username}</span>
-                              <span title={formatExactTime(post.created_at)}>
-                                · {formatRelativeTime(post.created_at)}
-                              </span>
-                            </div>
-                          </div>
-                        </button>
-
-                        <span class="ld-floor-num ld-num">#{post.post_number}</span>
-                      </div>
-
-                      {post.reply_to_post_number && (
-                        <button
-                          type="button"
-                          class="ld-reply-ref"
-                          onClick={() => void jumpToFloor(post.reply_to_post_number!)}
-                        >
-                          <IconReply size={12} />
-                          <span>
-                            回复 #{post.reply_to_post_number}
-                            {post.reply_to_user?.username ? ` @${post.reply_to_user.username}` : ''}
-                          </span>
-                        </button>
-                      )}
-
-                      {isEditing ? (
-                        <div class="ld-composer-box" style={{ marginBottom: '10px' }}>
-                          <textarea
-                            class="ld-composer-textarea"
-                            rows={6}
-                            value={editingRaw}
-                            onInput={(e) => setEditingRaw((e.target as HTMLTextAreaElement).value)}
-                          />
-                          <div class="ld-composer-bar">
-                            <span style={{ fontSize: '12px', color: 'var(--ld-text-tertiary)' }}>
-                              编辑 #{post.post_number}
-                            </span>
-                            <div style={{ display: 'flex', gap: '6px' }}>
-                              <button
-                                type="button"
-                                class="ld-btn ld-btn-ghost ld-btn-sm"
-                                onClick={() => setEditingPostId(null)}
-                              >
-                                取消
-                              </button>
-                              <button
-                                type="button"
-                                class="ld-btn ld-btn-primary ld-btn-sm"
-                                disabled={savingEdit}
-                                onClick={() => void handleSaveEdit(post)}
-                              >
-                                {savingEdit ? '保存中…' : '保存修改'}
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      ) : (
-                        <div class="ld-prose" dangerouslySetInnerHTML={{ __html: post.cooked }} />
-                      )}
-
-                      {/* Reactions & Post Actions */}
-                      <div class="ld-post-actions">
-                        <div class="ld-reactions-row">
-                          {post.reactions.length > 0 ? (
-                            post.reactions.map((r) => {
-                              const mine = post.current_user_reaction?.id === r.id;
-                              return (
-                                <button
-                                  key={r.id}
-                                  type="button"
-                                  class={`ld-react-pill ${mine ? 'is-mine' : ''}`}
-                                  onClick={() => void handleToggleReaction(post, r.id)}
-                                  title={r.id}
-                                >
-                                  <span>{getReactionEmoji(r.id)}</span>
-                                  <span class="ld-num">{r.count}</span>
-                                </button>
-                              );
-                            })
-                          ) : (
-                            <button
-                              type="button"
-                              class={`ld-react-pill ${post.liked ? 'is-mine' : ''}`}
-                              onClick={() => void handleToggleReaction(post, 'heart')}
-                            >
-                              <span>❤️</span>
-                              {post.like_count > 0 && <span class="ld-num">{post.like_count}</span>}
-                            </button>
-                          )}
-
-                          <button
-                            type="button"
-                            class="ld-react-pill"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setPickerPostId((cur) => (cur === post.id ? null : post.id));
-                            }}
-                            title="更多表情回应"
-                          >
-                            <IconSmile size={14} />
-                          </button>
-
-                          {pickerPostId === post.id && (
-                            <div class="ld-react-picker" onClick={(e) => e.stopPropagation()}>
-                              {REACTION_LIST.map((item) => (
-                                <button
-                                  key={item.id}
-                                  type="button"
-                                  class="ld-react-opt"
-                                  title={item.label}
-                                  onClick={() => void handleToggleReaction(post, item.id)}
-                                >
-                                  {item.emoji}
-                                </button>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                          {post.can_edit && !isEditing && (
-                            <button
-                              type="button"
-                              class="ld-btn ld-btn-ghost ld-btn-sm"
-                              onClick={() => void handleStartEdit(post)}
-                            >
-                              <IconEdit size={13} />
-                              编辑
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            class={`ld-btn ld-btn-ghost ld-btn-sm ${post.bookmarked ? 'is-active' : ''}`}
-                            onClick={() => void handleToggleBookmark(post)}
-                          >
-                            <IconBookmark size={13} filled={post.bookmarked} />
-                            {post.bookmarked ? '已收藏' : '书签'}
-                          </button>
-                          {user && detail.can_create_post && !detail.closed && (
-                            <button
-                              type="button"
-                              class="ld-btn ld-btn-ghost ld-btn-sm"
-                              onClick={() => {
-                                setReplyTarget({ postNumber: post.post_number, username: post.username });
-                                textareaRef.current?.focus();
-                              }}
-                            >
-                              <IconReply size={13} />
-                              回复
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </article>
-                  );
-                })}
+                {visiblePosts.map((post) => (
+                  <TopicPostCard
+                    key={post.id}
+                    post={post}
+                    isOp={post.post_number === 1}
+                    isOpAuthor={post.username === opUsername}
+                    isHighlighted={highlightedFloor === post.post_number}
+                    isEditing={editingPostId === post.id}
+                    editingRaw={editingPostId === post.id ? editingRaw : ''}
+                    savingEdit={editingPostId === post.id && savingEdit}
+                    isPickerOpen={pickerPostId === post.id}
+                    isBoostOpen={boostPostId === post.id}
+                    isReacting={reactingIds.has(post.id)}
+                    isBoosting={boostingIds.has(post.id)}
+                    canReply={canReplyTopic}
+                    topicArchived={detail.archived}
+                    autoFoldLongCode={settings.autoFoldLongCode}
+                    user={user}
+                    capabilities={capabilities}
+                    onOpenProfile={onOpenProfile}
+                    onJumpToFloor={jumpToFloor}
+                    onToggleReaction={handleToggleReaction}
+                    onTogglePicker={handleTogglePicker}
+                    onToggleBoost={handleToggleBoost}
+                    onCreateBoost={handleCreateBoost}
+                    onDeleteBoost={handleDeleteBoost}
+                    onToggleBookmark={handleToggleBookmark}
+                    onStartEdit={handleStartEdit}
+                    onChangeEditingRaw={setEditingRaw}
+                    onCancelEdit={handleCancelEdit}
+                    onSaveEdit={handleSaveEdit}
+                    onReplyToPost={handleReplyToPost}
+                    onToast={onToast}
+                  />
+                ))}
 
                 {unloadedIds.length > 0 && (
                   <div class="ld-load-more">
@@ -912,85 +1002,16 @@ export function TopicSheet({
           </div>
         </div>
 
-        {/* Bottom Elastic Reply Composer */}
-        {detail && user && detail.can_create_post && !detail.closed && (
-          <div class="ld-composer-dock">
-            {replyTarget && (
-              <div class="ld-composer-reply-bar">
-                <span>
-                  正在回复 #{replyTarget.postNumber} @{replyTarget.username}
-                </span>
-                <button type="button" onClick={() => setReplyTarget(null)}>
-                  <IconClose size={14} />
-                </button>
-              </div>
-            )}
-
-            <div class="ld-composer-box">
-              <textarea
-                ref={textareaRef}
-                class="ld-composer-textarea"
-                rows={replyText.includes('\n') ? 3 : 2}
-                placeholder="写下你的想法…支持 Markdown、Ctrl+V 粘贴图片、Ctrl+Enter 发送"
-                value={replyText}
-                onInput={(e) => {
-                  const val = (e.target as HTMLTextAreaElement).value;
-                  setReplyText(val);
-                  if (topicId) saveDraft(`reply:${topicId}`, val);
-                }}
-                onPaste={(e) => {
-                  const files = Array.from(e.clipboardData?.files || []).filter((f) =>
-                    f.type.startsWith('image/')
-                  );
-                  if (files.length > 0) {
-                    e.preventDefault();
-                    void uploadImageFile(files[0]);
-                  }
-                }}
-                onKeyDown={(e) => {
-                  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                    e.preventDefault();
-                    void handleSubmitReply();
-                  }
-                }}
-              />
-
-              <div class="ld-composer-bar">
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    style={{ display: 'none' }}
-                    onChange={(e) => {
-                      const file = (e.target as HTMLInputElement).files?.[0];
-                      if (file) void uploadImageFile(file);
-                      (e.target as HTMLInputElement).value = '';
-                    }}
-                  />
-                  <button
-                    type="button"
-                    class="ld-btn ld-btn-ghost ld-btn-sm"
-                    disabled={uploading}
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    <IconImage size={14} />
-                    {uploading ? '上传中…' : '上传图片'}
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  class="ld-btn ld-btn-primary ld-btn-sm"
-                  disabled={submitting || !replyText.trim()}
-                  onClick={() => void handleSubmitReply()}
-                >
-                  <IconSend size={13} />
-                  {submitting ? '发送中…' : '发布回复'}
-                </button>
-              </div>
-            </div>
-          </div>
+        {/* Isolated Bottom Elastic Reply Composer */}
+        {detail && canReplyTopic && (
+          <ReplyDock
+            topicId={detail.id}
+            replyTarget={replyTarget}
+            focusSeq={replyFocusSeq}
+            onClearTarget={() => setReplyTarget(null)}
+            onReplied={handleReplied}
+            onToast={onToast}
+          />
         )}
       </div>
     </div>

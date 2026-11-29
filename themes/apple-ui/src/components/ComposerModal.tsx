@@ -7,7 +7,7 @@ import {
   searchTags,
 } from '@ld-shared/services/discourse-api';
 import { formatCompactCount } from '@ld-shared/utils/format';
-import { loadDraft, saveDraft } from '@ld-shared/services/storage';
+import { flushDraft, loadDraft, saveDraftDebounced } from '@ld-shared/services/storage';
 import { IconClose, IconImage, IconSend } from './Icons';
 
 interface ComposerModalProps {
@@ -45,6 +45,14 @@ export function ComposerModal({
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const tagBoxRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef(body);
+  bodyRef.current = body;
+
+  useEffect(() => {
+    return () => {
+      flushDraft(draftKey, bodyRef.current);
+    };
+  }, [draftKey]);
 
   const groupedCategories = useMemo(() => {
     const parents = categories.filter((c) => c.parent_category_id === null);
@@ -132,7 +140,7 @@ export function ComposerModal({
       const res = await apiUploadImage(file);
       const next = body ? `${body}\n${res.markdown}\n` : `${res.markdown}\n`;
       setBody(next);
-      saveDraft(draftKey, next);
+      saveDraftDebounced(draftKey, next);
       onToast('图片已上传并插入', 'success');
     } catch (err) {
       onToast(err instanceof Error ? err.message : '图片上传失败', 'error');
@@ -160,7 +168,8 @@ export function ComposerModal({
         tags: finalTags,
         targetRecipients: isPm ? recipient.trim() : undefined,
       });
-      saveDraft(draftKey, '');
+      bodyRef.current = '';
+      flushDraft(draftKey, '');
       onToast(isPm ? '私信已发送' : '话题发布成功', 'success');
       onCreated(res.topicId);
     } catch (err) {
@@ -321,7 +330,7 @@ export function ComposerModal({
               onInput={(e) => {
                 const v = (e.target as HTMLTextAreaElement).value;
                 setBody(v);
-                saveDraft(draftKey, v);
+                saveDraftDebounced(draftKey, v);
               }}
               onPaste={(e) => {
                 const files = Array.from(e.clipboardData?.files || []).filter((f) =>

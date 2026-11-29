@@ -29,6 +29,7 @@ import {
   isAbortError,
 } from '@ld-shared/services/discourse-api';
 import { buildFeedRouteUrl, parseCurrentRoute, resolveTheme } from '@ld-shared/router/routes';
+import { filterTopicList } from '@ld-shared/services/filters';
 import { useUnreadCounts } from '@ld-shared/hooks/useUnreadCounts';
 import { TopBar } from './components/TopBar';
 import { FeedView } from './components/FeedView';
@@ -100,6 +101,10 @@ export function App() {
   const feedScrollRef = useRef<HTMLDivElement>(null);
   const feedAbortRef = useRef<AbortController | null>(null);
   const toastSeqRef = useRef(1);
+  const userRef = useRef<LdCurrentUser | null>(user);
+  userRef.current = user;
+  const topicsRef = useRef<LdTopicListItem[]>(topics);
+  topicsRef.current = topics;
 
   const pushToast = useCallback(
     (text: string, tone: ToastMessage['tone'] = 'default') => {
@@ -160,7 +165,10 @@ export function App() {
     return m;
   }, [categories]);
 
-  // Fetch feed whenever feedKind / category / tag / topPeriod changes
+  const categoryMapRef = useRef(categoryMap);
+  categoryMapRef.current = categoryMap;
+
+  // Fetch feed whenever feedKind / category / tag / topPeriod changes (avoiding startup double-fetch)
   const loadFeed = useCallback(
     async (opts?: { force?: boolean }) => {
       feedAbortRef.current?.abort();
@@ -174,7 +182,7 @@ export function App() {
 
       try {
         if (feedKind === 'bookmarks') {
-          const uname = user?.username || (await fetchCurrentSession())?.username;
+          const uname = userRef.current?.username || (await fetchCurrentSession())?.username;
           if (!uname) {
             setBookmarks([]);
             setError('请先登录后查看书签');
@@ -189,7 +197,7 @@ export function App() {
           return;
         }
 
-        const cat = activeCategoryId ? categoryMap.get(activeCategoryId) : undefined;
+        const cat = activeCategoryId ? categoryMapRef.current.get(activeCategoryId) : undefined;
         const res = await fetchTopicFeed(feedKind, {
           categoryId: activeCategoryId,
           categorySlug: cat?.slug || initialRoute.categorySlug || 'category',
@@ -209,13 +217,20 @@ export function App() {
         if (!ctrl.signal.aborted) setLoading(false);
       }
     },
-    [feedKind, activeCategoryId, activeTagSlug, topPeriod, user?.username, categoryMap, initialRoute.categorySlug]
+    [feedKind, activeCategoryId, activeTagSlug, topPeriod, initialRoute.categorySlug]
   );
 
   useEffect(() => {
     void loadFeed();
     return () => feedAbortRef.current?.abort();
   }, [loadFeed]);
+
+  // Reload bookmarks once session resolves if landed directly on /bookmarks
+  useEffect(() => {
+    if (feedKind === 'bookmarks' && user?.username && bookmarks.length === 0 && error) {
+      void loadFeed({ force: true });
+    }
+  }, [feedKind, user?.username, bookmarks.length, error, loadFeed]);
 
   const handleLoadMore = useCallback(async () => {
     if (!moreUrl || loadingMore) return;
@@ -271,17 +286,18 @@ export function App() {
   const openTopic = useCallback(
     (topicId: number, postNumber?: number) => {
       setActiveTopic({ id: topicId, postNumber });
-      const t = topics.find((x) => x.id === topicId);
+      const t = topicsRef.current.find((x) => x.id === topicId);
       const slug = t?.slug || 'topic';
       const url = postNumber && postNumber > 1 ? `/t/${slug}/${topicId}/${postNumber}` : `/t/${slug}/${topicId}`;
       pushUrl(url);
     },
-    [topics, pushUrl]
+    [pushUrl]
   );
 
   const closeTopic = useCallback(() => {
     setActiveTopic(null);
-    const cat = activeCategoryId ? categoryMap.get(activeCategoryId) : undefined;
+    document.title = 'LINUX DO';
+    const cat = activeCategoryId ? categoryMapRef.current.get(activeCategoryId) : undefined;
     pushUrl(
       buildFeedRouteUrl(feedKind, {
         categoryId: activeCategoryId,
@@ -290,7 +306,7 @@ export function App() {
         topPeriod,
       })
     );
-  }, [feedKind, activeCategoryId, activeTagSlug, topPeriod, categoryMap, pushUrl]);
+  }, [feedKind, activeCategoryId, activeTagSlug, topPeriod, pushUrl]);
 
   // Browser back/forward sync
   useEffect(() => {
@@ -338,25 +354,37 @@ export function App() {
     return s;
   }, [readMap]);
 
-  // Prev / Next topic navigation in TopicSheet
+  const filteredFeed = useMemo(
+    () =>
+      filterTopicList(topics, settings, {
+        readTopicIds,
+        activeCategoryId,
+        temporarilyShowHidden,
+      }),
+    [topics, settings, readTopicIds, activeCategoryId, temporarilyShowHidden]
+  );
+
+  const visibleTopics = filteredFeed.visible;
+
+  // Prev / Next topic navigation in TopicSheet (aligned with visible filtered list)
   const activeTopicIndex = useMemo(
-    () => (activeTopic ? topics.findIndex((t) => t.id === activeTopic.id) : -1),
-    [activeTopic, topics]
+    () => (activeTopic ? visibleTopics.findIndex((t) => t.id === activeTopic.id) : -1),
+    [activeTopic, visibleTopics]
   );
 
   const openPrevTopic = useCallback(() => {
     if (activeTopicIndex > 0) {
-      const prev = topics[activeTopicIndex - 1];
+      const prev = visibleTopics[activeTopicIndex - 1];
       openTopic(prev.id);
     }
-  }, [activeTopicIndex, topics, openTopic]);
+  }, [activeTopicIndex, visibleTopics, openTopic]);
 
   const openNextTopic = useCallback(() => {
-    if (activeTopicIndex >= 0 && activeTopicIndex < topics.length - 1) {
-      const next = topics[activeTopicIndex + 1];
+    if (activeTopicIndex >= 0 && activeTopicIndex < visibleTopics.length - 1) {
+      const next = visibleTopics[activeTopicIndex + 1];
       openTopic(next.id);
     }
-  }, [activeTopicIndex, topics, openTopic]);
+  }, [activeTopicIndex, visibleTopics, openTopic]);
 
   // Global keyboard shortcuts
   useEffect(() => {
@@ -423,13 +451,13 @@ export function App() {
           pushToast('已刷新话题流');
         } else if (e.key === 'j' || e.key === 'J') {
           e.preventDefault();
-          setSelectedIndex((i) => Math.min(topics.length - 1, i + 1));
+          setSelectedIndex((i) => Math.min(visibleTopics.length - 1, i + 1));
         } else if (e.key === 'k' || e.key === 'K') {
           e.preventDefault();
           setSelectedIndex((i) => Math.max(0, i - 1));
-        } else if (e.key === 'Enter' && selectedIndex >= 0 && topics[selectedIndex]) {
+        } else if (e.key === 'Enter' && selectedIndex >= 0 && visibleTopics[selectedIndex]) {
           e.preventDefault();
-          openTopic(topics[selectedIndex].id);
+          openTopic(visibleTopics[selectedIndex].id);
         }
       }
     };
@@ -453,7 +481,7 @@ export function App() {
     settings.topicSheetExpanded,
     loadFeed,
     pushToast,
-    topics,
+    visibleTopics,
     selectedIndex,
     openTopic,
   ]);
@@ -488,7 +516,10 @@ export function App() {
           activeCategoryId={activeCategoryId}
           activeTagSlug={activeTagSlug}
           categories={categories}
+          categoryMap={categoryMap}
           topics={topics}
+          visibleTopics={visibleTopics}
+          hiddenCount={filteredFeed.hiddenCount}
           bookmarks={bookmarks}
           loading={loading}
           loadingMore={loadingMore}
@@ -514,10 +545,10 @@ export function App() {
         topicId={activeTopic?.id ?? null}
         initialPostNumber={activeTopic?.postNumber}
         user={user}
-        categories={categories}
+        categoryMap={categoryMap}
         settings={settings}
         hasPrev={activeTopicIndex > 0}
-        hasNext={activeTopicIndex >= 0 && activeTopicIndex < topics.length - 1}
+        hasNext={activeTopicIndex >= 0 && activeTopicIndex < visibleTopics.length - 1}
         onClose={closeTopic}
         onPrevTopic={openPrevTopic}
         onNextTopic={openNextTopic}

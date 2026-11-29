@@ -22,9 +22,9 @@ export default defineConfig({
       userscript: {
         name: 'linuxdo-apple-ui',
         namespace: 'https://github.com/youbilin/linuxdo-theme',
-        version: '1.1.0',
+        version: '1.2.0',
         description:
-          'Minimalist Apple-inspired SPA theme for LINUX DO (Discourse): Ceramic Light & Obsidian Dark, Liquid Glass TopBar, iPadOS floating reading sheet, Discourse reactions & bookmarks, tag autocomplete, LDC Credit wallet & transfer, Connect Trust Level progress, native image paste upload & Spotlight search (⌘K).',
+          'Minimalist Apple-inspired SPA theme for LINUX DO (Discourse): Ceramic Light & Obsidian Dark, Liquid Glass TopBar, iPadOS floating reading sheet, Discourse reactions, Boost quick-reply & bookmarks, tag autocomplete, LDC Credit wallet & transfer, Connect Trust Level progress, native image paste upload & Spotlight search (⌘K).',
         author: 'youbilin',
         license: 'MIT',
         homepageURL: 'https://github.com/youbilin/linuxdo-theme',

@@ -1,11 +1,13 @@
 import type {
   LdBookmarkItem,
+  LdBoostItem,
   LdCategory,
   LdCurrentUser,
   LdFeedKind,
   LdNotificationItem,
   LdPostItem,
   LdSearchResult,
+  LdSiteCapabilities,
   LdTagSuggestion,
   LdTopicDetail,
   LdTopicListItem,
@@ -15,6 +17,66 @@ import type {
   LdUserProfile,
 } from '../types/discourse';
 import { normalizeTags } from '../utils/format';
+
+export class DiscourseApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'DiscourseApiError';
+    this.status = status;
+  }
+}
+
+// ── Live Discourse Site Capabilities (from #data-preloaded siteSettings) ─────
+const DEFAULT_CAPABILITIES: LdSiteCapabilities = {
+  reactionsEnabled: true,
+  mainReactionId: 'heart',
+  enabledReactions: ['+1', 'clap', 'laughing', 'open_mouth', 'confetti_ball', 'hugs'],
+  boostsEnabled: true,
+  boostsMaxPerPost: 50,
+};
+
+let cachedCapabilities: LdSiteCapabilities | null = null;
+
+export function getSiteCapabilities(): LdSiteCapabilities {
+  if (cachedCapabilities) return cachedCapabilities;
+  try {
+    const el = document.getElementById('data-preloaded');
+    const rawPreloaded = el?.getAttribute('data-preloaded');
+    if (rawPreloaded) {
+      const preloaded = JSON.parse(rawPreloaded) as Record<string, string>;
+      if (preloaded.siteSettings) {
+        const ss = JSON.parse(preloaded.siteSettings) as Record<string, unknown>;
+        const mainRaw =
+          typeof ss.discourse_reactions_reaction_for_like === 'string' &&
+          ss.discourse_reactions_reaction_for_like.trim()
+            ? ss.discourse_reactions_reaction_for_like.trim().replace(/-/g, '')
+            : 'heart';
+        const enabledRaw =
+          typeof ss.discourse_reactions_enabled_reactions === 'string'
+            ? ss.discourse_reactions_enabled_reactions
+                .split('|')
+                .map((s) => s.trim())
+                .filter(Boolean)
+            : DEFAULT_CAPABILITIES.enabledReactions;
+        cachedCapabilities = {
+          reactionsEnabled: ss.discourse_reactions_enabled !== false,
+          mainReactionId: mainRaw,
+          enabledReactions: enabledRaw.length > 0 ? enabledRaw : DEFAULT_CAPABILITIES.enabledReactions,
+          boostsEnabled: ss.discourse_boosts_enabled !== false,
+          boostsMaxPerPost:
+            typeof ss.discourse_boosts_max_per_post === 'number' && ss.discourse_boosts_max_per_post > 0
+              ? ss.discourse_boosts_max_per_post
+              : 50,
+        };
+        return cachedCapabilities;
+      }
+    }
+  } catch {
+    // fallback to defaults
+  }
+  return DEFAULT_CAPABILITIES;
+}
 
 // ── Concurrency Limiter (max 4 concurrent Discourse requests) ────────────────
 const MAX_CONCURRENT = 4;
@@ -56,6 +118,24 @@ export function configureCacheMode(lowMemory: boolean): void {
 }
 
 function estimateBytes(v: unknown): number {
+  if (v == null) return 64;
+  if (typeof v === 'string') return v.length * 2;
+  if (Array.isArray(v)) {
+    return v.length * 512 + 256;
+  }
+  if (typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    if (Array.isArray(o.posts)) {
+      let sum = 2048;
+      for (const p of o.posts as Array<{ cooked?: string }>) {
+        sum += (p?.cooked?.length || 200) * 2 + 512;
+      }
+      return sum;
+    }
+    if (Array.isArray(o.topics)) {
+      return (o.topics as unknown[]).length * 768 + 512;
+    }
+  }
   try {
     return JSON.stringify(v).length * 2;
   } catch {
@@ -139,29 +219,37 @@ function dedupe<T>(key: string, fn: () => Promise<T>): Promise<T> {
 // ── CSRF Token & HTTP Helpers ────────────────────────────────────────────────
 let cachedCsrf = '';
 
-export async function getCsrfToken(): Promise<string> {
-  const meta = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
-  if (meta) {
-    cachedCsrf = meta;
-    return meta;
+export async function getCsrfToken(forceRefresh = false): Promise<string> {
+  if (!forceRefresh) {
+    if (cachedCsrf) return cachedCsrf;
+    const meta = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content')?.trim();
+    if (meta && meta !== 'undefined' && meta !== 'null') {
+      cachedCsrf = meta;
+      return meta;
+    }
   }
-  if (cachedCsrf) return cachedCsrf;
   try {
     const res = await fetch('/session/csrf.json', {
       credentials: 'same-origin',
-      headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      headers: {
+        Accept: 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+        'Discourse-Present': 'true',
+      },
     });
     if (res.ok) {
       const data = (await res.json()) as { csrf?: string };
       if (data.csrf) {
         cachedCsrf = data.csrf;
+        const metaEl = document.querySelector('meta[name="csrf-token"]');
+        if (metaEl) metaEl.setAttribute('content', data.csrf);
         return data.csrf;
       }
     }
   } catch {
     // ignore
   }
-  return '';
+  return cachedCsrf;
 }
 
 async function fetchJson<T>(url: string, opts?: { signal?: AbortSignal }): Promise<T> {
@@ -172,13 +260,14 @@ async function fetchJson<T>(url: string, opts?: { signal?: AbortSignal }): Promi
       headers: {
         Accept: 'application/json',
         'X-Requested-With': 'XMLHttpRequest',
+        'Discourse-Present': 'true',
       },
     });
     if (!res.ok) {
-      if (res.status === 429) throw new Error('请求过于频繁，请稍候片刻重试');
-      if (res.status === 403) throw new Error('当前账号无权限访问该内容');
-      if (res.status === 404) throw new Error('内容不存在或已被删除');
-      throw new Error(`HTTP ${res.status}`);
+      if (res.status === 429) throw new DiscourseApiError('请求过于频繁，请稍候片刻重试', 429);
+      if (res.status === 403) throw new DiscourseApiError('当前账号无权限访问该内容', 403);
+      if (res.status === 404) throw new DiscourseApiError('内容不存在或已被删除', 404);
+      throw new DiscourseApiError(`HTTP ${res.status}`, res.status);
     }
     return (await res.json()) as T;
   });
@@ -187,23 +276,29 @@ async function fetchJson<T>(url: string, opts?: { signal?: AbortSignal }): Promi
 async function mutateJson<T>(
   url: string,
   method: 'POST' | 'PUT' | 'DELETE',
-  body?: Record<string, unknown> | FormData
+  body?: Record<string, unknown> | FormData,
+  retriedCsrf = false
 ): Promise<T> {
-  const csrf = await getCsrfToken();
+  const csrf = await getCsrfToken(retriedCsrf);
   const isForm = body instanceof FormData;
   const headers: Record<string, string> = {
     Accept: 'application/json',
     'X-Requested-With': 'XMLHttpRequest',
+    'Discourse-Present': 'true',
   };
   if (csrf) headers['X-CSRF-Token'] = csrf;
-  if (!isForm && body) headers['Content-Type'] = 'application/json';
+  if (!isForm && body !== undefined) headers['Content-Type'] = 'application/json';
 
   const res = await fetch(url, {
     method,
     credentials: 'same-origin',
     headers,
-    body: isForm ? body : body ? JSON.stringify(body) : undefined,
+    body: isForm ? body : body !== undefined ? JSON.stringify(body) : undefined,
   });
+
+  if (res.status === 204) {
+    return {} as T;
+  }
 
   const text = await res.text();
   let parsed: Record<string, unknown> = {};
@@ -215,7 +310,23 @@ async function mutateJson<T>(
 
   if (!res.ok) {
     const errs = Array.isArray(parsed.errors) ? parsed.errors.join('；') : '';
-    throw new Error(errs || (typeof parsed.error === 'string' ? parsed.error : `请求失败 (HTTP ${res.status})`));
+    const errText = errs || (typeof parsed.error === 'string' ? parsed.error : '') || text;
+    // Retry once with a fresh CSRF token if Discourse rejected a stale token
+    if (
+      !retriedCsrf &&
+      res.status === 403 &&
+      (/csrf|authenticity/i.test(errText) || !errText.trim())
+    ) {
+      cachedCsrf = '';
+      return mutateJson<T>(url, method, body, true);
+    }
+    if (res.status === 429) {
+      throw new DiscourseApiError(errs || '操作过于频繁，请稍候片刻再试', 429);
+    }
+    throw new DiscourseApiError(
+      errs || (typeof parsed.error === 'string' ? parsed.error : `请求失败 (HTTP ${res.status})`),
+      res.status
+    );
   }
   return parsed as T;
 }
@@ -288,7 +399,28 @@ function normalizeTopicList(raw: Record<string, unknown>): {
   return { topics, moreUrl };
 }
 
+function normalizeBoost(b: Record<string, unknown>): LdBoostItem | null {
+  const id = b.id;
+  if (id === undefined || id === null) return null;
+  const u = (b.user || {}) as Record<string, unknown>;
+  return {
+    id: typeof id === 'number' ? id : String(id),
+    cooked: String(b.cooked || ''),
+    raw: typeof b.raw === 'string' ? b.raw : undefined,
+    can_delete: typeof b.can_delete === 'boolean' ? b.can_delete : undefined,
+    can_flag: typeof b.can_flag === 'boolean' ? b.can_flag : undefined,
+    user: {
+      id: Number(u.id || 0),
+      username: String(u.username || ''),
+      name: typeof u.name === 'string' ? u.name : undefined,
+      avatar_template: String(u.avatar_template || ''),
+    },
+  };
+}
+
 function normalizePost(p: Record<string, unknown>): LdPostItem {
+  const caps = getSiteCapabilities();
+  const mainReactionId = caps.mainReactionId;
   const actions = Array.isArray(p.actions_summary) ? (p.actions_summary as Array<Record<string, unknown>>) : [];
   const likeAction = actions.find((a) => Number(a.id) === 2);
   const rawReactions = Array.isArray(p.reactions) ? (p.reactions as Array<Record<string, unknown>>) : [];
@@ -309,6 +441,33 @@ function normalizePost(p: Record<string, unknown>): LdPostItem {
           can_undo: curReactRaw.can_undo !== false,
         }
       : null;
+
+  const yours = Boolean(p.yours);
+  const mainReactionEntry = reactions.find((r) => r.id === mainReactionId);
+  const usedMainReaction =
+    Boolean(p.current_user_used_main_reaction) ||
+    current_user_reaction?.id === mainReactionId ||
+    Boolean(likeAction?.acted && !current_user_reaction);
+
+  const like_count = Math.max(
+    Number(likeAction?.count || 0),
+    Number(mainReactionEntry?.count || 0)
+  );
+  const can_undo_like = current_user_reaction
+    ? current_user_reaction.can_undo !== false
+    : likeAction?.acted
+      ? likeAction.can_undo !== false
+      : true;
+  const can_like =
+    !yours &&
+    (likeAction
+      ? Boolean(likeAction.can_act || (likeAction.acted && can_undo_like))
+      : !current_user_reaction || can_undo_like);
+
+  const rawBoosts = Array.isArray(p.boosts) ? (p.boosts as Array<Record<string, unknown>>) : [];
+  const boosts = rawBoosts
+    .map(normalizeBoost)
+    .filter((b): b is LdBoostItem => Boolean(b));
 
   const replyToUserRaw = p.reply_to_user as Record<string, unknown> | null | undefined;
 
@@ -336,7 +495,7 @@ function normalizePost(p: Record<string, unknown>): LdPostItem {
             typeof replyToUserRaw.avatar_template === 'string' ? replyToUserRaw.avatar_template : undefined,
         }
       : null,
-    yours: Boolean(p.yours),
+    yours,
     can_edit: Boolean(p.can_edit),
     can_delete: Boolean(p.can_delete),
     trust_level: typeof p.trust_level === 'number' ? p.trust_level : undefined,
@@ -347,9 +506,18 @@ function normalizePost(p: Record<string, unknown>): LdPostItem {
     flair_name: typeof p.flair_name === 'string' ? p.flair_name : null,
     reactions,
     current_user_reaction,
-    like_count: Number(likeAction?.count || 0),
-    liked: Boolean(likeAction?.acted || current_user_reaction?.id === 'heart'),
-    can_like: likeAction ? Boolean(likeAction.can_act || likeAction.acted) : true,
+    current_user_used_main_reaction: usedMainReaction,
+    reaction_users_count:
+      typeof p.reaction_users_count === 'number' ? p.reaction_users_count : undefined,
+    like_count,
+    liked: usedMainReaction,
+    can_like,
+    can_undo_like,
+    boosts,
+    can_boost:
+      typeof p.can_boost === 'boolean'
+        ? p.can_boost
+        : caps.boostsEnabled && !yours,
     bookmarked: Boolean(p.bookmarked),
     bookmark_id: typeof p.bookmark_id === 'number' ? p.bookmark_id : null,
     reads: typeof p.reads === 'number' ? p.reads : undefined,
@@ -526,48 +694,58 @@ export async function fetchTopicDetail(
     const hit = cacheGet<LdTopicDetail>(key);
     if (hit) return hit;
   }
-  const url = postNum ? `/t/${topicId}/${postNum}.json` : `/t/${topicId}.json`;
-  const raw = await fetchJson<Record<string, unknown>>(url, { signal: opts?.signal });
-  const ps = (raw.post_stream || {}) as Record<string, unknown>;
-  const stream = Array.isArray(ps.stream) ? (ps.stream as number[]) : [];
-  const rawPosts = Array.isArray(ps.posts) ? (ps.posts as Array<Record<string, unknown>>) : [];
-  const details = (raw.details || {}) as Record<string, unknown>;
+  const run = async (): Promise<LdTopicDetail> => {
+    const url = postNum ? `/t/${topicId}/${postNum}.json` : `/t/${topicId}.json`;
+    const raw = await fetchJson<Record<string, unknown>>(url, { signal: opts?.signal });
+    const ps = (raw.post_stream || {}) as Record<string, unknown>;
+    const stream = Array.isArray(ps.stream) ? (ps.stream as number[]) : [];
+    const rawPosts = Array.isArray(ps.posts) ? (ps.posts as Array<Record<string, unknown>>) : [];
+    const details = (raw.details || {}) as Record<string, unknown>;
 
-  const detail: LdTopicDetail = {
-    id: Number(raw.id || topicId),
-    title: String(raw.title || ''),
-    slug: String(raw.slug || 'topic'),
-    category_id: Number(raw.category_id || 0),
-    tags: normalizeTags(raw.tags),
-    posts_count: Number(raw.posts_count || rawPosts.length || 1),
-    highest_post_number: Number(raw.highest_post_number || raw.posts_count || 1),
-    last_read_post_number:
-      typeof raw.last_read_post_number === 'number' ? raw.last_read_post_number : undefined,
-    views: Number(raw.views || 0),
-    like_count: Number(raw.like_count || 0),
-    created_at: String(raw.created_at || ''),
-    last_posted_at: String(raw.last_posted_at || raw.created_at || ''),
-    closed: Boolean(raw.closed),
-    archived: Boolean(raw.archived),
-    pinned: Boolean(raw.pinned),
-    archetype: typeof raw.archetype === 'string' ? raw.archetype : undefined,
-    stream,
-    posts: rawPosts.map(normalizePost),
-    can_create_post: details.can_create_post !== false,
-    bookmarked: Boolean(raw.bookmarked),
-    participants: Array.isArray(details.participants)
-      ? (details.participants as Array<Record<string, unknown>>).map((u) => ({
-          id: Number(u.id || 0),
-          username: String(u.username || ''),
-          name: typeof u.name === 'string' ? u.name : undefined,
-          avatar_template: String(u.avatar_template || ''),
-          post_count: Number(u.post_count || 1),
-        }))
-      : undefined,
+    const detail: LdTopicDetail = {
+      id: Number(raw.id || topicId),
+      title: String(raw.title || ''),
+      slug: String(raw.slug || 'topic'),
+      category_id: Number(raw.category_id || 0),
+      tags: normalizeTags(raw.tags),
+      posts_count: Number(raw.posts_count || rawPosts.length || 1),
+      highest_post_number: Number(raw.highest_post_number || raw.posts_count || 1),
+      last_read_post_number:
+        typeof raw.last_read_post_number === 'number' ? raw.last_read_post_number : undefined,
+      views: Number(raw.views || 0),
+      like_count: Number(raw.like_count || 0),
+      created_at: String(raw.created_at || ''),
+      last_posted_at: String(raw.last_posted_at || raw.created_at || ''),
+      closed: Boolean(raw.closed),
+      archived: Boolean(raw.archived),
+      pinned: Boolean(raw.pinned),
+      archetype: typeof raw.archetype === 'string' ? raw.archetype : undefined,
+      stream,
+      posts: rawPosts.map(normalizePost),
+      can_create_post: details.can_create_post !== false,
+      bookmarked: Boolean(raw.bookmarked),
+      participants: Array.isArray(details.participants)
+        ? (details.participants as Array<Record<string, unknown>>).map((u) => ({
+            id: Number(u.id || 0),
+            username: String(u.username || ''),
+            name: typeof u.name === 'string' ? u.name : undefined,
+            avatar_template: String(u.avatar_template || ''),
+            post_count: Number(u.post_count || 1),
+          }))
+        : undefined,
+    };
+
+    cacheSet(key, detail, 30_000);
+    return detail;
   };
 
-  cacheSet(key, detail, 30_000);
-  return detail;
+  // Deduplicate concurrent requests for the same topic when not force-refreshing
+  if (!opts?.force && !opts?.signal) {
+    return dedupe(key, run);
+  }
+  const existing = !opts?.force ? inflight.get(key) : undefined;
+  if (existing) return existing as Promise<LdTopicDetail>;
+  return run();
 }
 
 export function prefetchTopic(topicId: number): void {
@@ -595,23 +773,86 @@ export async function fetchPostRaw(postId: number): Promise<string> {
   return raw.raw || '';
 }
 
+export type LdPostReactionPatch = Pick<
+  LdPostItem,
+  | 'reactions'
+  | 'current_user_reaction'
+  | 'current_user_used_main_reaction'
+  | 'reaction_users_count'
+  | 'like_count'
+  | 'liked'
+  | 'can_like'
+  | 'can_undo_like'
+>;
+
 export async function apiToggleReaction(
   postId: number,
-  reactionId: string
-): Promise<{ reactions?: Array<{ id: string; type: string; count: number }>; current_user_reaction?: { id: string; type: string; can_undo?: boolean } | null }> {
+  reactionId: string,
+  opts?: { currentlyLiked?: boolean; topicId?: number }
+): Promise<LdPostReactionPatch | null> {
+  const caps = getSiteCapabilities();
+  const safeReaction = encodeURIComponent(reactionId).replace(/%2B/gi, '+');
   try {
-    return await mutateJson(
-      `/discourse-reactions/posts/${postId}/custom-reactions/${encodeURIComponent(reactionId)}/toggle.json`,
+    const raw = await mutateJson<Record<string, unknown>>(
+      `/discourse-reactions/posts/${postId}/custom-reactions/${safeReaction}/toggle.json`,
       'PUT'
     );
+    if (opts?.topicId) invalidateCache(`topic:${opts.topicId}:`);
+    if (raw && (Array.isArray(raw.reactions) || Array.isArray(raw.actions_summary) || raw.id)) {
+      const norm = normalizePost(raw);
+      return {
+        reactions: norm.reactions,
+        current_user_reaction: norm.current_user_reaction,
+        current_user_used_main_reaction: norm.current_user_used_main_reaction,
+        reaction_users_count: norm.reaction_users_count,
+        like_count: norm.like_count,
+        liked: norm.liked,
+        can_like: norm.can_like,
+        can_undo_like: norm.can_undo_like,
+      };
+    }
+    return null;
   } catch (e) {
-    // Fallback to standard Discourse heart like if reactions endpoint rejects
-    if (reactionId === 'heart') {
-      await mutateJson('/post_actions.json', 'POST', { id: postId, post_action_type_id: 2 });
-      return {};
+    // Only fall back to core Discourse post_actions when reactions plugin endpoint returns 404
+    const status = e instanceof DiscourseApiError ? e.status : 0;
+    if (status === 404 && reactionId === caps.mainReactionId) {
+      if (opts?.currentlyLiked) {
+        await mutateJson(`/post_actions/${postId}.json?post_action_type_id=2`, 'DELETE');
+      } else {
+        await mutateJson('/post_actions.json', 'POST', {
+          id: postId,
+          post_action_type_id: 2,
+          flag_topic: false,
+        });
+      }
+      if (opts?.topicId) invalidateCache(`topic:${opts.topicId}:`);
+      return null;
     }
     throw e;
   }
+}
+
+export async function apiCreateBoost(
+  postId: number,
+  raw: string,
+  topicId?: number
+): Promise<LdBoostItem> {
+  const trimmed = raw.trim();
+  if (!trimmed) throw new DiscourseApiError('Boost 内容不能为空', 400);
+  const res = await mutateJson<Record<string, unknown>>(
+    `/discourse-boosts/posts/${postId}/boosts.json`,
+    'POST',
+    { raw: trimmed }
+  );
+  if (topicId) invalidateCache(`topic:${topicId}:`);
+  const parsed = normalizeBoost(res);
+  if (!parsed) throw new DiscourseApiError('Boost 返回数据异常', 500);
+  return parsed;
+}
+
+export async function apiDeleteBoost(boostId: number | string, topicId?: number): Promise<void> {
+  await mutateJson(`/discourse-boosts/boosts/${boostId}.json`, 'DELETE');
+  if (topicId) invalidateCache(`topic:${topicId}:`);
 }
 
 export async function apiCreateBookmark(postId: number): Promise<{ id?: number }> {

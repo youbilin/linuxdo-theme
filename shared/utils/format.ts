@@ -12,7 +12,9 @@ export const REACTION_LIST: Array<{ id: string; emoji: string; label: string }> 
   { id: 'clap', emoji: '👏', label: '鼓掌' },
   { id: 'laughing', emoji: '😆', label: '大笑' },
   { id: 'open_mouth', emoji: '😮', label: '惊讶' },
+  { id: 'confetti_ball', emoji: '🎊', label: '庆祝' },
   { id: 'hugs', emoji: '🤗', label: '拥抱' },
+  { id: 'tada', emoji: '🎉', label: '太棒了' },
   { id: 'thinking', emoji: '🤔', label: '思考' },
   { id: 'rocket', emoji: '🚀', label: '起飞' },
 ];
@@ -21,32 +23,96 @@ const REACTION_EMOJI_MAP: Record<string, string> = {
   heart: '❤️',
   '+1': '👍',
   thumbsup: '👍',
+  '-1': '👎',
   clap: '👏',
   laughing: '😆',
   joy: '😂',
+  rofl: '🤣',
+  smile: '😄',
+  grin: '😁',
   open_mouth: '😮',
+  astonished: '😲',
   hugs: '🤗',
   thinking: '🤔',
   rocket: '🚀',
   tada: '🎉',
+  confetti_ball: '🎊',
   '100': '💯',
   fire: '🔥',
   cry: '😢',
   sob: '😭',
   eyes: '👀',
   pray: '🙏',
-  distorted_face: '🫠',
+  ok_hand: '👌',
+  muscle: '💪',
+  sparkles: '✨',
+  star: '⭐',
+  star_struck: '🤩',
+  partying_face: '🥳',
   saluting_face: '🫡',
   melting_face: '🫠',
-  partying_face: '🥳',
-  star_struck: '🤩',
+  distorted_face: '🫠',
+  exploding_head: '🤯',
+  smiling_face_with_tear: '🥲',
+  face_holding_back_tears: '🥹',
+  heart_eyes: '😍',
+  sunglasses: '😎',
   poop: '💩',
   tieba_087: '😋',
   bili_057: '✨',
 };
 
+const REACTION_LABEL_MAP: Record<string, string> = {
+  heart: '赞',
+  '+1': '支持',
+  thumbsup: '支持',
+  clap: '鼓掌',
+  laughing: '大笑',
+  joy: '笑哭',
+  open_mouth: '惊讶',
+  confetti_ball: '庆祝',
+  hugs: '拥抱',
+  tada: '太棒了',
+  thinking: '思考',
+  rocket: '起飞',
+  fire: '火热',
+  '100': '满分',
+  eyes: '围观',
+  pray: '感谢',
+  cry: '难过',
+  sob: '大哭',
+  saluting_face: '致敬',
+  melting_face: '融化',
+  distorted_face: '扭曲',
+  partying_face: '狂欢',
+  star_struck: '崇拜',
+};
+
 export function getReactionEmoji(id: string): string {
   return REACTION_EMOJI_MAP[id] || '✨';
+}
+
+export function getReactionLabel(id: string): string {
+  return REACTION_LABEL_MAP[id] || id;
+}
+
+export function buildReactionPickerOptions(
+  enabledIds: string[],
+  mainReactionId = 'heart'
+): Array<{ id: string; emoji: string; label: string }> {
+  const ordered = [mainReactionId, ...enabledIds.filter((id) => id && id !== mainReactionId)];
+  const seen = new Set<string>();
+  const out: Array<{ id: string; emoji: string; label: string }> = [];
+  for (const id of ordered) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({
+      id,
+      emoji: getReactionEmoji(id),
+      label: getReactionLabel(id),
+    });
+  }
+  return out.length > 0 ? out : REACTION_LIST;
 }
 
 export function resolveAvatarUrl(template: string | undefined | null, size = 96): string {
@@ -147,6 +213,9 @@ export function formatTrustLevel(tl?: number): {
 
 export function formatNotificationDesc(type: number, data: Record<string, unknown>): string {
   const count = typeof data.count === 'number' ? data.count : 0;
+  if (typeof data.boost_raw === 'string' && data.boost_raw) {
+    return `Boost 了你的帖子：「${data.boost_raw}」`;
+  }
   switch (type) {
     case 1:
       return '在帖子中提到了你';

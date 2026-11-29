@@ -180,3 +180,24 @@ export function saveDraft(key: string, value: string): void {
   }
   gmSet(kDrafts(), map);
 }
+
+const draftTimers = new Map<string, number>();
+
+export function saveDraftDebounced(key: string, value: string, delayMs = 360): void {
+  const prev = draftTimers.get(key);
+  if (prev !== undefined) window.clearTimeout(prev);
+  const id = window.setTimeout(() => {
+    draftTimers.delete(key);
+    saveDraft(key, value);
+  }, delayMs);
+  draftTimers.set(key, id);
+}
+
+export function flushDraft(key: string, value: string): void {
+  const prev = draftTimers.get(key);
+  if (prev !== undefined) {
+    window.clearTimeout(prev);
+    draftTimers.delete(key);
+  }
+  saveDraft(key, value);
+}

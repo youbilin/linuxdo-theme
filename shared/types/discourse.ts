@@ -100,6 +100,28 @@ export interface LdCurrentReaction {
   can_undo?: boolean;
 }
 
+export interface LdBoostItem {
+  id: number | string;
+  cooked: string;
+  raw?: string;
+  can_delete?: boolean;
+  can_flag?: boolean;
+  user: {
+    id: number;
+    username: string;
+    name?: string;
+    avatar_template: string;
+  };
+}
+
+export interface LdSiteCapabilities {
+  reactionsEnabled: boolean;
+  mainReactionId: string;
+  enabledReactions: string[];
+  boostsEnabled: boolean;
+  boostsMaxPerPost: number;
+}
+
 export interface LdPostItem {
   id: number;
   topic_id: number;
@@ -127,9 +149,14 @@ export interface LdPostItem {
   flair_name?: string | null;
   reactions: LdReaction[];
   current_user_reaction: LdCurrentReaction | null;
+  current_user_used_main_reaction?: boolean;
+  reaction_users_count?: number;
   like_count: number;
   liked: boolean;
   can_like: boolean;
+  can_undo_like: boolean;
+  boosts: LdBoostItem[];
+  can_boost: boolean;
   bookmarked: boolean;
   bookmark_id?: number | null;
   reads?: number;

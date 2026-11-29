@@ -13,8 +13,9 @@ export function enhanceDiscourseProse(
   }
 ): void {
   // 1. Code blocks: copy + fold for long snippets
-  root.querySelectorAll<HTMLPreElement>('.ld-prose pre').forEach((pre) => {
+  root.querySelectorAll<HTMLPreElement>('pre').forEach((pre) => {
     if (pre.dataset.ldEnhanced === '1') return;
+    if (!pre.closest('.ld-prose')) return;
     pre.dataset.ldEnhanced = '1';
 
     const codeEl = pre.querySelector('code');
@@ -61,8 +62,9 @@ export function enhanceDiscourseProse(
   });
 
   // 2. Spoilers
-  root.querySelectorAll<HTMLElement>('.ld-prose .spoiler, .ld-prose .spoiled').forEach((sp) => {
+  root.querySelectorAll<HTMLElement>('.spoiler, .spoiled').forEach((sp) => {
     if (sp.dataset.ldSpoiler === '1') return;
+    if (!sp.closest('.ld-prose')) return;
     sp.dataset.ldSpoiler = '1';
     sp.classList.add('ld-spoiler-blur');
     sp.title = '点击显示隐藏内容';
@@ -70,11 +72,14 @@ export function enhanceDiscourseProse(
   });
 
   // 3. Optimize images & remove Discourse lightbox meta footer clutter
-  root.querySelectorAll<HTMLElement>('.ld-prose .lightbox-wrapper .meta').forEach((el) => {
+  root.querySelectorAll<HTMLElement>('.lightbox-wrapper .meta').forEach((el) => {
     el.remove();
   });
 
-  root.querySelectorAll<HTMLImageElement>('.ld-prose img').forEach((img) => {
+  root.querySelectorAll<HTMLImageElement>('img').forEach((img) => {
+    if (img.dataset.ldImg === '1') return;
+    if (!img.closest('.ld-prose')) return;
+    img.dataset.ldImg = '1';
     if (!img.loading) img.loading = 'lazy';
     img.decoding = 'async';
     const isEmoji =

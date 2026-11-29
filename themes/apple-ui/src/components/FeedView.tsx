@@ -13,7 +13,6 @@ import {
   resolveAvatarUrl,
   stripHtml,
 } from '@ld-shared/utils/format';
-import { filterTopicList } from '@ld-shared/services/filters';
 import { prefetchTopic } from '@ld-shared/services/discourse-api';
 import { IconBookmark, IconCheck, IconRefresh } from './Icons';
 
@@ -23,7 +22,10 @@ interface FeedViewProps {
   activeCategoryId: number | null;
   activeTagSlug?: string;
   categories: LdCategory[];
+  categoryMap: Map<number, LdCategory>;
   topics: LdTopicListItem[];
+  visibleTopics: LdTopicListItem[];
+  hiddenCount: number;
   bookmarks: LdBookmarkItem[];
   loading: boolean;
   loadingMore: boolean;
@@ -59,7 +61,10 @@ export function FeedView({
   activeCategoryId,
   activeTagSlug,
   categories,
+  categoryMap,
   topics,
+  visibleTopics,
+  hiddenCount,
   bookmarks,
   loading,
   loadingMore,
@@ -80,12 +85,33 @@ export function FeedView({
   onToggleShowHidden,
 }: FeedViewProps) {
   const sentinelRef = useRef<HTMLDivElement>(null);
+  const prefetchTimerRef = useRef<number | null>(null);
 
-  const categoryMap = useMemo(() => {
-    const m = new Map<number, LdCategory>();
-    for (const c of categories) m.set(c.id, c);
-    return m;
-  }, [categories]);
+  useEffect(() => {
+    return () => {
+      if (prefetchTimerRef.current !== null) {
+        window.clearTimeout(prefetchTimerRef.current);
+      }
+    };
+  }, []);
+
+  const schedulePrefetch = (topicId: number) => {
+    if (settings.lowMemoryMode) return;
+    if (prefetchTimerRef.current !== null) {
+      window.clearTimeout(prefetchTimerRef.current);
+    }
+    prefetchTimerRef.current = window.setTimeout(() => {
+      prefetchTimerRef.current = null;
+      prefetchTopic(topicId);
+    }, 220);
+  };
+
+  const cancelPrefetch = () => {
+    if (prefetchTimerRef.current !== null) {
+      window.clearTimeout(prefetchTimerRef.current);
+      prefetchTimerRef.current = null;
+    }
+  };
 
   const activeCategory = activeCategoryId ? categoryMap.get(activeCategoryId) || null : null;
 
@@ -100,16 +126,6 @@ export function FeedView({
     if (children.length === 0) return null;
     return { parent, children };
   }, [feedKind, activeCategory, categories, categoryMap]);
-
-  const filtered = useMemo(
-    () =>
-      filterTopicList(topics, settings, {
-        readTopicIds,
-        activeCategoryId,
-        temporarilyShowHidden,
-      }),
-    [topics, settings, readTopicIds, activeCategoryId, temporarilyShowHidden]
-  );
 
   // Infinite scroll observer
   useEffect(() => {
@@ -161,13 +177,13 @@ export function FeedView({
       >
         隐藏已闭
       </button>
-      {filtered.hiddenCount > 0 && (
+      {hiddenCount > 0 && (
         <button
           type="button"
           class={`ld-chip-btn ${temporarilyShowHidden ? 'is-active' : ''}`}
           onClick={onToggleShowHidden}
         >
-          {temporarilyShowHidden ? '恢复屏蔽' : `已过滤 ${filtered.hiddenCount} 条`}
+          {temporarilyShowHidden ? '恢复屏蔽' : `已过滤 ${hiddenCount} 条`}
         </button>
       )}
     </div>
@@ -366,21 +382,21 @@ export function FeedView({
       {feedKind !== 'bookmarks' && !error && !(loading && topics.length === 0) && (
         <>
           <div class="ld-grouped-list">
-            {filtered.visible.length === 0 ? (
+            {visibleTopics.length === 0 ? (
               <div class="ld-empty">
                 <div>当前列表没有符合条件的话题</div>
-                {filtered.hiddenCount > 0 && (
+                {hiddenCount > 0 && (
                   <button
                     type="button"
                     class="ld-btn ld-btn-secondary ld-btn-sm"
                     onClick={onToggleShowHidden}
                   >
-                    显示被过滤的 {filtered.hiddenCount} 条话题
+                    显示被过滤的 {hiddenCount} 条话题
                   </button>
                 )}
               </div>
             ) : (
-              filtered.visible.map((topic, idx) => {
+              visibleTopics.map((topic, idx) => {
                 const cat = categoryMap.get(topic.category_id);
                 const isRead =
                   readTopicIds.has(topic.id) ||
@@ -393,10 +409,12 @@ export function FeedView({
                   <div
                     key={topic.id}
                     class={`ld-topic-row ${isRead ? 'is-read' : ''} ${selectedIndex === idx ? 'is-selected' : ''}`}
-                    onClick={() => onOpenTopic(topic.id, topic.last_read_post_number || undefined)}
-                    onMouseEnter={() => {
-                      if (!settings.lowMemoryMode) prefetchTopic(topic.id);
+                    onClick={() => {
+                      cancelPrefetch();
+                      onOpenTopic(topic.id, topic.last_read_post_number || undefined);
                     }}
+                    onMouseEnter={() => schedulePrefetch(topic.id)}
+                    onMouseLeave={cancelPrefetch}
                   >
                     <button
                       type="button"

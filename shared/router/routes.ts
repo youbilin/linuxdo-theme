@@ -9,12 +9,35 @@ export const EXCLUDED_PREFIXES = [
   '/my/preferences',
   '/safe-mode',
   '/invites',
+  '/password-reset',
+  '/email/',
 ] as const;
 
+/** Paths that need a real page (never boot the themed shell). */
 export function isExcludedPath(pathname: string): boolean {
   if (EXCLUDED_PREFIXES.some((p) => pathname === p || pathname.startsWith(p))) return true;
-  if (/^\/u\/[^/]+\/preferences/i.test(pathname)) return true;
+  if (/^\/u\/[^/]+\/(preferences|admin)/i.test(pathname)) return true;
   return false;
+}
+
+/**
+ * Userscript `@exclude` patterns derived from the same rule set, so the build
+ * config and the runtime guard can never drift apart.
+ */
+export function buildUserscriptExclude(
+  origins: string[] = ['https://linux.do', 'https://www.linux.do']
+): string[] {
+  const patterns: string[] = [];
+  for (const origin of origins) {
+    const base = origin.replace(/\/+$/, '');
+    for (const prefix of EXCLUDED_PREFIXES) {
+      patterns.push(`${base}${prefix}*`);
+    }
+    patterns.push(`${base}/u/*/preferences*`);
+    patterns.push(`${base}/u/*/admin*`);
+    patterns.push(`${base}/g/*/requests*`);
+  }
+  return patterns;
 }
 
 export interface ParsedLdRoute {
@@ -83,11 +106,17 @@ export function parseCurrentRoute(): ParsedLdRoute {
     return base;
   }
 
-  // Tag route: /tag/{slug}
+  // Tag route: /tag/{slug} or /tags/intersection/{a}/{b}
   const tagMatch = /^\/tag\/([^/?#]+)/i.exec(path);
   if (tagMatch) {
     base.feedKind = 'tag';
     base.tagSlug = decodeURIComponent(tagMatch[1]);
+    return base;
+  }
+  const tagIntersection = /^\/tags\/intersection\/([^/?#]+)/i.exec(path);
+  if (tagIntersection) {
+    base.feedKind = 'tag';
+    base.tagSlug = decodeURIComponent(tagIntersection[1]);
     return base;
   }
 
@@ -149,7 +178,9 @@ export function parseCurrentRoute(): ParsedLdRoute {
     return base;
   }
   if (path === '/search') {
-    base.feedKind = 'search';
+    // Discourse search is a page-level feature; the themed shell keeps the
+    // latest feed behind it and surfaces the query in Spotlight.
+    base.feedKind = 'latest';
     base.searchQuery = params.get('q') || '';
     return base;
   }
@@ -182,4 +213,19 @@ export function buildFeedRouteUrl(
     return `/search?q=${encodeURIComponent(opts.searchQuery)}`;
   }
   return '/';
+}
+
+/** Canonical topic URL; Discourse resolves by id even when the slug is stale. */
+export function buildTopicUrl(
+  slug: string | undefined | null,
+  topicId: number,
+  postNumber?: number
+): string {
+  const safeSlug = slug && slug !== 'topic' ? encodeURIComponent(slug) : 'topic';
+  const floor = postNumber && postNumber > 1 ? `/${postNumber}` : '';
+  return `/t/${safeSlug}/${topicId}${floor}`;
+}
+
+export function buildChatChannelUrl(slug: string | undefined | null, channelId: number): string {
+  return slug ? `/chat/c/${encodeURIComponent(slug)}/${channelId}` : `/chat/c/-/${channelId}`;
 }

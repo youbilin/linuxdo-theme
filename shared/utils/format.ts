@@ -1,10 +1,10 @@
 import type { LdTag } from '../types/discourse';
+import { DEFAULT_LOGO_FULL, DEFAULT_LOGO_SMALL, siteUrl } from '../theme/runtime';
 
-export const LD_OFFICIAL_LOGO_SMALL =
-  'https://cdn3.ldstatic.com/original/4X/c/c/d/ccd8c210609d498cbeb3d5201d4c259348447562.png';
+export { escapeHtml, stripHtml, truncateText } from './html';
 
-export const LD_OFFICIAL_LOGO_FULL =
-  'https://cdn3.ldstatic.com/original/4X/d/1/4/d146c68151340881c884d95e0da4acdf369258c6.png';
+export const LD_OFFICIAL_LOGO_SMALL = DEFAULT_LOGO_SMALL;
+export const LD_OFFICIAL_LOGO_FULL = DEFAULT_LOGO_FULL;
 
 export const REACTION_LIST: Array<{ id: string; emoji: string; label: string }> = [
   { id: 'heart', emoji: '❤️', label: '赞' },
@@ -89,7 +89,10 @@ const REACTION_LABEL_MAP: Record<string, string> = {
 };
 
 export function getReactionEmoji(id: string): string {
-  return REACTION_EMOJI_MAP[id] || '✨';
+  const mapped = REACTION_EMOJI_MAP[id];
+  if (mapped) return mapped;
+  // Custom sites often use raw unicode emoji as the reaction id.
+  return /[^\x00-\x7F]/.test(id) ? id : '✨';
 }
 
 export function getReactionLabel(id: string): string {
@@ -117,10 +120,8 @@ export function buildReactionPickerOptions(
 
 export function resolveAvatarUrl(template: string | undefined | null, size = 96): string {
   if (!template) return LD_OFFICIAL_LOGO_SMALL;
-  let url = template.replace('{size}', String(size));
-  if (url.startsWith('//')) url = `https:${url}`;
-  else if (url.startsWith('/')) url = `https://linux.do${url}`;
-  return url;
+  const url = template.replace('{size}', String(size));
+  return siteUrl(url);
 }
 
 export function normalizeTag(raw: unknown): LdTag | null {
@@ -261,16 +262,4 @@ export function formatNotificationDesc(type: number, data: Record<string, unknow
     default:
       return '发来新通知';
   }
-}
-
-export function stripHtml(html: string): string {
-  return html
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/\s+/g, ' ')
-    .trim();
 }

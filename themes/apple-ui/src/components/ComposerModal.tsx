@@ -30,8 +30,19 @@ export function ComposerModal({
   const isPm = Boolean(targetRecipient);
   const draftKey = isPm ? `pm:${targetRecipient}` : 'new-topic';
 
+  const preferredCategoryId = () => {
+    if (defaultCategoryId && categories.some((c) => c.id === defaultCategoryId)) {
+      return defaultCategoryId;
+    }
+    return (
+      categories.find((c) => c.id === 4)?.id ||
+      categories.find((c) => c.parent_category_id === null)?.id ||
+      0
+    );
+  };
+
   const [title, setTitle] = useState('');
-  const [categoryId, setCategoryId] = useState<number>(defaultCategoryId || 4);
+  const [categoryId, setCategoryId] = useState<number>(preferredCategoryId);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [tagQuery, setTagQuery] = useState('');
   const [tagSuggestions, setTagSuggestions] = useState<LdTagSuggestion[]>([]);
@@ -53,6 +64,16 @@ export function ComposerModal({
       flushDraft(draftKey, bodyRef.current);
     };
   }, [draftKey]);
+
+  // Categories arrive after mount; never keep a hardcoded id that the site no
+  // longer exposes (posting would fail with a 404).
+  useEffect(() => {
+    if (isPm) return;
+    if (categories.length === 0) return;
+    if (categories.some((c) => c.id === categoryId)) return;
+    const next = preferredCategoryId();
+    if (next > 0) setCategoryId(next);
+  }, [categories, categoryId, isPm]);
 
   const groupedCategories = useMemo(() => {
     const parents = categories.filter((c) => c.parent_category_id === null);
@@ -153,6 +174,10 @@ export function ComposerModal({
     if (!title.trim() || !body.trim() || submitting) return;
     if (isPm && !recipient.trim()) {
       onToast('请填写收件人用户名', 'warning');
+      return;
+    }
+    if (!isPm && categoryId <= 0) {
+      onToast('请选择发布版块', 'warning');
       return;
     }
     setSubmitting(true);

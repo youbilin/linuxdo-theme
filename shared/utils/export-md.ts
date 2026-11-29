@@ -1,4 +1,5 @@
 import type { ExportMdMode, LdCategory, LdPostItem, LdTopicDetail } from '../types/discourse';
+import { siteUrl, topicUrl } from '../theme/runtime';
 import { formatExactTime } from './format';
 
 function cookedToMarkdown(html: string): string {
@@ -37,7 +38,7 @@ function cookedToMarkdown(html: string): string {
     }
     if (tag === 'a') {
       const href = el.getAttribute('href') || '';
-      const fullHref = href.startsWith('/') ? `https://linux.do${href}` : href;
+      const fullHref = href ? siteUrl(href) : '';
       const label = inner().trim() || fullHref;
       return fullHref ? `[${label}](${fullHref})` : label;
     }
@@ -45,7 +46,7 @@ function cookedToMarkdown(html: string): string {
       const src = el.getAttribute('src') || '';
       const alt = el.getAttribute('alt') || '';
       if (el.classList.contains('emoji')) return alt || '';
-      const fullSrc = src.startsWith('/') ? `https://linux.do${src}` : src;
+      const fullSrc = src ? siteUrl(src) : '';
       return fullSrc ? `![${alt}](${fullSrc})` : '';
     }
     if (tag === 'ul') {
@@ -85,7 +86,7 @@ export function buildTopicMarkdown(
   const frontmatter = [
     '---',
     `title: "${topic.title.replace(/"/g, '\\"')}"`,
-    `url: "https://linux.do/t/${topic.slug || 'topic'}/${topic.id}"`,
+    `url: "${topicUrl(topic.slug, topic.id)}"`,
     `author: "${opUser}"`,
     category ? `category: "${category.name}"` : null,
     topic.tags.length > 0 ? `tags: [${topic.tags.map((t) => `"${t.name}"`).join(', ')}]` : null,

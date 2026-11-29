@@ -5,7 +5,7 @@ import type {
   LdChatUpload,
   LdChatUser,
 } from '../types/discourse';
-import { getCsrfToken, DiscourseApiError } from './discourse-api';
+import { DiscourseApiError, requestJson } from './http';
 
 async function chatFetch<T>(
   url: string,
@@ -13,59 +13,17 @@ async function chatFetch<T>(
     method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
     body?: Record<string, unknown>;
     signal?: AbortSignal;
-  },
-  retriedCsrf = false
+  }
 ): Promise<T> {
-  const method = opts?.method || 'GET';
-  const headers: Record<string, string> = {
-    Accept: 'application/json',
-    'X-Requested-With': 'XMLHttpRequest',
-    'Discourse-Present': 'true',
-  };
-  if (method !== 'GET') {
-    const csrf = await getCsrfToken(retriedCsrf);
-    if (csrf) headers['X-CSRF-Token'] = csrf;
-    if (opts?.body !== undefined) headers['Content-Type'] = 'application/json';
-  }
-
-  const res = await fetch(url, {
+  const method = opts?.method ?? 'GET';
+  return requestJson<T>(url, {
     method,
-    credentials: 'same-origin',
+    body: opts?.body,
     signal: opts?.signal,
-    headers,
-    body: opts?.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    csrf: method !== 'GET',
+    retryCsrf: method !== 'GET',
+    dedupe: method === 'GET' && !opts?.signal,
   });
-
-  if (res.status === 204) return {} as T;
-
-  const text = await res.text();
-  let parsed: Record<string, unknown> = {};
-  try {
-    parsed = text ? (JSON.parse(text) as Record<string, unknown>) : {};
-  } catch {
-    // non-json
-  }
-
-  if (!res.ok) {
-    const errs = Array.isArray(parsed.errors) ? parsed.errors.join('；') : '';
-    const errText = errs || (typeof parsed.error === 'string' ? parsed.error : '') || text;
-    if (
-      method !== 'GET' &&
-      !retriedCsrf &&
-      res.status === 403 &&
-      (/csrf|authenticity/i.test(errText) || !errText.trim())
-    ) {
-      return chatFetch<T>(url, opts, true);
-    }
-    if (res.status === 429) {
-      throw new DiscourseApiError(errs || '发送过于频繁，请稍候片刻', 429);
-    }
-    throw new DiscourseApiError(
-      errs || (typeof parsed.error === 'string' ? parsed.error : `Chat 请求失败 (HTTP ${res.status})`),
-      res.status
-    );
-  }
-  return parsed as T;
 }
 
 function normalizeChatUser(raw: unknown): LdChatUser {

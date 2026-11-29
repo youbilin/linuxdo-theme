@@ -11,6 +11,7 @@ import { formatRelativeTime, resolveAvatarUrl } from '@ld-shared/utils/format';
 import { IconClose, IconSearch, IconSparkles } from './Icons';
 
 interface SpotlightProps {
+  initialQuery?: string;
   categories: LdCategory[];
   loadedTopics: LdTopicListItem[];
   history: ReadingHistoryItem[];
@@ -33,6 +34,7 @@ interface SpotlightItem {
 }
 
 export function Spotlight({
+  initialQuery = '',
   categories,
   loadedTopics,
   history,
@@ -43,7 +45,7 @@ export function Spotlight({
   onOpenProfile,
   onClearHistory,
 }: SpotlightProps) {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
   const [remote, setRemote] = useState<LdSearchResult | null>(null);
   const [searching, setSearching] = useState(false);
   const [activeIdx, setActiveIdx] = useState(0);
@@ -58,6 +60,10 @@ export function Spotlight({
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
+
+  useEffect(() => {
+    setQuery(initialQuery);
+  }, [initialQuery]);
 
   // Debounced live Discourse /search.json
   useEffect(() => {

@@ -6,12 +6,14 @@ import type {
   LdSettings,
   ThemeMode,
 } from '@ld-shared/types/discourse';
+import { validateKeywordPattern } from '@ld-shared/services/filters';
 import { IconClose, IconPlus, IconTrash } from './Icons';
 
 interface SettingsModalProps {
   settings: LdSettings;
   categories: LdCategory[];
   onUpdate: (patch: Partial<LdSettings>) => void;
+  onToast: (text: string, tone?: 'default' | 'success' | 'error') => void;
   onClose: () => void;
   onDisableTheme: () => void;
 }
@@ -32,6 +34,7 @@ export function SettingsModal({
   settings,
   categories,
   onUpdate,
+  onToast,
   onClose,
   onDisableTheme,
 }: SettingsModalProps) {
@@ -39,6 +42,7 @@ export function SettingsModal({
   const [newTarget, setNewTarget] = useState<KeywordFilterRule['target']>('both');
   const [newIsRegex, setNewIsRegex] = useState(false);
   const [newUser, setNewUser] = useState('');
+  const [ruleError, setRuleError] = useState<string | null>(null);
 
   const parentCategories = useMemo(
     () =>
@@ -66,7 +70,12 @@ export function SettingsModal({
 
   const addFilterRule = () => {
     const pattern = newPattern.trim();
-    if (!pattern) return;
+    const invalid = validateKeywordPattern(pattern, newIsRegex);
+    if (invalid) {
+      setRuleError(invalid);
+      onToast(invalid, 'error');
+      return;
+    }
     const rule: KeywordFilterRule = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       pattern,
@@ -76,6 +85,7 @@ export function SettingsModal({
     };
     onUpdate({ keywordFilters: [...settings.keywordFilters, rule] });
     setNewPattern('');
+    setRuleError(null);
   };
 
   const addBlockedUser = () => {
@@ -239,7 +249,10 @@ export function SettingsModal({
                   style={{ flex: 1, minWidth: '160px' }}
                   placeholder="输入屏蔽关键词或正则表达式…"
                   value={newPattern}
-                  onInput={(e) => setNewPattern((e.target as HTMLInputElement).value)}
+                  onInput={(e) => {
+                    setNewPattern((e.target as HTMLInputElement).value);
+                    if (ruleError) setRuleError(null);
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') addFilterRule();
                   }}
@@ -269,6 +282,10 @@ export function SettingsModal({
                   添加
                 </button>
               </div>
+
+              {ruleError && (
+                <div style={{ color: 'var(--ld-danger, #ff3b30)', fontSize: '12px' }}>{ruleError}</div>
+              )}
 
               {settings.keywordFilters.length > 0 && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>

@@ -28,10 +28,16 @@ import {
   fetchTopicFeed,
   isAbortError,
 } from '@ld-shared/services/discourse-api';
-import { buildFeedRouteUrl, parseCurrentRoute, resolveTheme } from '@ld-shared/router/routes';
+import {
+  buildFeedRouteUrl,
+  buildTopicUrl,
+  parseCurrentRoute,
+  resolveTheme,
+} from '@ld-shared/router/routes';
 import { fetchMyChatChannels } from '@ld-shared/services/chat-api';
 import { filterTopicList } from '@ld-shared/services/filters';
 import { useUnreadCounts } from '@ld-shared/hooks/useUnreadCounts';
+import { getThemeRuntime } from '@ld-shared/theme/runtime';
 import { TopBar } from './components/TopBar';
 import { FeedView } from './components/FeedView';
 import { TopicSheet } from './components/TopicSheet';
@@ -45,8 +51,18 @@ import { SettingsModal } from './components/SettingsModal';
 import { Lightbox } from './components/Lightbox';
 import { ToastStack } from './components/Toast';
 
+interface FeedState {
+  feedKind: LdFeedKind;
+  activeCategoryId: number | null;
+  activeTagSlug?: string;
+  topPeriod: LdTopPeriod;
+}
+
 export function App() {
-  const initialRoute = useMemo(() => parseCurrentRoute(), []);
+  const runtime = getThemeRuntime();
+  const initialRouteRef = useRef(parseCurrentRoute());
+  const initialRoute = initialRouteRef.current;
+  const baseTitleRef = useRef(document.title || runtime.brand.name);
 
   const [settings, setSettings] = useState<LdSettings>(() => loadSettings());
   const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>(() =>
@@ -81,7 +97,8 @@ export function App() {
       ? { id: initialRoute.topicId, postNumber: initialRoute.topicPostNumber }
       : null
   );
-  const [spotlightOpen, setSpotlightOpen] = useState(false);
+  const [spotlightOpen, setSpotlightOpen] = useState(Boolean(initialRoute.searchQuery));
+  const [spotlightQuery, setSpotlightQuery] = useState(initialRoute.searchQuery || '');
   const [composerState, setComposerState] = useState<{ open: boolean; recipient?: string | null }>({
     open: false,
     recipient: null,
@@ -113,18 +130,43 @@ export function App() {
   const feedScrollRef = useRef<HTMLDivElement>(null);
   const feedAbortRef = useRef<AbortController | null>(null);
   const toastSeqRef = useRef(1);
+  const toastTimersRef = useRef<number[]>([]);
+  const returnUrlRef = useRef<string | null>(null);
+
   const userRef = useRef<LdCurrentUser | null>(user);
   userRef.current = user;
   const topicsRef = useRef<LdTopicListItem[]>(topics);
   topicsRef.current = topics;
+  const moreUrlRef = useRef<string | null>(moreUrl);
+  moreUrlRef.current = moreUrl;
+  const loadingMoreRef = useRef(false);
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const resolvedThemeRef = useRef(resolvedTheme);
+  resolvedThemeRef.current = resolvedTheme;
+  const activeTopicRef = useRef(activeTopic);
+  activeTopicRef.current = activeTopic;
+
+  const feedStateRef = useRef<FeedState>({ feedKind, activeCategoryId, activeTagSlug, topPeriod });
+  feedStateRef.current = { feedKind, activeCategoryId, activeTagSlug, topPeriod };
 
   const pushToast = useCallback(
     (text: string, tone: ToastMessage['tone'] = 'default') => {
       const id = toastSeqRef.current++;
       setToasts((prev) => [...prev.slice(-3), { id, text, tone }]);
-      window.setTimeout(() => {
+      const timer = window.setTimeout(() => {
+        toastTimersRef.current = toastTimersRef.current.filter((t) => t !== timer);
         setToasts((prev) => prev.filter((t) => t.id !== id));
       }, 2800);
+      toastTimersRef.current.push(timer);
+    },
+    []
+  );
+
+  useEffect(
+    () => () => {
+      toastTimersRef.current.forEach((t) => window.clearTimeout(t));
+      toastTimersRef.current = [];
     },
     []
   );
@@ -153,24 +195,28 @@ export function App() {
 
   useEffect(() => {
     configureCacheMode(settings.lowMemoryMode);
+    document.documentElement.classList.toggle('ld-low-memory', Boolean(settings.lowMemoryMode));
   }, [settings.lowMemoryMode]);
 
-  // Initial session + categories bootstrap
+  // Initial session + categories bootstrap. allSettled: a failed /site.json
+  // must not discard a valid session (previous Promise.all bug).
   useEffect(() => {
-    void Promise.all([fetchCurrentSession(), fetchSiteCategories()])
-      .then(([u, cats]) => {
-        setUser(u);
-        setCategories(cats);
-        if (u) {
-          void fetchMyChatChannels()
-            .then((res) => setChatUnreadCount(res.totalUnread))
-            .catch(() => {});
-        }
-      })
-      .catch(() => {});
+    let alive = true;
+    void (async () => {
+      const [session, cats] = await Promise.allSettled([
+        fetchCurrentSession(),
+        fetchSiteCategories(),
+      ]);
+      if (!alive) return;
+      if (session.status === 'fulfilled') setUser(session.value);
+      if (cats.status === 'fulfilled') setCategories(cats.value);
+    })();
+    return () => {
+      alive = false;
+    };
   }, []);
 
-  const { unreadCounts, clearAllUnread, decrementOne } = useUnreadCounts({
+  const { unreadCounts, clearNotificationsUnread, decrementOne } = useUnreadCounts({
     user,
     enabled: settings.enabled,
     pollSeconds: settings.pollUnreadSeconds,
@@ -185,64 +231,86 @@ export function App() {
   const categoryMapRef = useRef(categoryMap);
   categoryMapRef.current = categoryMap;
 
-  // Fetch feed whenever feedKind / category / tag / topPeriod changes (avoiding startup double-fetch)
-  const loadFeed = useCallback(
-    async (opts?: { force?: boolean }) => {
-      feedAbortRef.current?.abort();
-      const ctrl = new AbortController();
-      feedAbortRef.current = ctrl;
+  // Chat badge: refresh on boot and whenever the tab becomes visible again.
+  const refreshChatUnread = useCallback(() => {
+    if (!userRef.current) return;
+    void fetchMyChatChannels()
+      .then((res) => setChatUnreadCount(res.totalUnread))
+      .catch(() => {});
+  }, []);
 
-      setLoading(true);
-      setError(null);
-      setSelectedIndex(-1);
-      setTemporarilyShowHidden(false);
+  useEffect(() => {
+    if (!user) return;
+    refreshChatUnread();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refreshChatUnread();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [user?.id, refreshChatUnread]);
 
-      try {
-        if (feedKind === 'bookmarks') {
-          const uname = userRef.current?.username || (await fetchCurrentSession())?.username;
-          if (!uname) {
-            setBookmarks([]);
-            setError('请先登录后查看书签');
-            return;
-          }
-          const list = await fetchBookmarks(uname);
+  // Stable loader — reads live state from refs so child props never churn.
+  const loadFeed = useCallback(async (opts?: { force?: boolean }) => {
+    feedAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    feedAbortRef.current = ctrl;
+
+    setLoading(true);
+    setError(null);
+    setSelectedIndex(-1);
+    setTemporarilyShowHidden(false);
+
+    const state = feedStateRef.current;
+    try {
+      if (state.feedKind === 'bookmarks') {
+        const uname = userRef.current?.username || (await fetchCurrentSession())?.username;
+        if (!uname) {
           if (!ctrl.signal.aborted) {
-            setBookmarks(list);
+            setBookmarks([]);
             setTopics([]);
             setMoreUrl(null);
+            setError('请先登录后查看书签');
           }
           return;
         }
-
-        const cat = activeCategoryId ? categoryMapRef.current.get(activeCategoryId) : undefined;
-        const res = await fetchTopicFeed(feedKind, {
-          categoryId: activeCategoryId,
-          categorySlug: cat?.slug || initialRoute.categorySlug || 'category',
-          tagSlug: activeTagSlug,
-          topPeriod,
-          force: opts?.force,
-          signal: ctrl.signal,
-        });
+        const list = await fetchBookmarks(uname);
         if (!ctrl.signal.aborted) {
-          setTopics(res.topics);
-          setMoreUrl(res.moreUrl);
+          setBookmarks(list);
+          setTopics([]);
+          setMoreUrl(null);
         }
-      } catch (err) {
-        if (isAbortError(err)) return;
-        setError(err instanceof Error ? err.message : '加载列表失败');
-      } finally {
-        if (!ctrl.signal.aborted) setLoading(false);
+        return;
       }
-    },
-    [feedKind, activeCategoryId, activeTagSlug, topPeriod, initialRoute.categorySlug]
-  );
+
+      const cat = state.activeCategoryId
+        ? categoryMapRef.current.get(state.activeCategoryId)
+        : undefined;
+      const res = await fetchTopicFeed(state.feedKind, {
+        categoryId: state.activeCategoryId,
+        categorySlug: cat?.slug || initialRouteRef.current.categorySlug || 'category',
+        tagSlug: state.activeTagSlug,
+        topPeriod: state.topPeriod,
+        force: opts?.force,
+        signal: ctrl.signal,
+      });
+      if (!ctrl.signal.aborted) {
+        setTopics(res.topics);
+        setMoreUrl(res.moreUrl);
+      }
+    } catch (err) {
+      if (ctrl.signal.aborted || isAbortError(err)) return;
+      setError(err instanceof Error ? err.message : '加载列表失败');
+    } finally {
+      if (!ctrl.signal.aborted) setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     void loadFeed();
     return () => feedAbortRef.current?.abort();
-  }, [loadFeed]);
+  }, [feedKind, activeCategoryId, activeTagSlug, topPeriod, loadFeed]);
 
-  // Reload bookmarks once session resolves if landed directly on /bookmarks
+  // Reload bookmarks once the session resolves if we landed directly on /bookmarks
   useEffect(() => {
     if (feedKind === 'bookmarks' && user?.username && bookmarks.length === 0 && error) {
       void loadFeed({ force: true });
@@ -250,10 +318,13 @@ export function App() {
   }, [feedKind, user?.username, bookmarks.length, error, loadFeed]);
 
   const handleLoadMore = useCallback(async () => {
-    if (!moreUrl || loadingMore) return;
+    if (!moreUrlRef.current || loadingMoreRef.current) return;
+    const kind = feedStateRef.current.feedKind;
+    loadingMoreRef.current = true;
     setLoadingMore(true);
     try {
-      const res = await fetchTopicFeed(feedKind, { moreUrl });
+      const res = await fetchTopicFeed(kind, { moreUrl: moreUrlRef.current });
+      if (feedStateRef.current.feedKind !== kind) return;
       setTopics((prev) => {
         const seen = new Set(prev.map((t) => t.id));
         const extra = res.topics.filter((t) => !seen.has(t.id));
@@ -263,15 +334,16 @@ export function App() {
     } catch (err) {
       pushToast(err instanceof Error ? err.message : '加载更多失败', 'error');
     } finally {
+      loadingMoreRef.current = false;
       setLoadingMore(false);
     }
-  }, [moreUrl, loadingMore, feedKind, pushToast]);
+  }, [pushToast]);
 
   // URL synchronization helpers
   const pushUrl = useCallback((url: string) => {
     try {
       if (location.pathname + location.search !== url) {
-        window.history.pushState({ ldApple: true }, '', url);
+        window.history.pushState({ ldTheme: true }, '', url);
       }
     } catch {
       // ignore
@@ -280,13 +352,15 @@ export function App() {
 
   const navigateFeed = useCallback(
     (kind: LdFeedKind, catId: number | null = null, tagSlug?: string, period?: LdTopPeriod) => {
-      const nextPeriod = period || topPeriod;
+      const nextPeriod = period || feedStateRef.current.topPeriod;
       setFeedKind(kind);
       setActiveCategoryId(catId);
       setActiveTagSlug(tagSlug);
       if (period) setTopPeriod(period);
       setActiveTopic(null);
-      const cat = catId ? categoryMap.get(catId) : undefined;
+      setSpotlightOpen(false);
+      returnUrlRef.current = null;
+      const cat = catId ? categoryMapRef.current.get(catId) : undefined;
       pushUrl(
         buildFeedRouteUrl(kind, {
           categoryId: catId,
@@ -297,37 +371,48 @@ export function App() {
       );
       if (feedScrollRef.current) feedScrollRef.current.scrollTop = 0;
     },
-    [topPeriod, categoryMap, pushUrl]
+    [pushUrl]
   );
 
   const openTopic = useCallback(
     (topicId: number, postNumber?: number) => {
+      if (!activeTopicRef.current) {
+        returnUrlRef.current = location.pathname + location.search;
+      }
       setActiveTopic({ id: topicId, postNumber });
       const t = topicsRef.current.find((x) => x.id === topicId);
-      const slug = t?.slug || 'topic';
-      const url = postNumber && postNumber > 1 ? `/t/${slug}/${topicId}/${postNumber}` : `/t/${slug}/${topicId}`;
-      pushUrl(url);
+      pushUrl(buildTopicUrl(t?.slug, topicId, postNumber));
     },
     [pushUrl]
   );
 
   const closeTopic = useCallback(() => {
     setActiveTopic(null);
-    document.title = 'LINUX DO';
-    const cat = activeCategoryId ? categoryMapRef.current.get(activeCategoryId) : undefined;
+    document.title = baseTitleRef.current;
+    const back = returnUrlRef.current;
+    returnUrlRef.current = null;
+    if (back && !/^\/t\//.test(back)) {
+      pushUrl(back);
+      return;
+    }
+    const state = feedStateRef.current;
+    const cat = state.activeCategoryId
+      ? categoryMapRef.current.get(state.activeCategoryId)
+      : undefined;
     pushUrl(
-      buildFeedRouteUrl(feedKind, {
-        categoryId: activeCategoryId,
+      buildFeedRouteUrl(state.feedKind, {
+        categoryId: state.activeCategoryId,
         categorySlug: cat?.slug,
-        tagSlug: activeTagSlug,
-        topPeriod,
+        tagSlug: state.activeTagSlug,
+        topPeriod: state.topPeriod,
       })
     );
-  }, [feedKind, activeCategoryId, activeTagSlug, topPeriod, pushUrl]);
+  }, [pushUrl]);
 
   // Browser back/forward sync
   useEffect(() => {
     const onPop = () => {
+      returnUrlRef.current = null;
       const r = parseCurrentRoute();
       if (r.topicId) {
         setActiveTopic({ id: r.topicId, postNumber: r.topicPostNumber });
@@ -341,6 +426,11 @@ export function App() {
       setProfileUsername(r.profileUsername);
       setInboxState({ open: r.inboxOpen, tab: r.inboxTab });
       setChatState({ open: r.chatOpen, username: null, channelId: r.chatChannelId ?? null });
+      if (r.searchQuery !== undefined) {
+        setSpotlightQuery(r.searchQuery);
+        setSpotlightOpen(Boolean(r.searchQuery));
+      }
+      document.title = baseTitleRef.current;
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -358,13 +448,21 @@ export function App() {
         categoryId: detail.category_id,
       })
     );
-    document.title = `${detail.title} - LINUX DO`;
-  }, []);
-
-  const disableTheme = useCallback(() => {
-    updateSettings({ enabled: false });
-    location.reload();
-  }, [updateSettings]);
+    setTopics((prev) =>
+      prev.map((t) =>
+        t.id === detail.id
+          ? {
+              ...t,
+              unseen: false,
+              unread_posts: 0,
+              last_read_post_number: Math.max(t.last_read_post_number || 0, detail.posts_count),
+              highest_post_number: Math.max(t.highest_post_number, detail.highest_post_number),
+            }
+          : t
+      )
+    );
+    document.title = `${detail.title} - ${runtime.brand.name}`;
+  }, [runtime.brand.name]);
 
   const readTopicIds = useMemo(() => {
     const s = new Set<number>();
@@ -384,7 +482,6 @@ export function App() {
 
   const visibleTopics = filteredFeed.visible;
 
-  // Prev / Next topic navigation in TopicSheet (aligned with visible filtered list)
   const activeTopicIndex = useMemo(
     () => (activeTopic ? visibleTopics.findIndex((t) => t.id === activeTopic.id) : -1),
     [activeTopic, visibleTopics]
@@ -404,111 +501,187 @@ export function App() {
     }
   }, [activeTopicIndex, visibleTopics, openTopic]);
 
-  // Global keyboard shortcuts
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      // Alt+Shift+O -> toggle back to original Discourse
-      if (e.altKey && e.shiftKey && e.key.toLowerCase() === 'o') {
-        e.preventDefault();
-        disableTheme();
-        return;
-      }
+  const disableTheme = useCallback(() => {
+    updateSettings({ enabled: false });
+    location.reload();
+  }, [updateSettings]);
 
-      // Cmd/Ctrl+K -> Spotlight
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setSpotlightOpen((v) => !v);
-        return;
-      }
+  const onSelectCategory = useCallback(
+    (catId: number) => navigateFeed('category', catId),
+    [navigateFeed]
+  );
+  const onSelectTag = useCallback(
+    (slug: string) => navigateFeed('tag', null, slug),
+    [navigateFeed]
+  );
+  const onChangeTopPeriod = useCallback(
+    (period: LdTopPeriod) => navigateFeed('top', null, undefined, period),
+    [navigateFeed]
+  );
+  const onRefreshFeed = useCallback(() => {
+    void loadFeed({ force: true });
+  }, [loadFeed]);
+  const onLoadMore = useCallback(() => {
+    void handleLoadMore();
+  }, [handleLoadMore]);
+  const onToggleTheme = useCallback(() => {
+    updateSettings({ theme: resolvedThemeRef.current === 'dark' ? 'light' : 'dark' });
+  }, [updateSettings]);
+  const onToggleExpanded = useCallback(() => {
+    updateSettings({ topicSheetExpanded: !settingsRef.current.topicSheetExpanded });
+  }, [updateSettings]);
+  const onToggleShowHidden = useCallback(() => {
+    setTemporarilyShowHidden((v) => !v);
+  }, []);
+  const onOpenSpotlight = useCallback(() => setSpotlightOpen(true), []);
+  const closeSpotlight = useCallback(() => setSpotlightOpen(false), []);
+  const onOpenComposer = useCallback(
+    () => setComposerState({ open: true, recipient: null }),
+    []
+  );
+  const closeComposer = useCallback(() => setComposerState({ open: false, recipient: null }), []);
+  const onOpenChat = useCallback(
+    () => setChatState({ open: true, username: null, channelId: null }),
+    []
+  );
+  const closeChat = useCallback(
+    () => setChatState({ open: false, username: null, channelId: null }),
+    []
+  );
+  const onOpenInbox = useCallback(() => setInboxState({ open: true, tab: 'all' }), []);
+  const closeInbox = useCallback(() => setInboxState((s) => ({ ...s, open: false })), []);
+  const onOpenEcosystem = useCallback(
+    (tab: EcosystemTab) => setEcosystemState({ open: true, tab, transferTo: null }),
+    []
+  );
+  const closeEcosystem = useCallback(
+    () => setEcosystemState((s) => ({ ...s, open: false, transferTo: null })),
+    []
+  );
+  const onOpenProfile = useCallback((uname: string) => setProfileUsername(uname), []);
+  const closeProfile = useCallback(() => setProfileUsername(null), []);
+  const onOpenSettings = useCallback(() => setSettingsOpen(true), []);
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
+  const onOpenImages = useCallback(
+    (images: string[], index: number) => setLightboxState({ images, index }),
+    []
+  );
+  const closeLightbox = useCallback(() => setLightboxState(null), []);
+  const handleTopicCreated = useCallback(
+    (topicId?: number) => {
+      setComposerState({ open: false, recipient: null });
+      if (topicId) openTopic(topicId);
+      void loadFeed({ force: true });
+    },
+    [openTopic, loadFeed]
+  );
+  const handleClearHistory = useCallback(() => {
+    setHistory(clearReadingHistory());
+    pushToast('已清空阅读历史');
+  }, [pushToast]);
 
-      if (e.key === 'Escape') {
-        if (lightboxState) {
-          setLightboxState(null);
-        } else if (spotlightOpen) {
-          setSpotlightOpen(false);
-        } else if (composerState.open) {
-          setComposerState({ open: false, recipient: null });
-        } else if (settingsOpen) {
-          setSettingsOpen(false);
-        } else if (inboxState.open) {
-          setInboxState((s) => ({ ...s, open: false }));
-        } else if (chatState.open) {
-          setChatState({ open: false, username: null, channelId: null });
-        } else if (ecosystemState.open) {
-          setEcosystemState((s) => ({ ...s, open: false, transferTo: null }));
-        } else if (profileUsername) {
-          setProfileUsername(null);
-        } else if (activeTopic) {
-          closeTopic();
-        }
-        return;
-      }
+  // One stable listener; the latest closure is read through a ref. The old
+  // version resubscribed on ~20 dependencies (including the whole feed array).
+  const keyboardRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  keyboardRef.current = (e: KeyboardEvent) => {
+    if (e.altKey && e.shiftKey && e.key.toLowerCase() === 'o') {
+      e.preventDefault();
+      disableTheme();
+      return;
+    }
 
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target as HTMLElement)?.isContentEditable) {
-        return;
-      }
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      setSpotlightOpen((v) => !v);
+      return;
+    }
 
-      if (e.key === '/') {
-        e.preventDefault();
-        setSpotlightOpen(true);
+    if (e.key === 'Escape') {
+      if (lightboxState) {
+        setLightboxState(null);
+      } else if (spotlightOpen) {
+        setSpotlightOpen(false);
+      } else if (composerState.open) {
+        setComposerState({ open: false, recipient: null });
+      } else if (settingsOpen) {
+        setSettingsOpen(false);
+      } else if (inboxState.open) {
+        setInboxState((s) => ({ ...s, open: false }));
+      } else if (chatState.open) {
+        setChatState({ open: false, username: null, channelId: null });
+      } else if (ecosystemState.open) {
+        setEcosystemState((s) => ({ ...s, open: false, transferTo: null }));
+      } else if (profileUsername) {
+        setProfileUsername(null);
       } else if (activeTopic) {
-        if (e.key === '[') {
-          e.preventDefault();
-          openPrevTopic();
-        } else if (e.key === ']') {
-          e.preventDefault();
-          openNextTopic();
-        } else if (e.key === 'w' || e.key === 'W') {
-          e.preventDefault();
-          updateSettings({ topicSheetExpanded: !settings.topicSheetExpanded });
-        }
-      } else if (!spotlightOpen && !composerState.open && !settingsOpen && !inboxState.open && !chatState.open && !ecosystemState.open && !profileUsername) {
-        if (e.key === 'r' || e.key === 'R') {
-          e.preventDefault();
-          void loadFeed({ force: true });
-          pushToast('已刷新话题流');
-        } else if (e.key === 'j' || e.key === 'J') {
-          e.preventDefault();
-          setSelectedIndex((i) => Math.min(visibleTopics.length - 1, i + 1));
-        } else if (e.key === 'k' || e.key === 'K') {
-          e.preventDefault();
-          setSelectedIndex((i) => Math.max(0, i - 1));
-        } else if (e.key === 'Enter' && selectedIndex >= 0 && visibleTopics[selectedIndex]) {
-          e.preventDefault();
-          openTopic(visibleTopics[selectedIndex].id);
-        }
+        closeTopic();
       }
-    };
+      return;
+    }
 
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [
-    disableTheme,
-    lightboxState,
-    spotlightOpen,
-    composerState.open,
-    settingsOpen,
-    inboxState.open,
-    chatState.open,
-    ecosystemState.open,
-    profileUsername,
-    activeTopic,
-    closeTopic,
-    openPrevTopic,
-    openNextTopic,
-    updateSettings,
-    settings.topicSheetExpanded,
-    loadFeed,
-    pushToast,
-    visibleTopics,
-    selectedIndex,
-    openTopic,
-  ]);
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (
+      tag === 'INPUT' ||
+      tag === 'TEXTAREA' ||
+      tag === 'SELECT' ||
+      (e.target as HTMLElement)?.isContentEditable
+    ) {
+      return;
+    }
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+    if (e.key === '/') {
+      e.preventDefault();
+      setSpotlightOpen(true);
+    } else if (activeTopic) {
+      if (e.key === '[') {
+        e.preventDefault();
+        openPrevTopic();
+      } else if (e.key === ']') {
+        e.preventDefault();
+        openNextTopic();
+      } else if (e.key === 'w' || e.key === 'W') {
+        e.preventDefault();
+        updateSettings({ topicSheetExpanded: !settingsRef.current.topicSheetExpanded });
+      }
+    } else if (
+      !spotlightOpen &&
+      !composerState.open &&
+      !settingsOpen &&
+      !inboxState.open &&
+      !chatState.open &&
+      !ecosystemState.open &&
+      !profileUsername
+    ) {
+      if (e.key === 'r' || e.key === 'R') {
+        e.preventDefault();
+        void loadFeed({ force: true });
+        pushToast('已刷新话题流');
+      } else if (e.key === 'j' || e.key === 'J') {
+        e.preventDefault();
+        setSelectedIndex((i) => Math.min(visibleTopics.length - 1, i + 1));
+      } else if (e.key === 'k' || e.key === 'K') {
+        e.preventDefault();
+        setSelectedIndex((i) => Math.max(0, i - 1));
+      } else if (e.key === 'Enter' && selectedIndex >= 0 && visibleTopics[selectedIndex]) {
+        e.preventDefault();
+        openTopic(visibleTopics[selectedIndex].id);
+      }
+    }
+  };
+
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => keyboardRef.current(e);
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, []);
 
   return (
-    <div id="ld-apple-root" data-theme={resolvedTheme} class={settings.lowMemoryMode ? 'is-low-memory' : ''}>
+    <div
+      id={`${runtime.classPrefix}-root`}
+      data-theme={resolvedTheme}
+      class={settings.lowMemoryMode ? 'is-low-memory' : ''}
+    >
       <TopBar
         user={user}
         categories={categories}
@@ -518,17 +691,15 @@ export function App() {
         activeCategoryId={activeCategoryId}
         unreadCounts={unreadCounts}
         chatUnreadCount={chatUnreadCount}
-        onSelectFeed={(kind, catId) => navigateFeed(kind, catId ?? null)}
-        onOpenSpotlight={() => setSpotlightOpen(true)}
-        onOpenComposer={() => setComposerState({ open: true, recipient: null })}
-        onOpenChat={() => setChatState({ open: true, username: null, channelId: null })}
-        onOpenInbox={() => setInboxState({ open: true, tab: 'all' })}
-        onOpenEcosystem={(tab) => setEcosystemState({ open: true, tab, transferTo: null })}
-        onOpenProfile={(uname) => setProfileUsername(uname)}
-        onOpenSettings={() => setSettingsOpen(true)}
-        onToggleTheme={() =>
-          updateSettings({ theme: resolvedTheme === 'dark' ? 'light' : 'dark' })
-        }
+        onSelectFeed={navigateFeed}
+        onOpenSpotlight={onOpenSpotlight}
+        onOpenComposer={onOpenComposer}
+        onOpenChat={onOpenChat}
+        onOpenInbox={onOpenInbox}
+        onOpenEcosystem={onOpenEcosystem}
+        onOpenProfile={onOpenProfile}
+        onOpenSettings={onOpenSettings}
+        onToggleTheme={onToggleTheme}
         onDisableTheme={disableTheme}
       />
 
@@ -552,15 +723,15 @@ export function App() {
           readTopicIds={readTopicIds}
           selectedIndex={selectedIndex}
           temporarilyShowHidden={temporarilyShowHidden}
-          onChangeTopPeriod={(p) => navigateFeed('top', null, undefined, p)}
-          onSelectCategory={(catId) => navigateFeed('category', catId)}
-          onSelectTag={(slug) => navigateFeed('tag', null, slug)}
+          onChangeTopPeriod={onChangeTopPeriod}
+          onSelectCategory={onSelectCategory}
+          onSelectTag={onSelectTag}
           onOpenTopic={openTopic}
-          onOpenProfile={(uname) => setProfileUsername(uname)}
-          onRefresh={() => void loadFeed({ force: true })}
-          onLoadMore={() => void handleLoadMore()}
+          onOpenProfile={onOpenProfile}
+          onRefresh={onRefreshFeed}
+          onLoadMore={onLoadMore}
           onUpdateSettings={updateSettings}
-          onToggleShowHidden={() => setTemporarilyShowHidden((v) => !v)}
+          onToggleShowHidden={onToggleShowHidden}
         />
       </main>
 
@@ -575,30 +746,28 @@ export function App() {
         onClose={closeTopic}
         onPrevTopic={openPrevTopic}
         onNextTopic={openNextTopic}
-        onToggleExpand={() => updateSettings({ topicSheetExpanded: !settings.topicSheetExpanded })}
-        onSelectCategory={(catId) => navigateFeed('category', catId)}
-        onSelectTag={(slug) => navigateFeed('tag', null, slug)}
+        onToggleExpand={onToggleExpanded}
+        onSelectCategory={onSelectCategory}
+        onSelectTag={onSelectTag}
         onOpenTopic={openTopic}
-        onOpenProfile={(uname) => setProfileUsername(uname)}
-        onOpenImages={(images, index) => setLightboxState({ images, index })}
+        onOpenProfile={onOpenProfile}
+        onOpenImages={onOpenImages}
         onTopicLoaded={handleTopicLoaded}
         onToast={pushToast}
       />
 
       {spotlightOpen && (
         <Spotlight
+          initialQuery={spotlightQuery}
           categories={categories}
           loadedTopics={topics}
           history={history}
-          onClose={() => setSpotlightOpen(false)}
+          onClose={closeSpotlight}
           onOpenTopic={openTopic}
-          onSelectCategory={(catId) => navigateFeed('category', catId)}
-          onSelectTag={(slug) => navigateFeed('tag', null, slug)}
-          onOpenProfile={(uname) => setProfileUsername(uname)}
-          onClearHistory={() => {
-            setHistory(clearReadingHistory());
-            pushToast('已清空阅读历史');
-          }}
+          onSelectCategory={onSelectCategory}
+          onSelectTag={onSelectTag}
+          onOpenProfile={onOpenProfile}
+          onClearHistory={handleClearHistory}
         />
       )}
 
@@ -607,12 +776,8 @@ export function App() {
           categories={categories}
           defaultCategoryId={activeCategoryId}
           targetRecipient={composerState.recipient}
-          onClose={() => setComposerState({ open: false, recipient: null })}
-          onCreated={(topicId) => {
-            setComposerState({ open: false, recipient: null });
-            if (topicId) openTopic(topicId);
-            void loadFeed({ force: true });
-          }}
+          onClose={closeComposer}
+          onCreated={handleTopicCreated}
           onToast={pushToast}
         />
       )}
@@ -621,10 +786,10 @@ export function App() {
         <InboxSheet
           user={user}
           initialTab={inboxState.tab}
-          onClose={() => setInboxState((s) => ({ ...s, open: false }))}
+          onClose={closeInbox}
           onOpenTopic={openTopic}
-          onOpenChat={() => setChatState({ open: true, username: null, channelId: null })}
-          onMarkedAllRead={clearAllUnread}
+          onOpenChat={onOpenChat}
+          onMarkedAllRead={clearNotificationsUnread}
           onMarkedOneRead={decrementOne}
           onToast={pushToast}
         />
@@ -635,10 +800,10 @@ export function App() {
           user={user}
           initialUsername={chatState.username}
           initialChannelId={chatState.channelId}
-          onClose={() => setChatState({ open: false, username: null, channelId: null })}
-          onOpenProfile={(uname) => setProfileUsername(uname)}
+          onClose={closeChat}
+          onOpenProfile={onOpenProfile}
           onOpenTopic={openTopic}
-          onOpenImages={(images, index) => setLightboxState({ images, index })}
+          onOpenImages={onOpenImages}
           onUnreadTotalChange={setChatUnreadCount}
           onToast={pushToast}
         />
@@ -649,7 +814,7 @@ export function App() {
           initialTab={ecosystemState.tab}
           initialTransferUsername={ecosystemState.transferTo}
           user={user}
-          onClose={() => setEcosystemState((s) => ({ ...s, open: false, transferTo: null }))}
+          onClose={closeEcosystem}
           onToast={pushToast}
         />
       )}
@@ -658,7 +823,7 @@ export function App() {
         <ProfileSheet
           username={profileUsername}
           currentUser={user}
-          onClose={() => setProfileUsername(null)}
+          onClose={closeProfile}
           onOpenTopic={openTopic}
           onStartChat={(uname) => setChatState({ open: true, username: uname, channelId: null })}
           onSendMessage={(uname) => setComposerState({ open: true, recipient: uname })}
@@ -673,7 +838,8 @@ export function App() {
           settings={settings}
           categories={categories}
           onUpdate={updateSettings}
-          onClose={() => setSettingsOpen(false)}
+          onToast={pushToast}
+          onClose={closeSettings}
           onDisableTheme={disableTheme}
         />
       )}
@@ -683,7 +849,7 @@ export function App() {
           images={lightboxState.images}
           index={lightboxState.index}
           onChangeIndex={(index) => setLightboxState((s) => (s ? { ...s, index } : null))}
-          onClose={() => setLightboxState(null)}
+          onClose={closeLightbox}
         />
       )}
 

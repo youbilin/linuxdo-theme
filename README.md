@@ -70,18 +70,29 @@
 # 安装依赖
 npm install
 
-# 类型检查
-npm run typecheck
+# 查看仓库里有哪些主题
+npm run theme:list
 
-# 构建全部主题油猴脚本
+# 类型检查 / 构建全部主题（自动发现 themes/*/theme.json）
+npm run typecheck
 npm run build
 
-# 单独构建 / 调试 Apple UI 主题
-npm run build:apple-ui
-npm run dev:apple-ui
+# 只处理某个主题
+npm run typecheck -- --theme=apple-ui
+npm run build -- --theme=apple-ui
+npm run dev:theme -- apple-ui
 ```
 
-构建产物输出至 `themes/apple-ui/dist/linuxdo-apple-ui.user.js`，可直接拖拽至 Tampermonkey / Violentmonkey 安装测试。
+构建产物输出至 `themes/<id>/dist/*.user.js`（Apple UI 为 `themes/apple-ui/dist/linuxdo-apple-ui.user.js`），可直接拖拽至 Tampermonkey / Violentmonkey 安装测试。构建脚本会按 `theme.json.build.budget` 检查 raw / gzip 体积，超预算直接失败。
+
+### 新增一个主题
+
+```bash
+npm run theme:create -- aurora "Aurora Glass"
+npm run dev:theme -- aurora
+```
+
+脚手架会生成 `theme.json`、Vite 配置、入口、最小 App 和样式骨架；主题会被构建、类型检查与 CI 自动发现，不需要改根脚本。详见 [主题开发指南](docs/THEME-AUTHORING.md)。
 
 ---
 
@@ -89,21 +100,31 @@ npm run dev:apple-ui
 
 ```text
 Linuxdo-theme/
-├─ shared/                    # 共享 Discourse SDK（类型、API 客户端、缓存、过滤、Markdown 导出、零闪屏引导）
-│  ├─ bootstrap/
-│  ├─ hooks/
-│  ├─ router/
-│  ├─ services/
+├─ shared/                    # 多主题共享 SDK
+│  ├─ theme/runtime.ts        # 主题隔离配置（前缀 / 挂载点 / 存储 / 站点）
+│  ├─ bootstrap/              # Zero-FOUC 预绘、菜单、挂载与回退
+│  ├─ router/                 # URL 解析、userscript match / exclude
+│  ├─ services/               # HTTP 并发池 + CSRF、字节预算缓存、Domain API、批量存储
+│  ├─ hooks/                  # 可见性感知轮询、未读数
 │  ├─ types/
 │  └─ utils/
 ├─ themes/
 │  └─ apple-ui/               # LINUX DO Apple UI 主题源码与构建产物
 │     ├─ src/
 │     ├─ dist/linuxdo-apple-ui.user.js
-│     ├─ theme.json
+│     ├─ theme.json           # 版本 / 运行时 / 油猴元数据唯一来源
 │     └─ README.md
-└─ docs/screenshots/          # 各主题实机截图
+├─ build/theme-vite.ts        # 从 theme.json 生成 vite-plugin-monkey 配置
+├─ scripts/                   # 主题发现、批量构建、类型检查、脚手架
+├─ templates/theme/           # 新主题模板
+├─ docs/
+│  ├─ ARCHITECTURE.md         # 分层、请求链路、缓存、预绘、性能约定
+│  ├─ THEME-AUTHORING.md      # 新增主题完整指南
+│  └─ screenshots/            # 各主题实机截图
+└─ .github/workflows/ci.yml   # typecheck + build + 产物上传
 ```
+
+架构细节见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
 
 欢迎提交 PR 贡献更多风格的 LINUX DO 主题（直接复用 `shared/` SDK 即可快速创建新主题）！
 

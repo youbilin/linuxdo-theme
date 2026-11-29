@@ -22,6 +22,7 @@ import {
   isAbortError,
 } from '@ld-shared/services/discourse-api';
 import { formatCompactCount, stripHtml } from '@ld-shared/utils/format';
+import { escapeHtml } from '@ld-shared/utils/html';
 import { buildTopicMarkdown, downloadMarkdown } from '@ld-shared/utils/export-md';
 import {
   IconBookmark,
@@ -55,14 +56,6 @@ interface TopicSheetProps {
   onOpenImages: (images: string[], index: number) => void;
   onTopicLoaded: (detail: LdTopicDetail) => void;
   onToast: (text: string, tone?: 'default' | 'success' | 'error' | 'warning') => void;
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }
 
 function applyOptimisticReaction(
@@ -161,6 +154,8 @@ export function TopicSheet({
   const [editingPostId, setEditingPostId] = useState<number | null>(null);
   const [editingRaw, setEditingRaw] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
+  const editingRawRef = useRef('');
+  const savingEditRef = useRef(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -168,6 +163,25 @@ export function TopicSheet({
   const scrollRafRef = useRef<number | null>(null);
   const stickyTitleRef = useRef(false);
   const sentTimingsRef = useRef<Set<number>>(new Set());
+  const proseTextCacheRef = useRef(new Map<number, { cooked: string; text: string }>());
+  const timeoutsRef = useRef<number[]>([]);
+
+  const later = useCallback((ms: number, fn: () => void) => {
+    const id = window.setTimeout(() => {
+      timeoutsRef.current = timeoutsRef.current.filter((t) => t !== id);
+      fn();
+    }, ms);
+    timeoutsRef.current.push(id);
+    return id;
+  }, []);
+
+  useEffect(
+    () => () => {
+      timeoutsRef.current.forEach((id) => window.clearTimeout(id));
+      timeoutsRef.current = [];
+    },
+    []
+  );
 
   const capabilities = useMemo(() => getSiteCapabilities(), []);
 
@@ -183,6 +197,8 @@ export function TopicSheet({
     }
 
     const ctrl = new AbortController();
+    timeoutsRef.current.forEach((id) => window.clearTimeout(id));
+    timeoutsRef.current = [];
     setLoading(true);
     setError(null);
     setOnlyOp(false);
@@ -190,6 +206,7 @@ export function TopicSheet({
     setSearchTerm('');
     setReplyTarget(null);
     setEditingPostId(null);
+    editingRawRef.current = '';
     setPickerPostId(null);
     setBoostPostId(null);
     setShowStickyTitle(false);
@@ -206,10 +223,10 @@ export function TopicSheet({
         onTopicLoaded(d);
         if (initialPostNumber && initialPostNumber > 1) {
           setHighlightedFloor(initialPostNumber);
-          window.setTimeout(() => {
+          later(120, () => {
             const el = bodyRef.current?.querySelector(`[data-post-number="${initialPostNumber}"]`);
             el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          }, 120);
+          });
         } else if (scrollRef.current) {
           scrollRef.current.scrollTop = 0;
         }
@@ -223,7 +240,7 @@ export function TopicSheet({
       });
 
     return () => ctrl.abort();
-  }, [topicId, initialPostNumber, onTopicLoaded]);
+  }, [topicId, initialPostNumber, onTopicLoaded, later]);
 
   // Cancel any pending rAF on unmount
   useEffect(() => {
@@ -259,7 +276,7 @@ export function TopicSheet({
       void apiSendTimings(detail.id, unsent, 2500);
     }, 2200);
     return () => window.clearTimeout(timer);
-  }, [detail?.id, posts, user, settings.syncReadTimings]);
+  }, [detail?.id, posts.length, user, settings.syncReadTimings]);
 
   // Capture-phase Escape + F/S shortcuts for open TopicSheet
   useEffect(() => {
@@ -289,7 +306,7 @@ export function TopicSheet({
       if (e.key === 'f' || e.key === 'F') {
         e.preventDefault();
         setSearchOpen(true);
-        window.setTimeout(() => searchInputRef.current?.focus(), 40);
+        later(40, () => searchInputRef.current?.focus());
       } else if (e.key === 's' || e.key === 'S') {
         e.preventDefault();
         if (detail) {
@@ -316,6 +333,7 @@ export function TopicSheet({
     settings.defaultMdExportMode,
     categoryMap,
     onToast,
+    later,
   ]);
 
   const opUsername = useMemo(
@@ -323,11 +341,27 @@ export function TopicSheet({
     [posts]
   );
 
-  // Pre-strip plain text for accurate in-topic search (won't match HTML tags/classes)
+  // Pre-strip plain text for accurate in-topic search (won't match HTML tags/classes).
+  // The cache keyed by cooked HTML means reactions / edit flags don't re-run
+  // the regex over every post body.
   const plainTextMap = useMemo(() => {
+    const cache = proseTextCacheRef.current;
     const m = new Map<number, string>();
     for (const p of posts) {
-      m.set(p.id, stripHtml(p.cooked).toLowerCase());
+      const hit = cache.get(p.id);
+      if (hit && hit.cooked === p.cooked) {
+        m.set(p.id, hit.text);
+        continue;
+      }
+      const text = stripHtml(p.cooked).toLowerCase();
+      cache.set(p.id, { cooked: p.cooked, text });
+      m.set(p.id, text);
+    }
+    if (cache.size > posts.length * 2 + 40) {
+      const alive = new Set(posts.map((p) => p.id));
+      for (const key of cache.keys()) {
+        if (!alive.has(key)) cache.delete(key);
+      }
     }
     return m;
   }, [posts]);
@@ -391,17 +425,17 @@ export function TopicSheet({
           return Array.from(map.values()).sort((a, b) => a.post_number - b.post_number);
         });
         setHighlightedFloor(floorNum);
-        window.setTimeout(() => {
+        later(120, () => {
           const el = bodyRef.current?.querySelector(`[data-post-number="${floorNum}"]`);
           el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }, 120);
+        });
       } catch (err) {
         onToast(err instanceof Error ? err.message : `无法跳转到 #${floorNum}`, 'error');
       } finally {
         setLoadingMore(false);
       }
     },
-    [detail, onToast]
+    [detail, onToast, later]
   );
 
   const handleToggleReaction = useCallback(
@@ -443,8 +477,22 @@ export function TopicSheet({
           setPosts((prev) => prev.map((p) => (p.id === post.id ? { ...p, ...patch } : p)));
         }
       } catch (err) {
-        // Roll back optimistic state on failure
-        setPosts((prev) => prev.map((p) => (p.id === post.id ? snapshot : p)));
+        // Roll back only the reaction fields, never the whole post: an edit or
+        // bookmark that landed while the request was in flight must survive.
+        setPosts((prev) =>
+          prev.map((p) =>
+            p.id === post.id
+              ? {
+                  ...p,
+                  reactions: snapshot.reactions,
+                  like_count: snapshot.like_count,
+                  liked: snapshot.liked,
+                  current_user_reaction: snapshot.current_user_reaction,
+                  can_undo_like: snapshot.can_undo_like,
+                }
+              : p
+          )
+        );
         onToast(err instanceof Error ? err.message : '回应失败', 'error');
       } finally {
         reactingRef.current.delete(post.id);
@@ -533,29 +581,35 @@ export function TopicSheet({
   const handleDeleteBoost = useCallback(
     async (post: LdPostItem, boost: LdBoostItem) => {
       if (String(boost.id).startsWith('pending-')) return;
-      const prevBoosts = post.boosts;
+      const removedIndexRef: { current: number } = { current: -1 };
       const isMine = user && boost.user.id === user.id;
 
       setPosts((prev) =>
-        prev.map((p) =>
-          p.id === post.id
-            ? {
-                ...p,
-                boosts: p.boosts.filter((b) => b.id !== boost.id),
-                can_boost: isMine ? true : p.can_boost,
-              }
-            : p
-        )
+        prev.map((p) => {
+          if (p.id !== post.id) return p;
+          removedIndexRef.current = p.boosts.findIndex((b) => b.id === boost.id);
+          return {
+            ...p,
+            boosts: p.boosts.filter((b) => b.id !== boost.id),
+            can_boost: isMine ? true : p.can_boost,
+          };
+        })
       );
 
       try {
         await apiDeleteBoost(boost.id, post.topic_id);
         onToast('已撤回 Boost', 'default');
       } catch (err) {
+        // Re-insert only this boost. Replacing the whole array would erase a
+        // boost that another tab / poll added while the DELETE was in flight.
+        const removedIndex = removedIndexRef.current;
         setPosts((prev) =>
-          prev.map((p) =>
-            p.id === post.id ? { ...p, boosts: prevBoosts, can_boost: post.can_boost } : p
-          )
+          prev.map((p) => {
+            if (p.id !== post.id || p.boosts.some((b) => b.id === boost.id)) return p;
+            const boosts = [...p.boosts];
+            boosts.splice(Math.max(0, removedIndex), 0, boost);
+            return { ...p, boosts, can_boost: post.can_boost };
+          })
         );
         onToast(err instanceof Error ? err.message : '删除 Boost 失败', 'error');
       }
@@ -596,6 +650,7 @@ export function TopicSheet({
     async (post: LdPostItem) => {
       try {
         const raw = post.raw || (await fetchPostRaw(post.id));
+        editingRawRef.current = raw;
         setEditingPostId(post.id);
         setEditingRaw(raw);
       } catch (err) {
@@ -605,25 +660,35 @@ export function TopicSheet({
     [onToast]
   );
 
+  const handleChangeEditingRaw = useCallback((value: string) => {
+    editingRawRef.current = value;
+    setEditingRaw(value);
+  }, []);
+
   const handleSaveEdit = useCallback(
     async (post: LdPostItem) => {
-      if (!editingRaw.trim() || savingEdit) return;
+      const raw = editingRawRef.current.trim();
+      if (!raw || savingEditRef.current) return;
+      savingEditRef.current = true;
       setSavingEdit(true);
       try {
-        const updated = await apiEditPost(post.id, editingRaw.trim(), post.topic_id);
+        const updated = await apiEditPost(post.id, raw, post.topic_id);
         setPosts((prev) => prev.map((p) => (p.id === post.id ? { ...p, ...updated } : p)));
         setEditingPostId(null);
+        editingRawRef.current = '';
         onToast('帖子已更新', 'success');
       } catch (err) {
         onToast(err instanceof Error ? err.message : '更新失败', 'error');
       } finally {
+        savingEditRef.current = false;
         setSavingEdit(false);
       }
     },
-    [editingRaw, savingEdit, onToast]
+    [onToast]
   );
 
   const handleCancelEdit = useCallback(() => {
+    editingRawRef.current = '';
     setEditingPostId(null);
   }, []);
 
@@ -650,12 +715,12 @@ export function TopicSheet({
           : prev
       );
       onToast(`已回复至 #${created.post_number}`, 'success');
-      window.setTimeout(() => {
+      later(100, () => {
         const el = bodyRef.current?.querySelector(`[data-post-number="${created.post_number}"]`);
         el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }, 100);
+      });
     },
-    [onToast]
+    [onToast, later]
   );
 
   const collectGalleryImages = useCallback(
@@ -698,13 +763,13 @@ export function TopicSheet({
         collectGalleryImages(link.href);
         return;
       }
-      const topicMatch = /^(?:https?:\/\/linux\.do)?\/t\/(?:[^/]+\/)?(\d+)(?:\/(\d+))?/i.exec(href);
+      const topicMatch = /^(?:https?:\/\/[^/]+)?\/t\/(?:[^/]+\/)?(\d+)(?:\/(\d+))?/i.exec(href);
       if (topicMatch) {
         e.preventDefault();
         onOpenTopic(parseInt(topicMatch[1], 10), topicMatch[2] ? parseInt(topicMatch[2], 10) : undefined);
         return;
       }
-      const userMatch = /^(?:https?:\/\/linux\.do)?\/u\/([^/?#]+)$/i.exec(href);
+      const userMatch = /^(?:https?:\/\/[^/]+)?\/u\/([^/?#]+)$/i.exec(href);
       if (userMatch) {
         e.preventDefault();
         onOpenProfile(decodeURIComponent(userMatch[1]));
@@ -780,7 +845,7 @@ export function TopicSheet({
               class={`ld-icon-btn ${searchOpen ? 'is-active' : ''}`}
               onClick={() => {
                 setSearchOpen((v) => !v);
-                window.setTimeout(() => searchInputRef.current?.focus(), 40);
+                later(40, () => searchInputRef.current?.focus());
               }}
               title="帖内搜索或跳转楼层 (F)"
             >
@@ -975,7 +1040,7 @@ export function TopicSheet({
                     onDeleteBoost={handleDeleteBoost}
                     onToggleBookmark={handleToggleBookmark}
                     onStartEdit={handleStartEdit}
-                    onChangeEditingRaw={setEditingRaw}
+                    onChangeEditingRaw={handleChangeEditingRaw}
                     onCancelEdit={handleCancelEdit}
                     onSaveEdit={handleSaveEdit}
                     onReplyToPost={handleReplyToPost}

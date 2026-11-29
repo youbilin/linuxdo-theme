@@ -205,7 +205,7 @@ export const TopicPostCard = memo(function TopicPostCard({
         <button
           type="button"
           class="ld-reply-ref"
-          onClick={() => onJumpToFloor(post.reply_to_post_number!)}
+          onClick={() => onJumpToFloor(post.reply_to_post_number || 0)}
         >
           <IconReply size={12} />
           <span>
@@ -307,7 +307,7 @@ export const TopicPostCard = memo(function TopicPostCard({
           <button
             type="button"
             class={`ld-react-pill ${isMainMine ? 'is-mine' : ''} ${reactionDisabled ? 'is-disabled' : ''} ${isReacting ? 'is-pending' : ''}`}
-            disabled={isReacting}
+            disabled={reactionDisabled}
             onClick={(e) => {
               e.stopPropagation();
               onToggleReaction(post, mainId);
@@ -326,7 +326,7 @@ export const TopicPostCard = memo(function TopicPostCard({
                 key={r.id}
                 type="button"
                 class={`ld-react-pill ${mine ? 'is-mine' : ''} ${reactionDisabled ? 'is-disabled' : ''} ${isReacting ? 'is-pending' : ''}`}
-                disabled={isReacting}
+                disabled={reactionDisabled}
                 onClick={(e) => {
                   e.stopPropagation();
                   onToggleReaction(post, r.id);

@@ -1,6 +1,18 @@
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import type { LdCurrentUser, LdUnreadCounts } from '../types/discourse';
 import { fetchCurrentSession } from '../services/discourse-api';
+import { usePolling } from './usePolling';
+
+function countsFromUser(user: LdCurrentUser): LdUnreadCounts {
+  return {
+    all:
+      user.all_unread_notifications_count ||
+      user.unread_notifications + user.unread_high_priority_notifications,
+    notifications: user.unread_notifications || 0,
+    highPriority: user.unread_high_priority_notifications || 0,
+    messages: user.new_personal_messages_notifications_count || 0,
+  };
+}
 
 export function useUnreadCounts(opts: {
   user: LdCurrentUser | null;
@@ -9,26 +21,16 @@ export function useUnreadCounts(opts: {
 }) {
   const { user, enabled, pollSeconds } = opts;
 
-  const [counts, setCounts] = useState<LdUnreadCounts>(() => ({
-    all: user?.all_unread_notifications_count || 0,
-    notifications: user?.unread_notifications || 0,
-    highPriority: user?.unread_high_priority_notifications || 0,
-    messages: user?.new_personal_messages_notifications_count || 0,
-  }));
+  const [counts, setCounts] = useState<LdUnreadCounts>(() =>
+    user ? countsFromUser(user) : { all: 0, notifications: 0, highPriority: 0, messages: 0 }
+  );
 
   useEffect(() => {
     if (!user) {
       setCounts({ all: 0, notifications: 0, highPriority: 0, messages: 0 });
       return;
     }
-    setCounts({
-      all:
-        user.all_unread_notifications_count ||
-        user.unread_notifications + user.unread_high_priority_notifications,
-      notifications: user.unread_notifications || 0,
-      highPriority: user.unread_high_priority_notifications || 0,
-      messages: user.new_personal_messages_notifications_count || 0,
-    });
+    setCounts(countsFromUser(user));
   }, [
     user?.id,
     user?.all_unread_notifications_count,
@@ -37,22 +39,17 @@ export function useUnreadCounts(opts: {
     user?.new_personal_messages_notifications_count,
   ]);
 
-  const refreshUnread = useCallback(async () => {
-    if (!user) return;
-    const fresh = await fetchCurrentSession();
-    if (!fresh) return;
-    setCounts({
-      all:
-        fresh.all_unread_notifications_count ||
-        fresh.unread_notifications + fresh.unread_high_priority_notifications,
-      notifications: fresh.unread_notifications || 0,
-      highPriority: fresh.unread_high_priority_notifications || 0,
-      messages: fresh.new_personal_messages_notifications_count || 0,
-    });
-  }, [user]);
+  const refreshUnread = useCallback(async (): Promise<boolean> => {
+    if (!user) return true;
+    const fresh = await fetchCurrentSession({ force: true, ttlMs: 0 });
+    if (!fresh) return false;
+    setCounts(countsFromUser(fresh));
+    return true;
+  }, [user?.id]);
 
-  const clearAllUnread = useCallback(() => {
-    setCounts({ all: 0, notifications: 0, highPriority: 0, messages: 0 });
+  /** Mark-all-read only affects the notification badge; unread PMs stay unread. */
+  const clearNotificationsUnread = useCallback(() => {
+    setCounts((prev) => ({ ...prev, all: 0, notifications: 0, highPriority: 0 }));
   }, []);
 
   const decrementOne = useCallback(() => {
@@ -63,16 +60,18 @@ export function useUnreadCounts(opts: {
     }));
   }, []);
 
-  useEffect(() => {
-    if (!enabled || !user || pollSeconds <= 0) return;
-    const ms = Math.max(30, pollSeconds) * 1000;
-    const id = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        void refreshUnread();
-      }
-    }, ms);
-    return () => window.clearInterval(id);
-  }, [enabled, user, pollSeconds, refreshUnread]);
+  usePolling(refreshUnread, {
+    enabled: enabled && Boolean(user) && pollSeconds > 0,
+    intervalMs: Math.max(30, pollSeconds) * 1_000,
+    maxIntervalMs: 5 * 60_000,
+  });
 
-  return { unreadCounts: counts, refreshUnread, clearAllUnread, decrementOne };
+  return {
+    unreadCounts: counts,
+    refreshUnread,
+    clearNotificationsUnread,
+    /** @deprecated use clearNotificationsUnread */
+    clearAllUnread: clearNotificationsUnread,
+    decrementOne,
+  };
 }

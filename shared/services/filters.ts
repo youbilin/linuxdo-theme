@@ -1,4 +1,4 @@
-import type { LdSettings, LdTopicListItem } from '../types/discourse';
+import type { KeywordFilterRule, LdSettings, LdTopicListItem } from '../types/discourse';
 
 export interface FilterResult {
   visible: LdTopicListItem[];
@@ -13,6 +13,78 @@ export interface FilterResult {
   };
 }
 
+type HiddenReason = keyof FilterResult['hiddenByReason'];
+
+interface CompiledRule {
+  target: KeywordFilterRule['target'];
+  re?: RegExp;
+  needle?: string;
+}
+
+interface CompiledFilters {
+  blockedSet: Set<string>;
+  mutedCats: Set<number>;
+  rules: CompiledRule[];
+  hidePinned: boolean;
+  hideClosed: boolean;
+  hideRead: boolean;
+}
+
+// Settings are replaced immutably by the app, so a WeakMap keyed on the object
+// is a safe and free memo. Recompiling regexes for every keystroke was the
+// single most expensive part of filtering.
+const compiledFilters = new WeakMap<LdSettings, CompiledFilters>();
+
+function compile(settings: LdSettings): CompiledFilters {
+  const blockedSet = new Set(
+    settings.blockedUsersLocal.map((u) => u.trim().toLowerCase()).filter(Boolean)
+  );
+  const rules: CompiledRule[] = [];
+  for (const rule of settings.keywordFilters) {
+    if (!rule.enabled || !rule.pattern.trim()) continue;
+    if (rule.isRegex) {
+      try {
+        rules.push({ target: rule.target, re: new RegExp(rule.pattern, 'i') });
+      } catch {
+        // Invalid regex is rejected in SettingsModal; ignore legacy bad rules.
+      }
+    } else {
+      rules.push({ target: rule.target, needle: rule.pattern.toLowerCase() });
+    }
+  }
+  return {
+    blockedSet,
+    mutedCats: new Set(settings.mutedCategoryIds || []),
+    rules,
+    hidePinned: settings.hidePinnedTopics,
+    hideClosed: settings.hideClosedTopics,
+    hideRead: settings.hideReadTopics,
+  };
+}
+
+function getCompiled(settings: LdSettings): CompiledFilters {
+  const hit = compiledFilters.get(settings);
+  if (hit) return hit;
+  const next = compile(settings);
+  compiledFilters.set(settings, next);
+  return next;
+}
+
+/** Returns a human-readable error, or null when the rule is usable. */
+export function validateKeywordPattern(pattern: string, isRegex: boolean): string | null {
+  const trimmed = pattern.trim();
+  if (!trimmed) return '请输入关键词';
+  if (trimmed.length > 200) return '关键词过长（最多 200 字符）';
+  if (isRegex) {
+    try {
+      new RegExp(trimmed, 'i');
+    } catch (err) {
+      return `正则表达式无效：${err instanceof Error ? err.message : '语法错误'}`;
+    }
+  }
+  return null;
+}
+
 export function filterTopicList(
   items: LdTopicListItem[],
   settings: LdSettings,
@@ -22,7 +94,8 @@ export function filterTopicList(
     temporarilyShowHidden?: boolean;
   }
 ): FilterResult {
-  const hiddenByReason = {
+  const { blockedSet, mutedCats, rules, hidePinned, hideClosed, hideRead } = getCompiled(settings);
+  const hiddenByReason: FilterResult['hiddenByReason'] = {
     pinned: 0,
     closed: 0,
     category: 0,
@@ -31,31 +104,15 @@ export function filterTopicList(
     read: 0,
   };
 
-  const blockedSet = new Set(settings.blockedUsersLocal.map((u) => u.trim().toLowerCase()).filter(Boolean));
-  const mutedCats = new Set(settings.mutedCategoryIds || []);
-  const activeRules = settings.keywordFilters
-    .filter((r) => r.enabled && r.pattern.trim())
-    .map((r) => {
-      if (r.isRegex) {
-        try {
-          return { ...r, re: new RegExp(r.pattern, 'i') };
-        } catch {
-          return null;
-        }
-      }
-      return { ...r, needle: r.pattern.toLowerCase() };
-    })
-    .filter((x): x is NonNullable<typeof x> => Boolean(x));
-
   const visible: LdTopicListItem[] = [];
   let hiddenCount = 0;
 
   for (const item of items) {
-    let reason: keyof typeof hiddenByReason | null = null;
+    let reason: HiddenReason | null = null;
 
-    if (settings.hidePinnedTopics && item.pinned) {
+    if (hidePinned && item.pinned) {
       reason = 'pinned';
-    } else if (settings.hideClosedTopics && (item.closed || item.archived)) {
+    } else if (hideClosed && (item.closed || item.archived)) {
       reason = 'closed';
     } else if (
       mutedCats.size > 0 &&
@@ -66,16 +123,19 @@ export function filterTopicList(
     } else if (item.author && blockedSet.has(item.author.username.toLowerCase())) {
       reason = 'user';
     } else if (
-      settings.hideReadTopics &&
+      hideRead &&
       (options.readTopicIds.has(item.id) ||
-        (item.unseen === false && (item.unread_posts ?? 0) === 0 && (item.last_read_post_number ?? 0) >= item.highest_post_number))
+        (item.unseen === false &&
+          (item.unread_posts ?? 0) === 0 &&
+          (item.last_read_post_number ?? 0) >= item.highest_post_number))
     ) {
       reason = 'read';
-    } else if (activeRules.length > 0) {
+    } else if (rules.length > 0) {
       const titleLower = item.title.toLowerCase();
       const authorLower = (item.author?.username || '').toLowerCase();
-      const tagStr = item.tags.map((t) => t.name.toLowerCase()).join(' ');
-      for (const rule of activeRules) {
+      const tagStr = (item.tags || []).map((t) => t.name.toLowerCase()).join(' ');
+
+      for (const rule of rules) {
         const hay =
           rule.target === 'title'
             ? titleLower
@@ -84,7 +144,7 @@ export function filterTopicList(
               : rule.target === 'tag'
                 ? tagStr
                 : `${titleLower} ${authorLower} ${tagStr}`;
-        const hit = 're' in rule && rule.re ? rule.re.test(hay) : 'needle' in rule && rule.needle ? hay.includes(rule.needle) : false;
+        const hit = rule.re ? rule.re.test(hay) : rule.needle ? hay.includes(rule.needle) : false;
         if (hit) {
           reason = 'keyword';
           break;

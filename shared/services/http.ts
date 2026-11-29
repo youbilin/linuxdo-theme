@@ -1,0 +1,416 @@
+/* ==========================================================================
+   Unified HTTP layer for every LINUX DO theme
+   - One concurrency pool (default 4) shared by feed / topic / chat requests
+   - Hard timeouts so a hung request can never starve the pool
+   - CSRF token discovery + one transparent retry on stale tokens
+   - Same-origin JSON helpers and a GM_xmlhttpRequest transport for
+     credit.linux.do / connect.linux.do
+   ========================================================================== */
+
+import { abortError, isAbortError, withDedupe } from '../utils/async';
+
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE';
+
+export class HttpError extends Error {
+  status: number;
+  constructor(message: string, status = 0) {
+    super(message);
+    this.name = 'HttpError';
+    this.status = status;
+  }
+}
+
+/** Kept as a distinct class so callers can branch on Discourse status codes. */
+export class DiscourseApiError extends HttpError {
+  constructor(message: string, status = 0) {
+    super(message, status);
+    this.name = 'DiscourseApiError';
+  }
+}
+
+export interface HttpConfig {
+  maxConcurrent?: number;
+  timeoutMs?: number;
+}
+
+let maxConcurrent = 4;
+let defaultTimeoutMs = 15_000;
+
+export function configureHttp(config: HttpConfig): void {
+  if (typeof config.maxConcurrent === 'number') {
+    maxConcurrent = Math.max(1, Math.min(8, Math.floor(config.maxConcurrent)));
+  }
+  if (typeof config.timeoutMs === 'number') {
+    defaultTimeoutMs = Math.max(1_000, Math.floor(config.timeoutMs));
+  }
+}
+
+// ── Concurrency pool ─────────────────────────────────────────────────────────
+let activeRequests = 0;
+interface Waiter {
+  resolve: (release: () => void) => void;
+  reject: (err: unknown) => void;
+  signal?: AbortSignal;
+  onAbort?: () => void;
+}
+const waitQueue: Waiter[] = [];
+
+function makeRelease(): () => void {
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    activeRequests = Math.max(0, activeRequests - 1);
+    drainQueue();
+  };
+}
+
+function drainQueue(): void {
+  while (activeRequests < maxConcurrent && waitQueue.length > 0) {
+    const next = waitQueue.shift();
+    if (!next) break;
+    if (next.signal?.aborted) {
+      next.reject(abortError());
+      continue;
+    }
+    if (next.signal && next.onAbort) next.signal.removeEventListener('abort', next.onAbort);
+    activeRequests++;
+    next.resolve(makeRelease());
+  }
+}
+
+function acquire(signal?: AbortSignal): Promise<() => void> {
+  if (signal?.aborted) return Promise.reject(abortError());
+  if (activeRequests < maxConcurrent) {
+    activeRequests++;
+    return Promise.resolve(makeRelease());
+  }
+  return new Promise<() => void>((resolve, reject) => {
+    const waiter: Waiter = { resolve, reject, signal };
+    if (signal) {
+      waiter.onAbort = () => {
+        const idx = waitQueue.indexOf(waiter);
+        if (idx >= 0) waitQueue.splice(idx, 1);
+        reject(abortError());
+      };
+      signal.addEventListener('abort', waiter.onAbort, { once: true });
+    }
+    waitQueue.push(waiter);
+  });
+}
+
+interface LinkedSignal {
+  signal: AbortSignal;
+  timedOut: () => boolean;
+  cleanup: () => void;
+}
+
+function linkTimeout(signal: AbortSignal | undefined, timeoutMs: number): LinkedSignal {
+  const controller = new AbortController();
+  let timedOut = false;
+  const onAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) controller.abort();
+    else signal.addEventListener('abort', onAbort, { once: true });
+  }
+  const timer = window.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, Math.max(1, timeoutMs));
+  return {
+    signal: controller.signal,
+    timedOut: () => timedOut,
+    cleanup: () => {
+      window.clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', onAbort);
+    },
+  };
+}
+
+// ── CSRF ─────────────────────────────────────────────────────────────────────
+let cachedCsrf = '';
+
+export async function getCsrfToken(forceRefresh = false): Promise<string> {
+  if (!forceRefresh) {
+    if (cachedCsrf) return cachedCsrf;
+    const meta = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content')?.trim();
+    if (meta && meta !== 'undefined' && meta !== 'null') {
+      cachedCsrf = meta;
+      return meta;
+    }
+  }
+  const linked = linkTimeout(undefined, 5_000);
+  try {
+    const res = await fetch('/session/csrf.json', {
+      credentials: 'same-origin',
+      signal: linked.signal,
+      headers: {
+        Accept: 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+        'Discourse-Present': 'true',
+      },
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { csrf?: string };
+      if (data.csrf) {
+        cachedCsrf = data.csrf;
+        const metaEl = document.querySelector('meta[name="csrf-token"]');
+        if (metaEl) metaEl.setAttribute('content', data.csrf);
+        return data.csrf;
+      }
+    }
+  } catch {
+    // network failure: callers surface the real request error
+  } finally {
+    linked.cleanup();
+  }
+  return cachedCsrf;
+}
+
+function baseHeaders(): Record<string, string> {
+  return {
+    Accept: 'application/json',
+    'X-Requested-With': 'XMLHttpRequest',
+    'Discourse-Present': 'true',
+  };
+}
+
+// ── JSON requests ────────────────────────────────────────────────────────────
+export interface JsonRequestOptions {
+  method?: HttpMethod;
+  body?: Record<string, unknown> | FormData;
+  headers?: Record<string, string>;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+  /** Send `X-CSRF-Token` for non-GET requests. Default: true for mutations. */
+  csrf?: boolean;
+  /** Bypass both the in-memory token and the stale `<meta>` tag. */
+  forceCsrf?: boolean;
+  /** Retry once with a fresh token when Discourse rejects a stale one. */
+  retryCsrf?: boolean;
+  /** Coalesce identical in-flight requests. Default: GET without a signal. */
+  dedupe?: boolean;
+}
+
+function parseJsonText(text: string): Record<string, unknown> {
+  if (!text) return {};
+  try {
+    return JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+}
+
+function looksLikeHtml(text: string): boolean {
+  const head = text.trimStart().slice(0, 200).toLowerCase();
+  return head.startsWith('<!doctype') || head.startsWith('<html') || head.startsWith('<');
+}
+
+/** Internal signal: the request must be replayed with a fresh CSRF token. */
+class CsrfRetryError extends Error {
+  constructor() {
+    super('csrf-retry');
+    this.name = 'CsrfRetryError';
+  }
+}
+
+async function performJson<T>(url: string, opts: JsonRequestOptions): Promise<T> {
+  const method = opts.method ?? 'GET';
+  const timeoutMs = opts.timeoutMs ?? defaultTimeoutMs;
+  const needsCsrf = opts.csrf ?? method !== 'GET';
+  const csrf = needsCsrf ? await getCsrfToken(opts.forceCsrf ?? false) : '';
+
+  const release = await acquire(opts.signal);
+  const linked = linkTimeout(opts.signal, timeoutMs);
+  try {
+    const headers: Record<string, string> = { ...baseHeaders(), ...(opts.headers || {}) };
+    if (csrf) headers['X-CSRF-Token'] = csrf;
+    const isForm = opts.body instanceof FormData;
+    if (!isForm && opts.body !== undefined) headers['Content-Type'] = 'application/json';
+
+    const res = await fetch(url, {
+      method,
+      credentials: 'same-origin',
+      signal: linked.signal,
+      headers,
+      body: isForm ? (opts.body as FormData) : opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    });
+
+    if (res.status === 204) return {} as T;
+
+    const text = await res.text();
+    const parsed = parseJsonText(text);
+
+    if (!res.ok) {
+      const errors = Array.isArray(parsed.errors) ? parsed.errors.join('；') : '';
+      const errText = errors || (typeof parsed.error === 'string' ? parsed.error : '') || text;
+
+      if (
+        (opts.retryCsrf ?? true) &&
+        res.status === 403 &&
+        (/csrf|authenticity/i.test(errText) || !errText.trim())
+      ) {
+        throw new CsrfRetryError();
+      }
+      if (res.status === 429) {
+        throw new DiscourseApiError(errors || '请求过于频繁，请稍候片刻重试', 429);
+      }
+      if (res.status === 401) {
+        throw new DiscourseApiError(errors || '登录状态已失效，请刷新页面重新登录', 401);
+      }
+      if (res.status === 403) {
+        throw new DiscourseApiError(errors || '当前账号无权限访问该内容', 403);
+      }
+      if (res.status === 404) {
+        throw new DiscourseApiError(errors || '内容不存在或已被删除', 404);
+      }
+      throw new DiscourseApiError(errors || `请求失败 (HTTP ${res.status})`, res.status);
+    }
+
+    // Discourse returns the HTML login page with 200 when the session expires.
+    if (!text.trim()) return {} as T;
+    if (looksLikeHtml(text) && Object.keys(parsed).length === 0) {
+      throw new DiscourseApiError('登录状态已失效，请刷新页面重新登录', 401);
+    }
+    return parsed as T;
+  } catch (err) {
+    if (err instanceof CsrfRetryError) throw err;
+    if (linked.timedOut()) {
+      throw new DiscourseApiError('请求超时，请检查网络后重试', 0);
+    }
+    if (isAbortError(err)) throw err;
+    if (err instanceof HttpError) throw err;
+    throw new DiscourseApiError(err instanceof Error ? err.message : '网络请求失败', 0);
+  } finally {
+    linked.cleanup();
+    release();
+  }
+}
+
+export async function requestJson<T>(url: string, opts: JsonRequestOptions = {}): Promise<T> {
+  const method = opts.method ?? 'GET';
+  const dedupe = opts.dedupe ?? (method === 'GET' && !opts.signal);
+  const run = () => performJson<T>(url, opts);
+  try {
+    return dedupe ? await withDedupe(`${method}:${url}`, run) : await run();
+  } catch (err) {
+    if (err instanceof CsrfRetryError && (opts.retryCsrf ?? true)) {
+      // The pool slot has already been released by performJson's finally.
+      // Force a server round-trip: `<meta>` may still hold the rejected token.
+      cachedCsrf = '';
+      return requestJson<T>(url, { ...opts, retryCsrf: false, forceCsrf: true });
+    }
+    throw err;
+  }
+}
+
+export async function requestMutation<T>(
+  url: string,
+  method: 'POST' | 'PUT' | 'DELETE',
+  body?: Record<string, unknown> | FormData
+): Promise<T> {
+  return requestJson<T>(url, { method, body, csrf: true, retryCsrf: true, dedupe: false });
+}
+
+// ── Text requests (HTML scraping / cross-domain via GM) ──────────────────────
+export interface TextRequestOptions {
+  method?: HttpMethod;
+  headers?: Record<string, string>;
+  body?: string;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+  /** `gm` uses GM_xmlhttpRequest (cross-origin + cookies); `fetch` is same-origin. */
+  transport?: 'fetch' | 'gm';
+}
+
+export interface TextResponse {
+  status: number;
+  text: string;
+  finalUrl?: string;
+}
+
+declare function GM_xmlhttpRequest(details: {
+  method: HttpMethod;
+  url: string;
+  headers?: Record<string, string>;
+  data?: string;
+  timeout?: number;
+  withCredentials?: boolean;
+  anonymous?: boolean;
+  onload?: (res: { status: number; responseText: string; finalUrl?: string }) => void;
+  onerror?: () => void;
+  ontimeout?: () => void;
+}): void;
+
+function gmRequest(url: string, opts: TextRequestOptions): Promise<TextResponse> {
+  const timeoutMs = opts.timeoutMs ?? defaultTimeoutMs;
+  return new Promise<TextResponse>((resolve, reject) => {
+    if (typeof GM_xmlhttpRequest !== 'function') {
+      reject(new HttpError('当前运行环境缺少 GM_xmlhttpRequest 跨域权限', 0));
+      return;
+    }
+    let settled = false;
+    const finish = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      fn();
+    };
+    const timer = window.setTimeout(() => {
+      finish(() => reject(new HttpError('请求超时，请稍后重试', 0)));
+    }, timeoutMs);
+
+    try {
+      GM_xmlhttpRequest({
+        method: opts.method ?? 'GET',
+        url,
+        headers: {
+          'X-Requested-With': 'XMLHttpRequest',
+          ...(opts.headers || {}),
+        },
+        data: opts.body,
+        timeout: timeoutMs,
+        withCredentials: true,
+        anonymous: false,
+        onload: (res) => {
+          finish(() => resolve({ status: res.status, text: res.responseText || '', finalUrl: res.finalUrl }));
+        },
+        onerror: () => {
+          finish(() => reject(new HttpError('跨站请求失败，请检查网络或油猴跨域权限', 0)));
+        },
+        ontimeout: () => {
+          finish(() => reject(new HttpError('请求超时，请稍后重试', 0)));
+        },
+      });
+    } catch {
+      finish(() => reject(new HttpError('跨站请求初始化失败', 0)));
+    }
+  });
+}
+
+export async function requestText(url: string, opts: TextRequestOptions = {}): Promise<TextResponse> {
+  if (opts.transport === 'gm') return gmRequest(url, opts);
+
+  const timeoutMs = opts.timeoutMs ?? defaultTimeoutMs;
+  const release = await acquire(opts.signal);
+  const linked = linkTimeout(opts.signal, timeoutMs);
+  try {
+    const res = await fetch(url, {
+      method: opts.method ?? 'GET',
+      credentials: 'same-origin',
+      signal: linked.signal,
+      headers: { Accept: 'text/html,application/json;q=0.9,*/*;q=0.8', ...(opts.headers || {}) },
+      body: opts.body,
+    });
+    return { status: res.status, text: await res.text(), finalUrl: res.url };
+  } catch (err) {
+    if (linked.timedOut()) throw new HttpError('请求超时，请检查网络后重试', 0);
+    if (isAbortError(err)) throw err;
+    throw new HttpError(err instanceof Error ? err.message : '网络请求失败', 0);
+  } finally {
+    linked.cleanup();
+    release();
+  }
+}
+
+export { isAbortError };

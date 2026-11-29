@@ -8,60 +8,7 @@ import type {
 } from '../types/discourse';
 import { fetchUserProfile } from './discourse-api';
 
-interface GmXhrResponse {
-  status: number;
-  responseText: string;
-  finalUrl?: string;
-}
-
-declare function GM_xmlhttpRequest(details: {
-  method: 'GET' | 'POST' | 'PUT' | 'DELETE';
-  url: string;
-  headers?: Record<string, string>;
-  data?: string;
-  timeout?: number;
-  withCredentials?: boolean;
-  anonymous?: boolean;
-  onload?: (res: GmXhrResponse) => void;
-  onerror?: () => void;
-  ontimeout?: () => void;
-}): void;
-
-function gmRequest(opts: {
-  method: 'GET' | 'POST';
-  url: string;
-  headers?: Record<string, string>;
-  body?: unknown;
-  timeout?: number;
-}): Promise<GmXhrResponse> {
-  return new Promise((resolve, reject) => {
-    if (typeof GM_xmlhttpRequest !== 'function') {
-      reject(new Error('当前运行环境缺少 GM_xmlhttpRequest 跨域权限'));
-      return;
-    }
-    const headers: Record<string, string> = {
-      'X-Requested-With': 'XMLHttpRequest',
-      ...(opts.headers || {}),
-    };
-    let data: string | undefined;
-    if (opts.body !== undefined) {
-      headers['Content-Type'] = 'application/json';
-      data = JSON.stringify(opts.body);
-    }
-    GM_xmlhttpRequest({
-      method: opts.method,
-      url: opts.url,
-      headers,
-      data,
-      timeout: opts.timeout ?? 15_000,
-      withCredentials: true,
-      anonymous: false,
-      onload: (res) => resolve(res),
-      onerror: () => reject(new Error('跨站请求失败，请检查网络或油猴跨域权限')),
-      ontimeout: () => reject(new Error('请求超时，请稍后重试')),
-    });
-  });
-}
+import { requestText } from './http';
 
 // ── LINUX DO Credit (https://credit.linux.do) ────────────────────────────────
 const CREDIT_BASE = 'https://credit.linux.do';
@@ -76,17 +23,30 @@ async function creditJson<T>(
   method: 'GET' | 'POST' = 'GET',
   body?: unknown
 ): Promise<{ status: number; data: T | null; errorMsg: string }> {
-  const res = await gmRequest({
-    method,
-    url: `${CREDIT_BASE}${path}`,
-    headers: { Accept: 'application/json' },
-    body,
-  });
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  let res;
+  try {
+    res = await requestText(`${CREDIT_BASE}${path}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      transport: 'gm',
+      timeoutMs: 15_000,
+    });
+  } catch (err) {
+    return {
+      status: 0,
+      data: null,
+      errorMsg: err instanceof Error ? err.message : '无法连接 credit.linux.do',
+    };
+  }
+
   let parsed: CreditEnvelope<T> = { data: null, error_msg: '' };
   try {
-    parsed = JSON.parse(res.responseText) as CreditEnvelope<T>;
+    parsed = JSON.parse(res.text) as CreditEnvelope<T>;
   } catch {
-    if (res.status === 403 || res.responseText.includes('Just a moment')) {
+    if (res.status === 403 || res.text.includes('Just a moment')) {
       return {
         status: res.status,
         data: null,
@@ -199,13 +159,32 @@ export async function fetchConnectTrustProgress(force = false): Promise<LdConnec
     return cachedConnect.data;
   }
 
-  const res = await gmRequest({
-    method: 'GET',
-    url: 'https://connect.linux.do/',
-    headers: { Accept: 'text/html,application/xhtml+xml' },
-  });
+  let res;
+  try {
+    res = await requestText('https://connect.linux.do/', {
+      headers: { Accept: 'text/html,application/xhtml+xml' },
+      transport: 'gm',
+      timeoutMs: 15_000,
+    });
+  } catch (err) {
+    const failed: LdConnectTrustProgress = {
+      loggedIn: false,
+      title: 'LINUX DO Connect',
+      subtitle: err instanceof Error ? err.message : '暂时无法连接 connect.linux.do',
+      achieved: false,
+      badgeText: '连接失败',
+      summaryNote: '',
+      activityRings: [],
+      engagementBars: [],
+      complianceQuotas: [],
+      complianceVetos: [],
+      fetchedAt: Date.now(),
+    };
+    cachedConnect = { data: failed, ts: Date.now() };
+    return failed;
+  }
 
-  const html = res.responseText || '';
+  const html = res.text || '';
   if (
     res.status === 401 ||
     res.status === 403 ||

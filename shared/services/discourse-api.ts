@@ -18,13 +18,39 @@ import type {
 } from '../types/discourse';
 import { normalizeTags } from '../utils/format';
 
-export class DiscourseApiError extends Error {
-  status: number;
-  constructor(message: string, status: number) {
-    super(message);
-    this.name = 'DiscourseApiError';
-    this.status = status;
-  }
+import {
+  configureCacheMode,
+  invalidateCache,
+  cacheGet,
+  cacheSet,
+} from './cache';
+import { withDedupe } from '../utils/async';
+import {
+  DiscourseApiError,
+  getCsrfToken,
+  isAbortError,
+  requestJson,
+  requestMutation,
+} from './http';
+import { getThemeRuntime } from '../theme/runtime';
+
+// Public re-exports keep existing theme imports working while the real
+// implementation lives in the shared http/cache modules.
+export { configureCacheMode, invalidateCache, DiscourseApiError, getCsrfToken, isAbortError };
+
+// Thin adapters so the rest of this module stays readable.
+const dedupe = withDedupe;
+
+function fetchJson<T>(url: string, opts?: { signal?: AbortSignal }): Promise<T> {
+  return requestJson<T>(url, { signal: opts?.signal });
+}
+
+function mutateJson<T>(
+  url: string,
+  method: 'POST' | 'PUT' | 'DELETE',
+  body?: Record<string, unknown> | FormData
+): Promise<T> {
+  return requestMutation<T>(url, method, body);
 }
 
 // ── Live Discourse Site Capabilities (from #data-preloaded siteSettings) ─────
@@ -77,260 +103,6 @@ export function getSiteCapabilities(): LdSiteCapabilities {
   }
   return DEFAULT_CAPABILITIES;
 }
-
-// ── Concurrency Limiter (max 4 concurrent Discourse requests) ────────────────
-const MAX_CONCURRENT = 4;
-let activeRequests = 0;
-const waitQueue: Array<() => void> = [];
-
-async function withConcurrency<T>(fn: () => Promise<T>): Promise<T> {
-  if (activeRequests >= MAX_CONCURRENT) {
-    await new Promise<void>((resolve) => waitQueue.push(resolve));
-  }
-  activeRequests++;
-  try {
-    return await fn();
-  } finally {
-    activeRequests--;
-    const next = waitQueue.shift();
-    if (next) next();
-  }
-}
-
-// ── Byte-Budgeted LRU TTL Cache ──────────────────────────────────────────────
-interface CacheEntry {
-  value: unknown;
-  expiresAt: number;
-  bytes: number;
-}
-
-const cacheMap = new Map<string, CacheEntry>();
-let totalCacheBytes = 0;
-let maxCacheEntries = 64;
-let maxCacheBytes = 6 * 1024 * 1024;
-let defaultTtlMs = 45_000;
-
-export function configureCacheMode(lowMemory: boolean): void {
-  maxCacheEntries = lowMemory ? 20 : 64;
-  maxCacheBytes = lowMemory ? 2 * 1024 * 1024 : 6 * 1024 * 1024;
-  defaultTtlMs = lowMemory ? 20_000 : 45_000;
-  evictCache();
-}
-
-function estimateBytes(v: unknown): number {
-  if (v == null) return 64;
-  if (typeof v === 'string') return v.length * 2;
-  if (Array.isArray(v)) {
-    return v.length * 512 + 256;
-  }
-  if (typeof v === 'object') {
-    const o = v as Record<string, unknown>;
-    if (Array.isArray(o.posts)) {
-      let sum = 2048;
-      for (const p of o.posts as Array<{ cooked?: string }>) {
-        sum += (p?.cooked?.length || 200) * 2 + 512;
-      }
-      return sum;
-    }
-    if (Array.isArray(o.topics)) {
-      return (o.topics as unknown[]).length * 768 + 512;
-    }
-  }
-  try {
-    return JSON.stringify(v).length * 2;
-  } catch {
-    return 4096;
-  }
-}
-
-function evictCache(): void {
-  const now = Date.now();
-  for (const [k, e] of cacheMap) {
-    if (e.expiresAt <= now) {
-      totalCacheBytes -= e.bytes;
-      cacheMap.delete(k);
-    }
-  }
-  while (cacheMap.size > maxCacheEntries || totalCacheBytes > maxCacheBytes) {
-    const first = cacheMap.keys().next().value;
-    if (first === undefined) break;
-    const entry = cacheMap.get(first);
-    if (entry) totalCacheBytes -= entry.bytes;
-    cacheMap.delete(first);
-  }
-}
-
-function cacheGet<T>(key: string): T | null {
-  const entry = cacheMap.get(key);
-  if (!entry) return null;
-  if (entry.expiresAt <= Date.now()) {
-    totalCacheBytes -= entry.bytes;
-    cacheMap.delete(key);
-    return null;
-  }
-  cacheMap.delete(key);
-  cacheMap.set(key, entry);
-  return entry.value as T;
-}
-
-function cacheSet(key: string, value: unknown, ttlMs = defaultTtlMs): void {
-  const bytes = estimateBytes(value);
-  if (bytes > maxCacheBytes * 0.45) return;
-  const old = cacheMap.get(key);
-  if (old) {
-    totalCacheBytes -= old.bytes;
-    cacheMap.delete(key);
-  }
-  cacheMap.set(key, { value, expiresAt: Date.now() + ttlMs, bytes });
-  totalCacheBytes += bytes;
-  evictCache();
-}
-
-export function invalidateCache(prefix?: string): void {
-  if (!prefix) {
-    cacheMap.clear();
-    totalCacheBytes = 0;
-    return;
-  }
-  for (const [k, e] of cacheMap) {
-    if (k.startsWith(prefix)) {
-      totalCacheBytes -= e.bytes;
-      cacheMap.delete(k);
-    }
-  }
-}
-
-export function isAbortError(err: unknown): boolean {
-  return Boolean(err && typeof err === 'object' && (err as { name?: string }).name === 'AbortError');
-}
-
-// In-flight deduplication
-const inflight = new Map<string, Promise<unknown>>();
-function dedupe<T>(key: string, fn: () => Promise<T>): Promise<T> {
-  const existing = inflight.get(key);
-  if (existing) return existing as Promise<T>;
-  const p = fn().finally(() => {
-    inflight.delete(key);
-  });
-  inflight.set(key, p);
-  return p;
-}
-
-// ── CSRF Token & HTTP Helpers ────────────────────────────────────────────────
-let cachedCsrf = '';
-
-export async function getCsrfToken(forceRefresh = false): Promise<string> {
-  if (!forceRefresh) {
-    if (cachedCsrf) return cachedCsrf;
-    const meta = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content')?.trim();
-    if (meta && meta !== 'undefined' && meta !== 'null') {
-      cachedCsrf = meta;
-      return meta;
-    }
-  }
-  try {
-    const res = await fetch('/session/csrf.json', {
-      credentials: 'same-origin',
-      headers: {
-        Accept: 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-        'Discourse-Present': 'true',
-      },
-    });
-    if (res.ok) {
-      const data = (await res.json()) as { csrf?: string };
-      if (data.csrf) {
-        cachedCsrf = data.csrf;
-        const metaEl = document.querySelector('meta[name="csrf-token"]');
-        if (metaEl) metaEl.setAttribute('content', data.csrf);
-        return data.csrf;
-      }
-    }
-  } catch {
-    // ignore
-  }
-  return cachedCsrf;
-}
-
-async function fetchJson<T>(url: string, opts?: { signal?: AbortSignal }): Promise<T> {
-  return withConcurrency(async () => {
-    const res = await fetch(url, {
-      credentials: 'same-origin',
-      signal: opts?.signal,
-      headers: {
-        Accept: 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-        'Discourse-Present': 'true',
-      },
-    });
-    if (!res.ok) {
-      if (res.status === 429) throw new DiscourseApiError('请求过于频繁，请稍候片刻重试', 429);
-      if (res.status === 403) throw new DiscourseApiError('当前账号无权限访问该内容', 403);
-      if (res.status === 404) throw new DiscourseApiError('内容不存在或已被删除', 404);
-      throw new DiscourseApiError(`HTTP ${res.status}`, res.status);
-    }
-    return (await res.json()) as T;
-  });
-}
-
-async function mutateJson<T>(
-  url: string,
-  method: 'POST' | 'PUT' | 'DELETE',
-  body?: Record<string, unknown> | FormData,
-  retriedCsrf = false
-): Promise<T> {
-  const csrf = await getCsrfToken(retriedCsrf);
-  const isForm = body instanceof FormData;
-  const headers: Record<string, string> = {
-    Accept: 'application/json',
-    'X-Requested-With': 'XMLHttpRequest',
-    'Discourse-Present': 'true',
-  };
-  if (csrf) headers['X-CSRF-Token'] = csrf;
-  if (!isForm && body !== undefined) headers['Content-Type'] = 'application/json';
-
-  const res = await fetch(url, {
-    method,
-    credentials: 'same-origin',
-    headers,
-    body: isForm ? body : body !== undefined ? JSON.stringify(body) : undefined,
-  });
-
-  if (res.status === 204) {
-    return {} as T;
-  }
-
-  const text = await res.text();
-  let parsed: Record<string, unknown> = {};
-  try {
-    parsed = text ? (JSON.parse(text) as Record<string, unknown>) : {};
-  } catch {
-    // non-json response
-  }
-
-  if (!res.ok) {
-    const errs = Array.isArray(parsed.errors) ? parsed.errors.join('；') : '';
-    const errText = errs || (typeof parsed.error === 'string' ? parsed.error : '') || text;
-    // Retry once with a fresh CSRF token if Discourse rejected a stale token
-    if (
-      !retriedCsrf &&
-      res.status === 403 &&
-      (/csrf|authenticity/i.test(errText) || !errText.trim())
-    ) {
-      cachedCsrf = '';
-      return mutateJson<T>(url, method, body, true);
-    }
-    if (res.status === 429) {
-      throw new DiscourseApiError(errs || '操作过于频繁，请稍候片刻再试', 429);
-    }
-    throw new DiscourseApiError(
-      errs || (typeof parsed.error === 'string' ? parsed.error : `请求失败 (HTTP ${res.status})`),
-      res.status
-    );
-  }
-  return parsed as T;
-}
-
 // ── Normalizers ──────────────────────────────────────────────────────────────
 function normalizeTopicList(raw: Record<string, unknown>): {
   topics: LdTopicListItem[];
@@ -526,12 +298,29 @@ function normalizePost(p: Record<string, unknown>): LdPostItem {
 }
 
 // ── Public API Methods ───────────────────────────────────────────────────────
-export async function fetchCurrentSession(): Promise<LdCurrentUser | null> {
+let sessionCache: { user: LdCurrentUser | null; at: number } | null = null;
+
+/** Drops the short-lived session memo (after login/logout or a 401). */
+export function invalidateSessionCache(): void {
+  sessionCache = null;
+}
+
+export async function fetchCurrentSession(opts?: {
+  force?: boolean;
+  ttlMs?: number;
+}): Promise<LdCurrentUser | null> {
+  const ttl = opts?.ttlMs ?? 5_000;
+  if (!opts?.force && sessionCache && Date.now() - sessionCache.at < ttl) {
+    return sessionCache.user;
+  }
   try {
     const res = await fetchJson<{ current_user?: Record<string, unknown> }>('/session/current.json');
     const u = res.current_user;
-    if (!u || !u.id) return null;
-    return {
+    if (!u || !u.id) {
+      sessionCache = { user: null, at: Date.now() };
+      return null;
+    }
+    const user: LdCurrentUser = {
       id: Number(u.id),
       username: String(u.username || ''),
       name: typeof u.name === 'string' ? u.name : undefined,
@@ -546,6 +335,8 @@ export async function fetchCurrentSession(): Promise<LdCurrentUser | null> {
       can_create_topic: u.can_create_topic !== false,
       can_chat: Boolean(u.can_chat),
     };
+    sessionCache = { user, at: Date.now() };
+    return user;
   } catch {
     return null;
   }
@@ -743,8 +534,6 @@ export async function fetchTopicDetail(
   if (!opts?.force && !opts?.signal) {
     return dedupe(key, run);
   }
-  const existing = !opts?.force ? inflight.get(key) : undefined;
-  if (existing) return existing as Promise<LdTopicDetail>;
   return run();
 }
 
@@ -928,7 +717,12 @@ export async function apiUploadImage(file: File): Promise<{
   form.append('type', 'composer');
   form.append('synchronous', 'true');
   form.append('files[]', file, file.name || `image-${Date.now()}.png`);
-  const res = await mutateJson<Record<string, unknown>>('/uploads.json?client_id=ld-apple-ui', 'POST', form);
+  const clientId = encodeURIComponent(getThemeRuntime().uploadClientId);
+  const res = await mutateJson<Record<string, unknown>>(
+    `/uploads.json?client_id=${clientId}`,
+    'POST',
+    form
+  );
   const id = Number(res.id || 0);
   const url = String(res.url || res.short_url || '');
   const shortUrl = typeof res.short_url === 'string' ? res.short_url : url;

@@ -1,3 +1,4 @@
+import { memo } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type {
   LdCategory,
@@ -11,9 +12,9 @@ import {
   formatCompactCount,
   formatReadDuration,
   formatTrustLevel,
-  LD_OFFICIAL_LOGO_SMALL,
   resolveAvatarUrl,
 } from '@ld-shared/utils/format';
+import { getThemeRuntime } from '@ld-shared/theme/runtime';
 import { fetchUserProfile } from '@ld-shared/services/discourse-api';
 import {
   IconAward,
@@ -53,7 +54,7 @@ interface TopBarProps {
   onDisableTheme: () => void;
 }
 
-export function TopBar({
+export const TopBar = memo(function TopBar({
   user,
   categories,
   settings,
@@ -73,6 +74,7 @@ export function TopBar({
   onToggleTheme,
   onDisableTheme,
 }: TopBarProps) {
+  const runtime = getThemeRuntime();
   const [megaOpen, setMegaOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [myProfile, setMyProfile] = useState<LdUserProfile | null>(null);
@@ -170,17 +172,17 @@ export function TopBar({
           <button
             type="button"
             class="ld-brand"
-            title="返回 LINUX DO 最新话题"
+            title={`返回 ${runtime.brand.name} 最新话题`}
             onClick={() => onSelectFeed('latest', null)}
           >
             <img
               class="ld-brand-logo"
-              src={LD_OFFICIAL_LOGO_SMALL}
-              alt="LINUX DO"
+              src={runtime.brand.logoSmall}
+              alt={runtime.brand.name}
               width={26}
               height={26}
             />
-            <span class="ld-brand-text">LINUX DO</span>
+            <span class="ld-brand-text">{runtime.brand.name}</span>
           </button>
         </div>
 
@@ -582,4 +584,4 @@ export function TopBar({
       )}
     </>
   );
-}
+});

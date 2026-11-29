@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef } from 'preact/hooks';
+import { memo } from 'preact/compat';
+import { useCallback, useEffect, useMemo, useRef } from 'preact/hooks';
 import type {
   LdBookmarkItem,
   LdCategory,
@@ -55,7 +56,140 @@ const TOP_PERIODS: Array<{ id: LdTopPeriod; label: string }> = [
   { id: 'all', label: '全部' },
 ];
 
-export function FeedView({
+interface TopicRowProps {
+  topic: LdTopicListItem;
+  category?: LdCategory;
+  isRead: boolean;
+  isSelected: boolean;
+  onOpenTopic: (topicId: number, postNumber?: number) => void;
+  onOpenProfile: (username: string) => void;
+  onSelectCategory: (catId: number) => void;
+  onSelectTag: (slug: string) => void;
+  onPrefetch: (topicId: number) => void;
+  onCancelPrefetch: () => void;
+}
+
+/**
+ * Memoized row: with 30 topics and J/K navigation, only the two rows whose
+ * `isSelected` changed re-render instead of the whole list.
+ */
+const TopicRow = memo(function TopicRow({
+  topic,
+  category,
+  isRead,
+  isSelected,
+  onOpenTopic,
+  onOpenProfile,
+  onSelectCategory,
+  onSelectTag,
+  onPrefetch,
+  onCancelPrefetch,
+}: TopicRowProps) {
+  const unreadCount = topic.unread_posts && topic.unread_posts > 0 ? topic.unread_posts : 0;
+  const author = topic.author;
+
+  return (
+    <div
+      class={`ld-topic-row ${isRead ? 'is-read' : ''} ${isSelected ? 'is-selected' : ''}`}
+      onClick={() => {
+        onCancelPrefetch();
+        onOpenTopic(topic.id, topic.last_read_post_number || undefined);
+      }}
+      onMouseEnter={() => onPrefetch(topic.id)}
+      onMouseLeave={onCancelPrefetch}
+    >
+      <button
+        type="button"
+        style={{ flexShrink: 0 }}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (author?.username) onOpenProfile(author.username);
+        }}
+        title={author?.username ? `查看 @${author.username}` : undefined}
+      >
+        <img
+          class="ld-avatar"
+          src={resolveAvatarUrl(author?.avatar_template, 72)}
+          alt={author?.username || ''}
+          width={36}
+          height={36}
+          loading="lazy"
+        />
+      </button>
+
+      <div class="ld-topic-body">
+        <div class="ld-topic-title-row">
+          {topic.pinned && <span class="ld-micro-badge is-pin">置顶</span>}
+          {topic.has_accepted_answer && (
+            <span class="ld-micro-badge is-solved">
+              <IconCheck size={11} />
+              已解决
+            </span>
+          )}
+          {(topic.closed || topic.archived) && <span class="ld-micro-badge is-closed">已闭</span>}
+          <span class="ld-topic-title">{topic.title}</span>
+        </div>
+
+        <div class="ld-topic-meta">
+          {author && (
+            <button
+              type="button"
+              style={{ fontWeight: 500, color: 'var(--ld-text-secondary)' }}
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenProfile(author.username);
+              }}
+            >
+              {author.username}
+            </button>
+          )}
+          <span>· {formatRelativeTime(topic.last_posted_at || topic.created_at)}</span>
+          {category && (
+            <button
+              type="button"
+              class="ld-cat-pill"
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelectCategory(category.id);
+              }}
+            >
+              <span class="ld-cat-dot" style={{ backgroundColor: `#${category.color}` }} />
+              {category.name}
+            </button>
+          )}
+          {(topic.tags || []).slice(0, 3).map((t) => (
+            <button
+              key={t.slug}
+              type="button"
+              class="ld-tag-pill"
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelectTag(t.slug);
+              }}
+            >
+              #{t.name}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div class="ld-topic-right">
+        <span
+          class={`ld-reply-pill ld-num ${unreadCount > 0 ? 'has-unread' : ''}`}
+          title={unreadCount > 0 ? `${unreadCount} 条未读回复` : `${topic.reply_count} 条回复`}
+        >
+          {unreadCount > 0 ? `+${unreadCount}` : formatCompactCount(topic.reply_count)}
+        </span>
+        <span class="ld-topic-stats-sub ld-num">
+          {formatCompactCount(topic.views)} 阅
+          {topic.like_count > 0 ? ` · ${formatCompactCount(topic.like_count)} 赞` : ''}
+        </span>
+      </div>
+    </div>
+  );
+});
+
+export const FeedView = memo(function FeedView({
   feedKind,
   topPeriod,
   activeCategoryId,
@@ -95,23 +229,26 @@ export function FeedView({
     };
   }, []);
 
-  const schedulePrefetch = (topicId: number) => {
-    if (settings.lowMemoryMode) return;
-    if (prefetchTimerRef.current !== null) {
-      window.clearTimeout(prefetchTimerRef.current);
-    }
-    prefetchTimerRef.current = window.setTimeout(() => {
-      prefetchTimerRef.current = null;
-      prefetchTopic(topicId);
-    }, 220);
-  };
+  const schedulePrefetch = useCallback(
+    (topicId: number) => {
+      if (settings.lowMemoryMode) return;
+      if (prefetchTimerRef.current !== null) {
+        window.clearTimeout(prefetchTimerRef.current);
+      }
+      prefetchTimerRef.current = window.setTimeout(() => {
+        prefetchTimerRef.current = null;
+        prefetchTopic(topicId);
+      }, 220);
+    },
+    [settings.lowMemoryMode]
+  );
 
-  const cancelPrefetch = () => {
+  const cancelPrefetch = useCallback(() => {
     if (prefetchTimerRef.current !== null) {
       window.clearTimeout(prefetchTimerRef.current);
       prefetchTimerRef.current = null;
     }
-  };
+  }, []);
 
   const activeCategory = activeCategoryId ? categoryMap.get(activeCategoryId) || null : null;
 
@@ -356,7 +493,7 @@ export function FeedView({
                           {cat.name}
                         </button>
                       )}
-                      {bm.tags.slice(0, 3).map((t) => (
+                      {(bm.tags || []).slice(0, 3).map((t) => (
                         <button
                           key={t.slug}
                           type="button"
@@ -396,118 +533,26 @@ export function FeedView({
                 )}
               </div>
             ) : (
-              visibleTopics.map((topic, idx) => {
-                const cat = categoryMap.get(topic.category_id);
-                const isRead =
-                  readTopicIds.has(topic.id) ||
-                  (topic.unseen === false &&
-                    (topic.unread_posts ?? 0) === 0 &&
-                    (topic.last_read_post_number ?? 0) >= topic.highest_post_number);
-                const unreadCount = topic.unread_posts && topic.unread_posts > 0 ? topic.unread_posts : 0;
-
-                return (
-                  <div
-                    key={topic.id}
-                    class={`ld-topic-row ${isRead ? 'is-read' : ''} ${selectedIndex === idx ? 'is-selected' : ''}`}
-                    onClick={() => {
-                      cancelPrefetch();
-                      onOpenTopic(topic.id, topic.last_read_post_number || undefined);
-                    }}
-                    onMouseEnter={() => schedulePrefetch(topic.id)}
-                    onMouseLeave={cancelPrefetch}
-                  >
-                    <button
-                      type="button"
-                      style={{ flexShrink: 0 }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (topic.author?.username) onOpenProfile(topic.author.username);
-                      }}
-                      title={topic.author?.username ? `查看 @${topic.author.username}` : undefined}
-                    >
-                      <img
-                        class="ld-avatar"
-                        src={resolveAvatarUrl(topic.author?.avatar_template, 72)}
-                        alt={topic.author?.username || ''}
-                        width={36}
-                        height={36}
-                        loading="lazy"
-                      />
-                    </button>
-
-                    <div class="ld-topic-body">
-                      <div class="ld-topic-title-row">
-                        {topic.pinned && <span class="ld-micro-badge is-pin">置顶</span>}
-                        {topic.has_accepted_answer && (
-                          <span class="ld-micro-badge is-solved">
-                            <IconCheck size={11} />
-                            已解决
-                          </span>
-                        )}
-                        {(topic.closed || topic.archived) && (
-                          <span class="ld-micro-badge is-closed">已闭</span>
-                        )}
-                        <span class="ld-topic-title">{topic.title}</span>
-                      </div>
-
-                      <div class="ld-topic-meta">
-                        {topic.author && (
-                          <button
-                            type="button"
-                            style={{ fontWeight: 500, color: 'var(--ld-text-secondary)' }}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onOpenProfile(topic.author!.username);
-                            }}
-                          >
-                            {topic.author.username}
-                          </button>
-                        )}
-                        <span>· {formatRelativeTime(topic.last_posted_at || topic.created_at)}</span>
-                        {cat && (
-                          <button
-                            type="button"
-                            class="ld-cat-pill"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onSelectCategory(cat.id);
-                            }}
-                          >
-                            <span class="ld-cat-dot" style={{ backgroundColor: `#${cat.color}` }} />
-                            {cat.name}
-                          </button>
-                        )}
-                        {topic.tags.slice(0, 3).map((t) => (
-                          <button
-                            key={t.slug}
-                            type="button"
-                            class="ld-tag-pill"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onSelectTag(t.slug);
-                            }}
-                          >
-                            #{t.name}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div class="ld-topic-right">
-                      <span
-                        class={`ld-reply-pill ld-num ${unreadCount > 0 ? 'has-unread' : ''}`}
-                        title={unreadCount > 0 ? `${unreadCount} 条未读回复` : `${topic.reply_count} 条回复`}
-                      >
-                        {unreadCount > 0 ? `+${unreadCount}` : formatCompactCount(topic.reply_count)}
-                      </span>
-                      <span class="ld-topic-stats-sub ld-num">
-                        {formatCompactCount(topic.views)} 阅
-                        {topic.like_count > 0 ? ` · ${formatCompactCount(topic.like_count)} 赞` : ''}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })
+              visibleTopics.map((topic, idx) => (
+                <TopicRow
+                  key={topic.id}
+                  topic={topic}
+                  category={categoryMap.get(topic.category_id)}
+                  isRead={
+                    readTopicIds.has(topic.id) ||
+                    (topic.unseen === false &&
+                      (topic.unread_posts ?? 0) === 0 &&
+                      (topic.last_read_post_number ?? 0) >= topic.highest_post_number)
+                  }
+                  isSelected={selectedIndex === idx}
+                  onOpenTopic={onOpenTopic}
+                  onOpenProfile={onOpenProfile}
+                  onSelectCategory={onSelectCategory}
+                  onSelectTag={onSelectTag}
+                  onPrefetch={schedulePrefetch}
+                  onCancelPrefetch={cancelPrefetch}
+                />
+              ))
             )}
           </div>
 
@@ -527,4 +572,4 @@ export function FeedView({
       )}
     </div>
   );
-}
+});

@@ -1,0 +1,58 @@
+:root {
+  color-scheme: light dark;
+}
+
+html.{{CLASS_PREFIX}}-active body {
+  margin: 0;
+  background: #f5f5f7;
+  color: #1d1d1f;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', sans-serif;
+}
+
+html.{{CLASS_PREFIX}}-active[data-ld-theme='dark'] body {
+  background: #0e0e10;
+  color: #f5f5f7;
+}
+
+#{{MOUNT_ID}} {
+  min-height: 100vh;
+}
+
+.{{CLASS_PREFIX}}-shell {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 64px 24px;
+}
+
+.{{CLASS_PREFIX}}-hero {
+  border-radius: 28px;
+  padding: 48px;
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.08);
+}
+
+html.{{CLASS_PREFIX}}-active[data-ld-theme='dark'] .{{CLASS_PREFIX}}-hero {
+  background: rgba(28, 28, 30, 0.72);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.48);
+}
+
+.{{CLASS_PREFIX}}-eyebrow {
+  margin: 0 0 8px;
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  opacity: 0.55;
+}
+
+.{{CLASS_PREFIX}}-subtitle {
+  margin: 12px 0 0;
+  font-size: 15px;
+  line-height: 1.7;
+  opacity: 0.7;
+}
+
+/* Respect the global low-memory switch exposed by Settings. */
+html.ld-low-memory .{{CLASS_PREFIX}}-hero {
+  box-shadow: none;
+  backdrop-filter: none;
+}

@@ -23,25 +23,25 @@ export function Lightbox({ images, index, onChangeIndex, onClose }: LightboxProp
   if (!src) return null;
 
   return (
-    <div class="ld-lightbox" onClick={onClose} role="dialog" aria-modal="true" aria-label="图片预览">
-      <div class="ld-lightbox-bar" onClick={(e) => e.stopPropagation()}>
+    <div class="ld-apple-lightbox" onClick={onClose} role="dialog" aria-modal="true" aria-label="图片预览">
+      <div class="ld-apple-lightbox-bar" onClick={(e) => e.stopPropagation()}>
         {images.length > 1 && (
-          <span class="ld-lightbox-pill ld-num">
+          <span class="ld-apple-lightbox-pill ld-apple-num">
             {index + 1} / {images.length}
           </span>
         )}
-        <a href={src} target="_blank" rel="noopener noreferrer" class="ld-lightbox-pill">
+        <a href={src} target="_blank" rel="noopener noreferrer" class="ld-apple-lightbox-pill">
           查看原图
         </a>
-        <button type="button" class="ld-lightbox-pill" onClick={onClose} aria-label="关闭灯箱">
+        <button type="button" class="ld-apple-lightbox-pill" onClick={onClose} aria-label="关闭灯箱">
           <IconClose size={15} />
         </button>
       </div>
-      <div class="ld-lightbox-stage">
+      <div class="ld-apple-lightbox-stage">
         <img
           src={src}
           alt=""
-          class="ld-lightbox-img"
+          class="ld-apple-lightbox-img"
           onClick={(e) => {
             e.stopPropagation();
             onClose();

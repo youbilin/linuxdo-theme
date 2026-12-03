@@ -5,11 +5,122 @@ export type LdFeedKind =
   | 'latest'
   | 'new'
   | 'unread'
+  | 'unseen'
+  | 'hot'
+  | 'posted'
+  | 'read'
   | 'top'
   | 'category'
   | 'tag'
   | 'bookmarks'
   | 'search';
+
+export type LdCommunityPage =
+  | 'apps'
+  | 'leaderboard'
+  | 'badges'
+  | 'tags'
+  | 'categories'
+  | 'groups'
+  | 'about';
+
+export interface LdMiniApp {
+  app_id: string;
+  name: string;
+  description: string;
+  tags: string[];
+  icon_url?: string | null;
+  version: string;
+  published_at?: string;
+  rating_average?: number | null;
+  rating_count: number;
+  usage_count: number;
+  recent_usage_count: number;
+  tip_status?: string;
+  is_favorited?: boolean;
+  author?: {
+    id?: number;
+    username: string;
+    name?: string;
+    avatar_template?: string;
+  } | null;
+}
+
+export interface LdMiniAppsResponse {
+  apps: LdMiniApp[];
+  page: number;
+  total: number;
+  per_page: number;
+  sort: string;
+}
+
+export interface LdLeaderboardUser {
+  id: number;
+  username: string;
+  name?: string;
+  avatar_template: string;
+  total_score: number;
+  position: number;
+}
+
+export interface LdLeaderboardResponse {
+  name: string;
+  personal: { position: number; user: LdLeaderboardUser } | null;
+  users: LdLeaderboardUser[];
+}
+
+export interface LdBadgeItem {
+  id: number;
+  name: string;
+  description: string;
+  long_description?: string;
+  grant_count: number;
+  icon?: string | null;
+  image_url?: string | null;
+  badge_grouping_id: number;
+  badge_type_id: number;
+  has_badge?: boolean;
+  slug: string;
+}
+
+export interface LdBadgesResponse {
+  types: Array<{ id: number; name: string }>;
+  groupings: Array<{ id: number; name: string; position: number }>;
+  badges: LdBadgeItem[];
+}
+
+export interface LdTagDirectoryItem {
+  id?: number;
+  name: string;
+  slug: string;
+  count: number;
+  description?: string | null;
+}
+
+export interface LdGroupItem {
+  id: number;
+  name: string;
+  full_name?: string | null;
+  title?: string | null;
+  user_count: number;
+  bio_excerpt?: string | null;
+  flair_url?: string | null;
+  public_admission?: boolean;
+  is_group_user?: boolean;
+}
+
+export interface LdAboutResponse {
+  title: string;
+  description: string;
+  stats: Record<string, number>;
+  staff: Array<{
+    id: number;
+    username: string;
+    name?: string;
+    avatar_template: string;
+    title?: string | null;
+  }>;
+}
 
 export type LdTopPeriod = 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'yearly' | 'all';
 
@@ -120,6 +231,18 @@ export interface LdSiteCapabilities {
   enabledReactions: string[];
   boostsEnabled: boolean;
   boostsMaxPerPost: number;
+  /** `discourse_reactions_allow_any_emoji` — free-form emoji, not just the enabled set. */
+  allowAnyEmoji?: boolean;
+  /** `default_emoji_reactions`, used when a site has reactions but no explicit set. */
+  defaultEmojiReactions?: string[];
+  /** Discourse `min_post_length` for topic replies (LINUX DO default: 16). */
+  minPostLength?: number;
+  /** Discourse `min_first_post_length` for new topics (LINUX DO default: 20). */
+  minFirstPostLength?: number;
+  /** Discourse `min_personal_message_post_length` for PMs (LINUX DO default: 3). */
+  minPmPostLength?: number;
+  /** Discourse `max_post_length` (LINUX DO default: 64000). */
+  maxPostLength?: number;
 }
 
 export interface LdPostItem {
@@ -180,6 +303,8 @@ export interface LdTopicDetail {
   archived: boolean;
   pinned: boolean;
   archetype?: string;
+  has_summary?: boolean;
+  summarizable?: boolean;
   stream: number[];
   posts: LdPostItem[];
   can_create_post: boolean;
@@ -390,6 +515,40 @@ export interface ReadingHistoryItem {
   visitedAt: number;
 }
 
+export type LdDensity = 'compact' | 'comfortable' | 'spacious';
+export type LdLayoutMode = 'topbar' | 'sidebar' | 'split';
+export type LdReaderMode = 'sheet' | 'centered' | 'split';
+export type LdMotionProfile = 'silky' | 'snappy' | 'reduced';
+export type LdAccentPreset = 'theme' | 'ocean' | 'emerald' | 'violet' | 'amber' | 'rose';
+export type LdFontScale = 'sm' | 'md' | 'lg';
+
+export type LdSiteGroup = 'subsystem' | 'metaverse' | 'community' | 'social' | 'custom';
+
+export interface LdSiteEntry {
+  id: string;
+  name: string;
+  url: string;
+  desc?: string;
+  icon?: string;
+  group: LdSiteGroup;
+  openInNewTab?: boolean;
+  pinned?: boolean;
+  hidden?: boolean;
+  builtin?: boolean;
+  keywords?: string[];
+}
+
+export interface LdSitePreferences {
+  customSites: LdSiteEntry[];
+  hiddenSiteIds: string[];
+  pinnedSiteIds: string[];
+  siteOrder: string[];
+  siteOverrides: Record<
+    string,
+    Partial<Pick<LdSiteEntry, 'name' | 'url' | 'desc' | 'icon' | 'group' | 'openInNewTab'>>
+  >;
+}
+
 export interface LdSettings {
   enabled: boolean;
   theme: ThemeMode;
@@ -407,6 +566,13 @@ export interface LdSettings {
   blockedUsersLocal: string[];
   mutedCategoryIds: number[];
   pollUnreadSeconds: number;
+  density: LdDensity;
+  layoutMode: LdLayoutMode;
+  readerMode: LdReaderMode;
+  motionProfile: LdMotionProfile;
+  accentPreset: LdAccentPreset;
+  fontScale: LdFontScale;
+  siteLinks: LdSitePreferences;
 }
 
 export interface ToastMessage {

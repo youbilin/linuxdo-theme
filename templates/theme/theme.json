@@ -5,9 +5,15 @@
   "version": "0.1.0",
   "author": "youbilin",
   "license": "MIT",
-  "description": "{{DISPLAY_NAME}} — a LINUX DO (Discourse) userscript theme built on the shared theme SDK.",
+  "description": "{{DISPLAY_NAME}} — a LINUX DO (Discourse) userscript theme built on the shared multi-dimensional theme SDK.",
   "entry": "src/main.tsx",
   "dist": "dist/linuxdo-{{THEME_ID}}.user.js",
+  "build": {
+    "budget": {
+      "raw": 327680,
+      "gzip": 98304
+    }
+  },
   "tags": ["{{THEME_ID}}", "linuxdo", "discourse", "userscript"],
   "runtime": {
     "classPrefix": "{{CLASS_PREFIX}}",
@@ -15,18 +21,29 @@
     "storagePrefix": "{{STORAGE_PREFIX}}",
     "uploadClientId": "ld-{{THEME_ID}}",
     "siteOrigin": "https://linux.do",
+    "preset": "glass",
+    "features": ["sites", "search", "reactions", "composer"],
+    "defaults": {
+      "density": "comfortable",
+      "layoutMode": "topbar",
+      "readerMode": "sheet",
+      "motionProfile": "silky",
+      "accentPreset": "theme",
+      "fontScale": "md"
+    },
     "brand": {
       "name": "LINUX DO",
       "logoSmall": "https://cdn3.ldstatic.com/original/4X/c/c/d/ccd8c210609d498cbeb3d5201d4c259348447562.png",
       "logoFull": "https://cdn3.ldstatic.com/original/4X/d/1/4/d146c68151340881c884d95e0da4acdf369258c6.png"
     },
     "colors": {
-      "light": "#f5f5f7",
-      "dark": "#0e0e10"
+      "light": "{{LIGHT_BG}}",
+      "dark": "{{DARK_BG}}"
     },
     "menu": {
       "toggleLabel": "切换 {{DISPLAY_NAME}} / 原版界面"
-    }
+    },
+    "stickerPacks": []
   },
   "userscript": {
     "namespace": "https://github.com/youbilin/linuxdo-theme",

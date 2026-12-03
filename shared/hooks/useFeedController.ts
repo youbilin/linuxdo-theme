@@ -6,7 +6,12 @@ import type {
   LdTopicListItem,
   LdTopPeriod,
 } from '../types/discourse';
-import { fetchBookmarks, fetchTopicFeed, isAbortError } from '../services/discourse-api';
+import {
+  fetchBookmarks,
+  fetchTopicFeed,
+  isAbortError,
+  peekFeedCache,
+} from '../services/discourse-api';
 
 export interface FeedRouteState {
   feedKind: LdFeedKind;
@@ -34,6 +39,8 @@ export interface FeedController {
   topics: LdTopicListItem[];
   bookmarks: LdBookmarkItem[];
   loading: boolean;
+  /** True during silent SWR background revalidation while cached topics stay visible. */
+  refreshing: boolean;
   loadingMore: boolean;
   error: string | null;
   hasMore: boolean;
@@ -53,21 +60,32 @@ export interface FeedController {
 }
 
 /**
- * Owns the topic list lifecycle: route → request → abort → state.
+ * Owns the topic list lifecycle: route → preloaded/SWR cache → request → abort → state.
  *
- * `App` used to carry ~140 lines of feed bookkeeping interleaved with overlay
- * state, and each of those setters ended up in the load effect deps. Here the
- * fetch reads live state from refs, so `reload()` is a stable callback and the
- * effect only re-runs when the route actually changes.
+ * Hydrates synchronously from Discourse's `#data-preloaded` payload on first
+ * mount (zero skeleton flash), and serves stale cached feeds immediately while
+ * revalidating in the background when switching tabs or categories.
  */
 export function useFeedController(options: FeedControllerOptions): FeedController {
   const { initial, initialCategorySlug, categoryMap, onError, resolveUsername } = options;
 
+  const initialSeedRef = useRef(
+    peekFeedCache(initial.feedKind, {
+      categoryId: initial.activeCategoryId,
+      categorySlug: initialCategorySlug || 'category',
+      tagSlug: initial.activeTagSlug,
+      topPeriod: initial.topPeriod,
+    })
+  );
+
   const [state, setState] = useState<FeedRouteState>(initial);
-  const [topics, setTopics] = useState<LdTopicListItem[]>([]);
+  const [topics, setTopics] = useState<LdTopicListItem[]>(
+    () => initialSeedRef.current?.value.topics ?? []
+  );
   const [bookmarks, setBookmarks] = useState<LdBookmarkItem[]>([]);
-  const [hasMore, setHasMore] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [hasMore, setHasMore] = useState(() => Boolean(initialSeedRef.current?.value.moreUrl));
+  const [loading, setLoading] = useState(() => !initialSeedRef.current);
+  const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -78,21 +96,57 @@ export function useFeedController(options: FeedControllerOptions): FeedControlle
   categoryMapRef.current = categoryMap;
 
   const categorySlugRef = useRef(initialCategorySlug);
-  const moreUrlRef = useRef<string | null>(null);
+  const moreUrlRef = useRef<string | null>(initialSeedRef.current?.value.moreUrl ?? null);
   const loadingMoreRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const resolveUsernameRef = useRef(resolveUsername);
   resolveUsernameRef.current = resolveUsername;
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
+  const skipFirstFetchRef = useRef(Boolean(initialSeedRef.current?.fresh));
 
   const reload = useCallback(async (opts?: { force?: boolean }) => {
     abortRef.current?.abort();
     const ctrl = new AbortController();
     abortRef.current = ctrl;
 
-    setLoading(true);
-    setError(null);
-
     const route = stateRef.current;
+    const category = route.activeCategoryId
+      ? categoryMapRef.current.get(route.activeCategoryId)
+      : undefined;
+    const feedOpts = {
+      categoryId: route.activeCategoryId,
+      categorySlug: category?.slug || categorySlugRef.current || 'category',
+      tagSlug: route.activeTagSlug,
+      topPeriod: route.topPeriod,
+    };
+
+    // Stale-While-Revalidate: paint immediately if we have a cached snapshot
+    // (fresh or stale) and avoid blanking the viewport with skeletons.
+    let servedStale = false;
+    if (!opts?.force && route.feedKind !== 'bookmarks') {
+      const peek = peekFeedCache(route.feedKind, feedOpts);
+      if (peek) {
+        setTopics(peek.value.topics);
+        moreUrlRef.current = peek.value.moreUrl;
+        setHasMore(Boolean(peek.value.moreUrl));
+        setError(null);
+        setLoading(false);
+        if (peek.fresh) {
+          setRefreshing(false);
+          return;
+        }
+        servedStale = true;
+        setRefreshing(true);
+      }
+    }
+
+    if (!servedStale) {
+      setLoading(true);
+      setRefreshing(Boolean(opts?.force));
+      setError(null);
+    }
+
     try {
       if (route.feedKind === 'bookmarks') {
         const username = await resolveUsernameRef.current();
@@ -115,15 +169,9 @@ export function useFeedController(options: FeedControllerOptions): FeedControlle
         return;
       }
 
-      const category = route.activeCategoryId
-        ? categoryMapRef.current.get(route.activeCategoryId)
-        : undefined;
       const res = await fetchTopicFeed(route.feedKind, {
-        categoryId: route.activeCategoryId,
-        categorySlug: category?.slug || categorySlugRef.current || 'category',
-        tagSlug: route.activeTagSlug,
-        topPeriod: route.topPeriod,
-        force: opts?.force,
+        ...feedOpts,
+        force: opts?.force || servedStale,
         signal: ctrl.signal,
       });
       if (ctrl.signal.aborted) return;
@@ -132,13 +180,25 @@ export function useFeedController(options: FeedControllerOptions): FeedControlle
       setHasMore(Boolean(res.moreUrl));
     } catch (err) {
       if (ctrl.signal.aborted || isAbortError(err)) return;
-      setError(err instanceof Error ? err.message : '加载列表失败');
+      const msg = err instanceof Error ? err.message : '加载列表失败';
+      if (servedStale) {
+        onErrorRef.current(msg, 'error');
+      } else {
+        setError(msg);
+      }
     } finally {
-      if (!ctrl.signal.aborted) setLoading(false);
+      if (!ctrl.signal.aborted) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, []);
 
   useEffect(() => {
+    if (skipFirstFetchRef.current) {
+      skipFirstFetchRef.current = false;
+      return;
+    }
     void reload();
   }, [state.feedKind, state.activeCategoryId, state.activeTagSlug, state.topPeriod, reload]);
 
@@ -172,7 +232,12 @@ export function useFeedController(options: FeedControllerOptions): FeedControlle
   }, []);
 
   const setFeedKind = useCallback((feedKind: LdFeedKind) => {
-    setState((prev) => ({ ...prev, feedKind }));
+    setState((prev) => ({
+      ...prev,
+      feedKind,
+      ...(feedKind !== 'category' ? { activeCategoryId: null } : {}),
+      ...(feedKind !== 'tag' ? { activeTagSlug: undefined } : {}),
+    }));
   }, []);
 
   const setTopPeriod = useCallback((topPeriod: LdTopPeriod) => {
@@ -216,6 +281,7 @@ export function useFeedController(options: FeedControllerOptions): FeedControlle
     topics,
     bookmarks,
     loading,
+    refreshing,
     loadingMore,
     error,
     hasMore,

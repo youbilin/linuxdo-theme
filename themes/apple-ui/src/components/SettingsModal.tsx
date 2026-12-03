@@ -1,13 +1,20 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useMemo, useRef, useState } from 'preact/hooks';
 import { useFocusTrap } from '@ld-shared/hooks/useFocusTrap';
 import type {
   ExportMdMode,
   KeywordFilterRule,
+  LdAccentPreset,
   LdCategory,
+  LdDensity,
+  LdFontScale,
+  LdMotionProfile,
+  LdReaderMode,
   LdSettings,
   ThemeMode,
 } from '@ld-shared/types/discourse';
+import { ACCENT_PALETTES } from '@ld-shared/theme/dimensions';
 import { validateKeywordPattern } from '@ld-shared/services/filters';
+import { exportThemeConfigJson, importThemeConfigJson } from '@ld-shared/services/storage';
 import { IconClose, IconPlus, IconTrash } from './Icons';
 
 interface SettingsModalProps {
@@ -25,7 +32,7 @@ function Toggle({ on, onChange }: { on: boolean; onChange: (next: boolean) => vo
       type="button"
       role="switch"
       aria-checked={on}
-      class={`ld-switch ${on ? 'is-on' : ''}`}
+      class={`ld-apple-switch ${on ? 'is-on' : ''}`}
       onClick={() => onChange(!on)}
     />
   );
@@ -44,6 +51,30 @@ export function SettingsModal({
   const [newIsRegex, setNewIsRegex] = useState(false);
   const [newUser, setNewUser] = useState('');
   const [ruleError, setRuleError] = useState<string | null>(null);
+  const importFileRef = useRef<HTMLInputElement>(null);
+
+  const handleExportBackup = () => {
+    const json = exportThemeConfigJson();
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `linuxdo-apple-ui-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    onToast('已导出全部主题配置与自定义子站备份', 'success');
+  };
+
+  const handleImportBackup = async (file: File | undefined) => {
+    if (!file) return;
+    const res = importThemeConfigJson(await file.text());
+    if (!res.ok) {
+      onToast(res.error, 'error');
+      return;
+    }
+    onUpdate(res.settings);
+    onToast('配置备份已导入并生效', 'success');
+  };
 
   const parentCategories = useMemo(
     () =>
@@ -99,26 +130,26 @@ export function SettingsModal({
   const cardRef = useFocusTrap<HTMLDivElement>(true);
 
   return (
-    <div class="ld-modal-layer" onClick={onClose}>
-      <div ref={cardRef} class="ld-modal-card is-wide" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-        <div class="ld-sheet-header">
+    <div class="ld-apple-modal-layer" onClick={onClose}>
+      <div ref={cardRef} class="ld-apple-modal-card is-wide" role="dialog" aria-modal="true" aria-label="偏好设置" data-ld-part="dialog-card" onClick={(e) => e.stopPropagation()}>
+        <div class="ld-apple-sheet-header">
           <strong style={{ fontSize: '15px' }}>LINUX DO Apple UI 偏好设置</strong>
-          <button type="button" class="ld-icon-btn" onClick={onClose} aria-label="关闭设置">
+          <button type="button" class="ld-apple-icon-btn" onClick={onClose} aria-label="关闭设置">
             <IconClose size={17} />
           </button>
         </div>
 
-        <div class="ld-settings-body">
+        <div class="ld-apple-settings-body">
           {/* Appearance */}
           <section>
-            <div class="ld-settings-title">外观与显示</div>
-            <div class="ld-settings-group">
-              <div class="ld-setting-row">
+            <div class="ld-apple-settings-title">外观与显示</div>
+            <div class="ld-apple-settings-group">
+              <div class="ld-apple-setting-row">
                 <div>
-                  <div class="ld-setting-label">主题模式</div>
-                  <div class="ld-setting-desc">在 Ceramic Light 与 Obsidian Dark 之间切换</div>
+                  <div class="ld-apple-setting-label">主题模式</div>
+                  <div class="ld-apple-setting-desc">在 Ceramic Light 与 Obsidian Dark 之间切换</div>
                 </div>
-                <div class="ld-seg-inline">
+                <div class="ld-apple-seg-inline">
                   {(
                     [
                       { id: 'auto', label: '跟随系统' },
@@ -129,7 +160,7 @@ export function SettingsModal({
                     <button
                       key={m.id}
                       type="button"
-                      class={`ld-seg-inline-btn ${settings.theme === m.id ? 'is-active' : ''}`}
+                      class={`ld-apple-seg-inline-btn ${settings.theme === m.id ? 'is-active' : ''}`}
                       onClick={() => onUpdate({ theme: m.id })}
                     >
                       {m.label}
@@ -138,10 +169,10 @@ export function SettingsModal({
                 </div>
               </div>
 
-              <div class="ld-setting-row">
+              <div class="ld-apple-setting-row">
                 <div>
-                  <div class="ld-setting-label">顶栏显示信任等级徽章（TL0–TL4）</div>
-                  <div class="ld-setting-desc">在右上角头像旁显示当前账号的 Discourse 信任等级</div>
+                  <div class="ld-apple-setting-label">顶栏显示信任等级徽章（TL0–TL4）</div>
+                  <div class="ld-apple-setting-desc">在右上角头像旁显示当前账号的 Discourse 信任等级</div>
                 </div>
                 <Toggle
                   on={settings.showTopBarTrustLevel}
@@ -149,10 +180,10 @@ export function SettingsModal({
                 />
               </div>
 
-              <div class="ld-setting-row">
+              <div class="ld-apple-setting-row">
                 <div>
-                  <div class="ld-setting-label">省内存模式</div>
-                  <div class="ld-setting-desc">关闭悬停预取与高频毛玻璃滤镜，缩小内存缓存上限</div>
+                  <div class="ld-apple-setting-label">省内存模式</div>
+                  <div class="ld-apple-setting-desc">关闭悬停预取与高频毛玻璃滤镜，缩小内存缓存上限</div>
                 </div>
                 <Toggle
                   on={settings.lowMemoryMode}
@@ -162,23 +193,155 @@ export function SettingsModal({
             </div>
           </section>
 
+          {/* Multi-Dimensional Experience */}
+          <section>
+            <div class="ld-apple-settings-title">多维体验与流畅度</div>
+            <div class="ld-apple-settings-group">
+              <div class="ld-apple-setting-row">
+                <div>
+                  <div class="ld-apple-setting-label">列表信息密度</div>
+                  <div class="ld-apple-setting-desc">调整话题列表行高与视觉呼吸感</div>
+                </div>
+                <div class="ld-apple-seg-inline">
+                  {(
+                    [
+                      { id: 'compact', label: '紧凑' },
+                      { id: 'comfortable', label: '标准' },
+                      { id: 'spacious', label: '舒展' },
+                    ] as Array<{ id: LdDensity; label: string }>
+                  ).map((d) => (
+                    <button
+                      key={d.id}
+                      type="button"
+                      class={`ld-apple-seg-inline-btn ${settings.density === d.id ? 'is-active' : ''}`}
+                      onClick={() => onUpdate({ density: d.id })}
+                    >
+                      {d.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div class="ld-apple-setting-row">
+                <div>
+                  <div class="ld-apple-setting-label">阅读视图形态</div>
+                  <div class="ld-apple-setting-desc">选择右侧纸张浮层或居中聚焦阅读</div>
+                </div>
+                <div class="ld-apple-seg-inline">
+                  {(
+                    [
+                      { id: 'sheet', label: '右侧浮层' },
+                      { id: 'centered', label: '居中聚焦' },
+                    ] as Array<{ id: LdReaderMode; label: string }>
+                  ).map((r) => (
+                    <button
+                      key={r.id}
+                      type="button"
+                      class={`ld-apple-seg-inline-btn ${settings.readerMode === r.id ? 'is-active' : ''}`}
+                      onClick={() => onUpdate({ readerMode: r.id })}
+                    >
+                      {r.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div class="ld-apple-setting-row">
+                <div>
+                  <div class="ld-apple-setting-label">动效流畅档位</div>
+                  <div class="ld-apple-setting-desc">在丝滑弹簧物理曲线与极致迅捷响应之间切换</div>
+                </div>
+                <div class="ld-apple-seg-inline">
+                  {(
+                    [
+                      { id: 'silky', label: '丝滑' },
+                      { id: 'snappy', label: '迅捷' },
+                      { id: 'reduced', label: '极简' },
+                    ] as Array<{ id: LdMotionProfile; label: string }>
+                  ).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      class={`ld-apple-seg-inline-btn ${settings.motionProfile === m.id ? 'is-active' : ''}`}
+                      onClick={() => onUpdate({ motionProfile: m.id })}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div class="ld-apple-setting-row">
+                <div>
+                  <div class="ld-apple-setting-label">正文字号缩放</div>
+                  <div class="ld-apple-setting-desc">调整阅读浮层帖子正文大小与行距</div>
+                </div>
+                <div class="ld-apple-seg-inline">
+                  {(
+                    [
+                      { id: 'sm', label: '精巧' },
+                      { id: 'md', label: '标准' },
+                      { id: 'lg', label: '舒适' },
+                    ] as Array<{ id: LdFontScale; label: string }>
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      class={`ld-apple-seg-inline-btn ${settings.fontScale === f.id ? 'is-active' : ''}`}
+                      onClick={() => onUpdate({ fontScale: f.id })}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div class="ld-apple-setting-row">
+                <div>
+                  <div class="ld-apple-setting-label">主题强调色</div>
+                  <div class="ld-apple-setting-desc">明暗双模均通过 WCAG AA 对比度校验</div>
+                </div>
+                <div class="ld-apple-chip-row">
+                  <button
+                    type="button"
+                    class={`ld-apple-chip-btn ${settings.accentPreset === 'theme' ? 'is-active' : ''}`}
+                    onClick={() => onUpdate({ accentPreset: 'theme' })}
+                  >
+                    默认
+                  </button>
+                  {ACCENT_PALETTES.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      class={`ld-apple-chip-btn ${settings.accentPreset === p.id ? 'is-active' : ''}`}
+                      onClick={() => onUpdate({ accentPreset: p.id as LdAccentPreset })}
+                    >
+                      <span class="ld-apple-cat-dot" style={{ backgroundColor: p.swatch }} />
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </section>
+
           {/* Pinned TopBar Categories */}
           <section>
-            <div class="ld-settings-title">
+            <div class="ld-apple-settings-title">
               顶部快捷版块（已固定 {settings.pinnedCategoryIds.length} 个）
             </div>
-            <div class="ld-settings-group" style={{ padding: '12px 14px' }}>
-              <div class="ld-chip-row">
+            <div class="ld-apple-settings-group" style={{ padding: '12px 14px' }}>
+              <div class="ld-apple-chip-row">
                 {parentCategories.map((cat) => {
                   const active = settings.pinnedCategoryIds.includes(cat.id);
                   return (
                     <button
                       key={cat.id}
                       type="button"
-                      class={`ld-chip-btn ${active ? 'is-active' : ''}`}
+                      class={`ld-apple-chip-btn ${active ? 'is-active' : ''}`}
                       onClick={() => togglePinnedCat(cat.id)}
                     >
-                      <span class="ld-cat-dot" style={{ backgroundColor: `#${cat.color}` }} />
+                      <span class="ld-apple-cat-dot" style={{ backgroundColor: `#${cat.color}` }} />
                       {cat.name}
                     </button>
                   );
@@ -189,12 +352,12 @@ export function SettingsModal({
 
           {/* Reading & Discourse Sync */}
           <section>
-            <div class="ld-settings-title">阅读与 Discourse 同步</div>
-            <div class="ld-settings-group">
-              <div class="ld-setting-row">
+            <div class="ld-apple-settings-title">阅读与 Discourse 同步</div>
+            <div class="ld-apple-settings-group">
+              <div class="ld-apple-setting-row">
                 <div>
-                  <div class="ld-setting-label">同步 Discourse 阅读时长与已读进度</div>
-                  <div class="ld-setting-desc">
+                  <div class="ld-apple-setting-label">同步 Discourse 阅读时长与已读进度</div>
+                  <div class="ld-apple-setting-desc">
                     阅读话题时自动上报 /topics/timings，保持官方已读计数与 TL3 活跃统计准确
                   </div>
                 </div>
@@ -204,10 +367,10 @@ export function SettingsModal({
                 />
               </div>
 
-              <div class="ld-setting-row">
+              <div class="ld-apple-setting-row">
                 <div>
-                  <div class="ld-setting-label">自动折叠超长代码块</div>
-                  <div class="ld-setting-desc">超过 18 行的代码块默认折叠，点击可一键展开</div>
+                  <div class="ld-apple-setting-label">自动折叠超长代码块</div>
+                  <div class="ld-apple-setting-desc">超过 18 行的代码块默认折叠，点击可一键展开</div>
                 </div>
                 <Toggle
                   on={settings.autoFoldLongCode}
@@ -215,12 +378,12 @@ export function SettingsModal({
                 />
               </div>
 
-              <div class="ld-setting-row">
+              <div class="ld-apple-setting-row">
                 <div>
-                  <div class="ld-setting-label">默认导出 Markdown 范围</div>
-                  <div class="ld-setting-desc">按 S 键或点击下载图标时包含的楼层范围</div>
+                  <div class="ld-apple-setting-label">默认导出 Markdown 范围</div>
+                  <div class="ld-apple-setting-desc">按 S 键或点击下载图标时包含的楼层范围</div>
                 </div>
-                <div class="ld-seg-inline">
+                <div class="ld-apple-seg-inline">
                   {(
                     [
                       { id: 'op', label: '仅主楼' },
@@ -231,7 +394,7 @@ export function SettingsModal({
                     <button
                       key={m.id}
                       type="button"
-                      class={`ld-seg-inline-btn ${settings.defaultMdExportMode === m.id ? 'is-active' : ''}`}
+                      class={`ld-apple-seg-inline-btn ${settings.defaultMdExportMode === m.id ? 'is-active' : ''}`}
                       onClick={() => onUpdate({ defaultMdExportMode: m.id })}
                     >
                       {m.label}
@@ -244,11 +407,11 @@ export function SettingsModal({
 
           {/* Local Filters */}
           <section>
-            <div class="ld-settings-title">本地屏蔽与静默版块</div>
-            <div class="ld-settings-group" style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div class="ld-apple-settings-title">本地屏蔽与静默版块</div>
+            <div class="ld-apple-settings-group" style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                 <input
-                  class="ld-input"
+                  class="ld-apple-input"
                   style={{ flex: 1, minWidth: '160px' }}
                   placeholder="输入屏蔽关键词或正则表达式…"
                   value={newPattern}
@@ -261,7 +424,7 @@ export function SettingsModal({
                   }}
                 />
                 <select
-                  class="ld-select"
+                  class="ld-apple-select"
                   value={newTarget}
                   onChange={(e) =>
                     setNewTarget((e.target as HTMLSelectElement).value as KeywordFilterRule['target'])
@@ -274,13 +437,13 @@ export function SettingsModal({
                 </select>
                 <button
                   type="button"
-                  class={`ld-chip-btn ${newIsRegex ? 'is-active' : ''}`}
+                  class={`ld-apple-chip-btn ${newIsRegex ? 'is-active' : ''}`}
                   style={{ height: '34px' }}
                   onClick={() => setNewIsRegex((v) => !v)}
                 >
                   正则
                 </button>
-                <button type="button" class="ld-btn ld-btn-primary" onClick={addFilterRule}>
+                <button type="button" class="ld-apple-btn ld-apple-btn-primary" onClick={addFilterRule}>
                   <IconPlus size={14} />
                   添加
                 </button>
@@ -293,7 +456,7 @@ export function SettingsModal({
               {settings.keywordFilters.length > 0 && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                   {settings.keywordFilters.map((r) => (
-                    <span key={r.id} class="ld-chip-btn">
+                    <span key={r.id} class="ld-apple-chip-btn">
                       <span>{r.isRegex ? `/${r.pattern}/` : r.pattern}</span>
                       <button
                         type="button"
@@ -312,7 +475,7 @@ export function SettingsModal({
 
               <div style={{ display: 'flex', gap: '6px' }}>
                 <input
-                  class="ld-input"
+                  class="ld-apple-input"
                   style={{ flex: 1 }}
                   placeholder="本地屏蔽用户名（如 someuser）…"
                   value={newUser}
@@ -321,7 +484,7 @@ export function SettingsModal({
                     if (e.key === 'Enter') addBlockedUser();
                   }}
                 />
-                <button type="button" class="ld-btn ld-btn-secondary" onClick={addBlockedUser}>
+                <button type="button" class="ld-apple-btn ld-apple-btn-secondary" onClick={addBlockedUser}>
                   屏蔽用户
                 </button>
               </div>
@@ -329,7 +492,7 @@ export function SettingsModal({
               {settings.blockedUsersLocal.length > 0 && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                   {settings.blockedUsersLocal.map((u) => (
-                    <span key={u} class="ld-chip-btn">
+                    <span key={u} class="ld-apple-chip-btn">
                       @{u}
                       <button
                         type="button"
@@ -350,14 +513,14 @@ export function SettingsModal({
                 <div style={{ fontSize: '12px', color: 'var(--ld-text-tertiary)', marginBottom: '6px' }}>
                   在「最新/热门」信息流中隐藏以下版块的话题：
                 </div>
-                <div class="ld-chip-row">
+                <div class="ld-apple-chip-row">
                   {parentCategories.map((cat) => {
                     const muted = settings.mutedCategoryIds.includes(cat.id);
                     return (
                       <button
                         key={cat.id}
                         type="button"
-                        class={`ld-chip-btn ${muted ? 'is-active' : ''}`}
+                        class={`ld-apple-chip-btn ${muted ? 'is-active' : ''}`}
                         onClick={() => toggleMutedCat(cat.id)}
                       >
                         {cat.name}
@@ -371,21 +534,44 @@ export function SettingsModal({
 
           {/* Shortcuts & Fallback */}
           <section>
-            <div class="ld-settings-title">快捷键一览</div>
-            <div class="ld-settings-group" style={{ padding: '12px 14px', fontSize: '12.5px', color: 'var(--ld-text-secondary)', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: '8px' }}>
-              <div><span class="ld-kbd">⌘K</span> / <span class="ld-kbd">/</span> 全局 Spotlight 搜索</div>
-              <div><span class="ld-kbd">J</span> / <span class="ld-kbd">K</span> / <span class="ld-kbd">Enter</span> 选帖并打开</div>
-              <div><span class="ld-kbd">[</span> / <span class="ld-kbd">]</span> 浮层内切换上下篇</div>
-              <div><span class="ld-kbd">W</span> 切换阅读浮层宽幅</div>
-              <div><span class="ld-kbd">F</span> 帖内搜索 / #楼层跳转</div>
-              <div><span class="ld-kbd">S</span> 一键导出 Markdown</div>
-              <div><span class="ld-kbd">R</span> 刷新当前信息流</div>
-              <div><span class="ld-kbd">Alt+Shift+O</span> 切回原版 Discourse</div>
+            <div class="ld-apple-settings-title">快捷键一览</div>
+            <div class="ld-apple-settings-group" style={{ padding: '12px 14px', fontSize: '12.5px', color: 'var(--ld-text-secondary)', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: '8px' }}>
+              <div><span class="ld-apple-kbd">⌘K</span> / <span class="ld-apple-kbd">/</span> 全局 Spotlight 搜索</div>
+              <div><span class="ld-apple-kbd">J</span> / <span class="ld-apple-kbd">K</span> / <span class="ld-apple-kbd">Enter</span> 选帖并打开</div>
+              <div><span class="ld-apple-kbd">[</span> / <span class="ld-apple-kbd">]</span> 浮层内切换上下篇</div>
+              <div><span class="ld-apple-kbd">W</span> 切换阅读浮层宽幅</div>
+              <div><span class="ld-apple-kbd">F</span> 帖内搜索 / #楼层跳转</div>
+              <div><span class="ld-apple-kbd">S</span> 一键导出 Markdown</div>
+              <div><span class="ld-apple-kbd">R</span> 刷新当前信息流</div>
+              <div><span class="ld-apple-kbd">Alt+Shift+O</span> 切回原版 Discourse</div>
             </div>
           </section>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <button type="button" class="ld-btn ld-btn-secondary" onClick={onDisableTheme}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <input
+                ref={importFileRef}
+                type="file"
+                accept="application/json,.json"
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  const file = (e.target as HTMLInputElement).files?.[0];
+                  void handleImportBackup(file);
+                  (e.target as HTMLInputElement).value = '';
+                }}
+              />
+              <button type="button" class="ld-apple-btn ld-apple-btn-secondary" onClick={handleExportBackup}>
+                导出配置 JSON
+              </button>
+              <button
+                type="button"
+                class="ld-apple-btn ld-apple-btn-secondary"
+                onClick={() => importFileRef.current?.click()}
+              >
+                导入配置 JSON
+              </button>
+            </div>
+            <button type="button" class="ld-apple-btn ld-apple-btn-secondary" onClick={onDisableTheme}>
               暂时停用 Apple UI 并切回原版
             </button>
           </div>

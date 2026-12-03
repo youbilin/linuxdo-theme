@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type {
   LdCategory,
+  LdCommunityPage,
   LdCurrentUser,
   LdFeedKind,
   LdSettings,
@@ -17,15 +18,20 @@ import {
   recordReadingHistory,
   saveSettings,
 } from '@ld-shared/services/storage';
-import { fetchCurrentSession, fetchSiteCategories } from '@ld-shared/services/discourse-api';
+import { fetchSiteCategories, readPreloadedCategories } from '@ld-shared/services/discourse-api';
 import {
+  buildCommunityPageUrl,
   buildFeedRouteUrl,
   buildTopicUrl,
   parseCurrentRoute,
 } from '@ld-shared/router/routes';
 import { filterTopicList } from '@ld-shared/services/filters';
+import { useSiteCapabilities } from '@ld-shared/hooks/useSiteCapabilities';
 import { useUnreadCounts } from '@ld-shared/hooks/useUnreadCounts';
+import { getDimensionAttributes } from '@ld-shared/theme/dimensions';
 import { getThemeRuntime } from '@ld-shared/theme/runtime';
+import { CommunityPageView } from '@ld-shared/ui/CommunityPageView';
+import { SiteLauncher } from '@ld-shared/ui/SiteLauncher';
 import { TopBar } from './components/TopBar';
 import { FeedView } from './components/FeedView';
 import { TopicSheet } from './components/TopicSheet';
@@ -44,6 +50,7 @@ import { useFeedController } from '@ld-shared/hooks/useFeedController';
 import { useKeyboardCascade } from '@ld-shared/hooks/useKeyboardCascade';
 import { useChatUnread } from '@ld-shared/hooks/useChatUnread';
 import { useDocumentChrome } from '@ld-shared/hooks/useDocumentChrome';
+import { useLiveTopics } from '@ld-shared/hooks/useLiveTopics';
 
 interface OverlayState {
   spotlight: boolean;
@@ -63,9 +70,9 @@ export function App() {
   const resolvedTheme = useThemeMode(settings);
   const { toasts, pushToast } = useToasts();
 
-  // Core Discourse session & taxonomy
-  const [user, setUser] = useState<LdCurrentUser | null>(null);
-  const [categories, setCategories] = useState<LdCategory[]>([]);
+  // Core Discourse session & taxonomy (hydrated synchronously from #data-preloaded)
+  const { user } = useSiteCapabilities();
+  const [categories, setCategories] = useState<LdCategory[]>(() => readPreloadedCategories());
 
   // Read tracking & history
   const [readMap, setReadMap] = useState(() => loadReadMap());
@@ -85,6 +92,13 @@ export function App() {
     chat: { open: initialRoute.chatOpen, username: null, channelId: initialRoute.chatChannelId ?? null },
     ecosystem: { open: false, tab: 'credit', transferTo: null },
   }));
+  const [sitesOpen, setSitesOpen] = useState(false);
+  const [sitesAnchor, setSitesAnchor] = useState<{ top: number; right: number } | null>(null);
+  const [communityPage, setCommunityPage] = useState<LdCommunityPage | null>(
+    initialRoute.communityPage
+  );
+  const communityPageRef = useRef<LdCommunityPage | null>(communityPage);
+  communityPageRef.current = communityPage;
   const [profileUsername, setProfileUsername] = useState<string | null>(initialRoute.profileUsername);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [lightboxState, setLightboxState] = useState<{ images: string[]; index: number } | null>(null);
@@ -92,6 +106,7 @@ export function App() {
   const [temporarilyShowHidden, setTemporarilyShowHidden] = useState(false);
 
   const feedScrollRef = useRef<HTMLDivElement>(null);
+  const scrollMemoryRef = useRef<Map<string, number>>(new Map());
   const returnUrlRef = useRef<string | null>(null);
 
   const userRef = useRef<LdCurrentUser | null>(user);
@@ -111,19 +126,14 @@ export function App() {
     });
   }, []);
 
-  // ── Session + taxonomy ─────────────────────────────────────────────────────
+  // ── Taxonomy fallback (only fetches if #data-preloaded had no categories) ─
   useEffect(() => {
     let alive = true;
-    void (async () => {
-      // allSettled: a failed /site.json must not discard a valid session.
-      const [session, cats] = await Promise.allSettled([
-        fetchCurrentSession(),
-        fetchSiteCategories(),
-      ]);
-      if (!alive) return;
-      if (session.status === 'fulfilled') setUser(session.value);
-      if (cats.status === 'fulfilled') setCategories(cats.value);
-    })();
+    void fetchSiteCategories()
+      .then((cats) => {
+        if (alive && cats.length > 0) setCategories(cats);
+      })
+      .catch(() => {});
     return () => {
       alive = false;
     };
@@ -150,6 +160,7 @@ export function App() {
     topics,
     bookmarks,
     loading,
+    refreshing,
     loadingMore,
     error,
     hasMore,
@@ -177,6 +188,10 @@ export function App() {
   const { feedKind, activeCategoryId, activeTagSlug, topPeriod } = feedState;
   const topicsRef = useRef(topics);
   topicsRef.current = topics;
+  const { pendingCount: pendingNewCount, clearPending: clearPendingNew } = useLiveTopics(
+    feedKind,
+    activeCategoryId
+  );
 
   // URL synchronisation
   const pushUrl = useCallback((url: string) => {
@@ -202,8 +217,19 @@ export function App() {
     );
   }, [categoryMap, feedStateRef, pushUrl]);
 
+  const feedScrollKey = (s: {
+    feedKind: LdFeedKind;
+    activeCategoryId: number | null;
+    activeTagSlug?: string;
+    topPeriod: LdTopPeriod;
+  }) => `${s.feedKind}:${s.activeCategoryId ?? ''}:${s.activeTagSlug ?? ''}:${s.topPeriod}`;
+
   const navigateFeed = useCallback(
     (kind: LdFeedKind, catId: number | null = null, tagSlug?: string, period?: LdTopPeriod) => {
+      if (feedScrollRef.current) {
+        scrollMemoryRef.current.set(feedScrollKey(feedStateRef.current), feedScrollRef.current.scrollTop);
+      }
+      const nextPeriod = period || feedStateRef.current.topPeriod;
       if (period) setTopPeriod(period);
       if (tagSlug !== undefined) {
         setTag(tagSlug);
@@ -213,11 +239,22 @@ export function App() {
         setCategory(null);
         setFeedKind(kind);
       }
+      setCommunityPage(null);
       setActiveTopic(null);
       setOverlays((prev) => ({ ...prev, spotlight: false }));
       returnUrlRef.current = null;
       setSelectedIndex(-1);
-      if (feedScrollRef.current) feedScrollRef.current.scrollTop = 0;
+
+      const nextKey = feedScrollKey({
+        feedKind: tagSlug !== undefined ? 'tag' : catId !== null ? 'category' : kind,
+        activeCategoryId: tagSlug !== undefined ? null : catId,
+        activeTagSlug: tagSlug,
+        topPeriod: nextPeriod,
+      });
+      const savedTop = scrollMemoryRef.current.get(nextKey) ?? 0;
+      requestAnimationFrame(() => {
+        if (feedScrollRef.current) feedScrollRef.current.scrollTop = savedTop;
+      });
 
       const cat = catId ? categoryMap.get(catId) : undefined;
       pushUrl(
@@ -225,7 +262,7 @@ export function App() {
           categoryId: catId,
           categorySlug: cat?.slug,
           tagSlug,
-          topPeriod: period || feedStateRef.current.topPeriod,
+          topPeriod: nextPeriod,
         })
       );
     },
@@ -234,9 +271,32 @@ export function App() {
 
   // Keep the address bar in sync with tag/category selection made elsewhere.
   useEffect(() => {
-    if (activeTopicRef.current) return;
+    if (activeTopicRef.current || communityPageRef.current) return;
     updateFeedUrl();
   }, [feedKind, activeCategoryId, activeTagSlug, topPeriod, updateFeedUrl]);
+
+  const openCommunityPage = useCallback(
+    (next: LdCommunityPage) => {
+      setCommunityPage(next);
+      setActiveTopic(null);
+      setOverlays((prev) => ({ ...prev, spotlight: false }));
+      if (feedScrollRef.current) feedScrollRef.current.scrollTop = 0;
+      pushUrl(buildCommunityPageUrl(next));
+    },
+    [pushUrl]
+  );
+
+  const handleInternalRoute = useCallback(
+    (path: string): boolean => {
+      const parsed = parseCurrentRoute(path, '');
+      if (parsed.communityPage) {
+        openCommunityPage(parsed.communityPage);
+        return true;
+      }
+      return false;
+    },
+    [openCommunityPage]
+  );
 
   // ── Topic open / close ────────────────────────────────────────────────────
   const openTopic = useCallback(
@@ -268,6 +328,12 @@ export function App() {
     const onPop = () => {
       returnUrlRef.current = null;
       const r = parseCurrentRoute();
+      if (r.communityPage) {
+        setActiveTopic(null);
+        setCommunityPage(r.communityPage);
+        return;
+      }
+      setCommunityPage(null);
       if (r.topicId) {
         setActiveTopic({ id: r.topicId, postNumber: r.topicPostNumber });
         return;
@@ -388,6 +454,10 @@ export function App() {
       setLightboxState(null);
       return true;
     }
+    if (sitesOpen) {
+      setSitesOpen(false);
+      return true;
+    }
     if (overlays.spotlight) {
       setOverlays((prev) => ({ ...prev, spotlight: false }));
       return true;
@@ -436,9 +506,11 @@ export function App() {
     overlays.spotlight,
     profileUsername,
     settingsOpen,
+    sitesOpen,
   ]);
 
   const hasOverlay =
+    sitesOpen ||
     overlays.spotlight ||
     overlays.composer.open ||
     overlays.inbox.open ||
@@ -489,11 +561,42 @@ export function App() {
     pushToast('已清空阅读历史');
   }, [pushToast]);
 
+  const openSitesLauncher = useCallback((rect?: DOMRect) => {
+    if (rect) {
+      setSitesAnchor({
+        top: Math.round(rect.bottom + 8),
+        right: Math.max(12, Math.round(window.innerWidth - rect.right)),
+      });
+    } else {
+      setSitesAnchor(null);
+    }
+    setSitesOpen((v) => !v);
+  }, []);
+
+  const siteInAppActions = useMemo(
+    () => ({
+      credit: {
+        label: '面板',
+        onTrigger: () =>
+          setOverlays((prev) => ({ ...prev, ecosystem: { open: true, tab: 'credit', transferTo: null } })),
+      },
+      connect: {
+        label: '面板',
+        onTrigger: () =>
+          setOverlays((prev) => ({ ...prev, ecosystem: { open: true, tab: 'connect', transferTo: null } })),
+      },
+    }),
+    []
+  );
+
+  const dimAttrs = getDimensionAttributes(settings);
+
   return (
     <div
       id={`${runtime.classPrefix}-root`}
       data-ld-theme-root=""
       data-theme={resolvedTheme}
+      {...dimAttrs}
       class={settings.lowMemoryMode ? 'is-low-memory' : ''}
     >
       <TopBar
@@ -506,7 +609,9 @@ export function App() {
         unreadCounts={unreadCounts}
         chatUnreadCount={chatUnreadCount}
         onSelectFeed={navigateFeed}
+        onOpenCommunityPage={openCommunityPage}
         onOpenSpotlight={() => setOverlays((prev) => ({ ...prev, spotlight: true }))}
+        onOpenSites={openSitesLauncher}
         onOpenComposer={() =>
           setOverlays((prev) => ({ ...prev, composer: { open: true, recipient: null } }))
         }
@@ -527,36 +632,54 @@ export function App() {
         onDisableTheme={disableTheme}
       />
 
-      <main ref={feedScrollRef} class="ld-main-scroll" data-ld-scroller="">
-        <FeedView
-          feedKind={feedKind}
-          topPeriod={topPeriod}
-          activeCategoryId={activeCategoryId}
-          activeTagSlug={activeTagSlug}
-          categories={categories}
-          categoryMap={categoryMap}
-          topics={topics}
-          visibleTopics={visibleTopics}
-          hiddenCount={filteredFeed.hiddenCount}
-          bookmarks={bookmarks}
-          loading={loading}
-          loadingMore={loadingMore}
-          error={error}
-          hasMore={hasMore}
-          settings={settings}
-          readTopicIds={readTopicIds}
-          selectedIndex={selectedIndex}
-          temporarilyShowHidden={temporarilyShowHidden}
-          onChangeTopPeriod={(period) => navigateFeed('top', null, undefined, period)}
-          onSelectCategory={(catId) => navigateFeed('category', catId)}
-          onSelectTag={(slug) => navigateFeed('tag', null, slug)}
-          onOpenTopic={openTopic}
-          onOpenProfile={setProfileUsername}
-          onRefresh={() => void reload({ force: true })}
-          onLoadMore={() => void loadMore()}
-          onUpdateSettings={updateSettings}
-          onToggleShowHidden={() => setTemporarilyShowHidden((v) => !v)}
-        />
+      <main ref={feedScrollRef} class="ld-apple-main-scroll" data-ld-scroller="">
+        {communityPage ? (
+          <CommunityPageView
+            page={communityPage}
+            user={user}
+            categories={categories}
+            onBackToFeed={() => navigateFeed('latest', null)}
+            onSelectCategory={(catId) => navigateFeed('category', catId)}
+            onSelectTag={(slug) => navigateFeed('tag', null, slug)}
+            onOpenProfile={setProfileUsername}
+            onSwitchPage={openCommunityPage}
+          />
+        ) : (
+          <FeedView
+            feedKind={feedKind}
+            topPeriod={topPeriod}
+            activeCategoryId={activeCategoryId}
+            activeTagSlug={activeTagSlug}
+            categories={categories}
+            categoryMap={categoryMap}
+            topics={topics}
+            visibleTopics={visibleTopics}
+            hiddenCount={filteredFeed.hiddenCount}
+            bookmarks={bookmarks}
+            loading={loading}
+            refreshing={refreshing}
+            pendingNewCount={pendingNewCount}
+            loadingMore={loadingMore}
+            error={error}
+            hasMore={hasMore}
+            settings={settings}
+            readTopicIds={readTopicIds}
+            selectedIndex={selectedIndex}
+            temporarilyShowHidden={temporarilyShowHidden}
+            onChangeTopPeriod={(period) => navigateFeed('top', null, undefined, period)}
+            onSelectCategory={(catId) => navigateFeed('category', catId)}
+            onSelectTag={(slug) => navigateFeed('tag', null, slug)}
+            onOpenTopic={openTopic}
+            onOpenProfile={setProfileUsername}
+            onRefresh={() => {
+              clearPendingNew();
+              void reload({ force: true });
+            }}
+            onLoadMore={() => void loadMore()}
+            onUpdateSettings={updateSettings}
+            onToggleShowHidden={() => setTemporarilyShowHidden((v) => !v)}
+          />
+        )}
       </main>
 
       <TopicSheet
@@ -588,6 +711,8 @@ export function App() {
           categories={categories}
           loadedTopics={topics}
           history={history}
+          sitePrefs={settings.siteLinks}
+          onNavigateRoute={handleInternalRoute}
           onClose={() => setOverlays((prev) => ({ ...prev, spotlight: false }))}
           onOpenTopic={openTopic}
           onSelectCategory={(catId) => navigateFeed('category', catId)}
@@ -681,6 +806,17 @@ export function App() {
           onDisableTheme={disableTheme}
         />
       )}
+
+      <SiteLauncher
+        open={sitesOpen}
+        prefs={settings.siteLinks}
+        anchorPos={sitesAnchor}
+        inAppActions={siteInAppActions}
+        onNavigateRoute={handleInternalRoute}
+        onClose={() => setSitesOpen(false)}
+        onChangePrefs={(next) => updateSettings({ siteLinks: next })}
+        onToast={pushToast}
+      />
 
       {lightboxState && (
         <Lightbox

@@ -2,12 +2,23 @@ import type {
   ExportMdMode,
   KeywordFilterRule,
   LdSettings,
+  LdSiteEntry,
+  LdSitePreferences,
   ReadingHistoryItem,
   ThemeMode,
 } from '../types/discourse';
-
-declare function GM_getValue<T>(key: string, defaultValue: T): T;
-declare function GM_setValue<T>(key: string, value: T): void;
+import type {} from '../types/gm';
+import {
+  ACCENT_VALUES,
+  DENSITY_VALUES,
+  FONT_SCALE_VALUES,
+  isValidDimension,
+  LAYOUT_VALUES,
+  MOTION_VALUES,
+  READER_VALUES,
+} from '../theme/dimensions';
+import { getThemeRuntime } from '../theme/runtime';
+import { DEFAULT_SITE_PREFERENCES, sanitizeSiteUrl } from '../sites/catalog';
 
 // Neutral default on purpose: the theme entry must call
 // `configureStorageNamespace(runtime.storagePrefix)` before reading storage, so
@@ -74,7 +85,85 @@ export const DEFAULT_SETTINGS: LdSettings = {
   blockedUsersLocal: [],
   mutedCategoryIds: [],
   pollUnreadSeconds: 60,
+  density: 'comfortable',
+  layoutMode: 'topbar',
+  readerMode: 'sheet',
+  motionProfile: 'silky',
+  accentPreset: 'theme',
+  fontScale: 'md',
+  siteLinks: {
+    customSites: [],
+    hiddenSiteIds: [],
+    pinnedSiteIds: [...DEFAULT_SITE_PREFERENCES.pinnedSiteIds],
+    siteOrder: [],
+    siteOverrides: {},
+  },
 };
+
+/** Effective defaults combining SDK defaults with the active theme's manifest defaults. */
+export function getDefaultSettings(): LdSettings {
+  const d = getThemeRuntime().defaults;
+  return {
+    ...DEFAULT_SETTINGS,
+    pinnedCategoryIds: [...DEFAULT_PINNED_CATEGORY_IDS],
+    density: isValidDimension(d?.density, DENSITY_VALUES, DEFAULT_SETTINGS.density),
+    layoutMode: isValidDimension(d?.layoutMode, LAYOUT_VALUES, DEFAULT_SETTINGS.layoutMode),
+    readerMode: isValidDimension(d?.readerMode, READER_VALUES, DEFAULT_SETTINGS.readerMode),
+    motionProfile: isValidDimension(d?.motionProfile, MOTION_VALUES, DEFAULT_SETTINGS.motionProfile),
+    accentPreset: isValidDimension(d?.accentPreset, ACCENT_VALUES, DEFAULT_SETTINGS.accentPreset),
+    fontScale: isValidDimension(d?.fontScale, FONT_SCALE_VALUES, DEFAULT_SETTINGS.fontScale),
+    siteLinks: {
+      customSites: [],
+      hiddenSiteIds: [],
+      pinnedSiteIds: [...DEFAULT_SITE_PREFERENCES.pinnedSiteIds],
+      siteOrder: [],
+      siteOverrides: {},
+    },
+  };
+}
+
+function normalizeSitePreferences(raw: unknown): LdSitePreferences {
+  if (!raw || typeof raw !== 'object') {
+    return {
+      customSites: [],
+      hiddenSiteIds: [],
+      pinnedSiteIds: [...DEFAULT_SITE_PREFERENCES.pinnedSiteIds],
+      siteOrder: [],
+      siteOverrides: {},
+    };
+  }
+  const obj = raw as Partial<LdSitePreferences>;
+  const customSites: LdSiteEntry[] = [];
+  if (Array.isArray(obj.customSites)) {
+    for (const item of obj.customSites) {
+      if (!item || typeof item.id !== 'string' || typeof item.name !== 'string') continue;
+      const cleanName = item.name.trim().slice(0, 32);
+      const safeUrl = sanitizeSiteUrl(item.url || '');
+      if (!cleanName || !safeUrl) continue;
+      customSites.push({
+        ...item,
+        name: cleanName,
+        url: safeUrl,
+        builtin: false,
+      });
+    }
+  }
+
+  return {
+    customSites,
+    hiddenSiteIds: Array.isArray(obj.hiddenSiteIds)
+      ? obj.hiddenSiteIds.filter((x): x is string => typeof x === 'string')
+      : [],
+    pinnedSiteIds: Array.isArray(obj.pinnedSiteIds)
+      ? obj.pinnedSiteIds.filter((x): x is string => typeof x === 'string')
+      : [...DEFAULT_SITE_PREFERENCES.pinnedSiteIds],
+    siteOrder: Array.isArray(obj.siteOrder)
+      ? obj.siteOrder.filter((x): x is string => typeof x === 'string')
+      : [],
+    siteOverrides:
+      obj.siteOverrides && typeof obj.siteOverrides === 'object' ? obj.siteOverrides : {},
+  };
+}
 
 function gmGet<T>(key: string, fallback: T): T {
   try {
@@ -115,17 +204,18 @@ function gmSet<T>(key: string, value: T): void {
 
 export function loadSettings(): LdSettings {
   if (memory.settings) return memory.settings;
+  const defaults = getDefaultSettings();
   const saved = gmGet<Partial<LdSettings>>(kSettings(), {});
   const theme: ThemeMode =
     saved.theme === 'light' || saved.theme === 'dark' || saved.theme === 'auto'
       ? saved.theme
-      : DEFAULT_SETTINGS.theme;
+      : defaults.theme;
   const exportMode: ExportMdMode =
     saved.defaultMdExportMode === 'op' ||
     saved.defaultMdExportMode === 'op-replies' ||
     saved.defaultMdExportMode === 'all'
       ? saved.defaultMdExportMode
-      : DEFAULT_SETTINGS.defaultMdExportMode;
+      : defaults.defaultMdExportMode;
 
   const pinnedCategoryIds = Array.isArray(saved.pinnedCategoryIds)
     ? saved.pinnedCategoryIds.map(Number).filter((n) => Number.isFinite(n) && n > 0)
@@ -136,7 +226,7 @@ export function loadSettings(): LdSettings {
     : [];
 
   const settings: LdSettings = {
-    ...DEFAULT_SETTINGS,
+    ...defaults,
     ...saved,
     theme,
     defaultMdExportMode: exportMode,
@@ -144,6 +234,13 @@ export function loadSettings(): LdSettings {
     keywordFilters,
     blockedUsersLocal: Array.isArray(saved.blockedUsersLocal) ? saved.blockedUsersLocal : [],
     mutedCategoryIds: Array.isArray(saved.mutedCategoryIds) ? saved.mutedCategoryIds : [],
+    density: isValidDimension(saved.density, DENSITY_VALUES, defaults.density),
+    layoutMode: isValidDimension(saved.layoutMode, LAYOUT_VALUES, defaults.layoutMode),
+    readerMode: isValidDimension(saved.readerMode, READER_VALUES, defaults.readerMode),
+    motionProfile: isValidDimension(saved.motionProfile, MOTION_VALUES, defaults.motionProfile),
+    accentPreset: isValidDimension(saved.accentPreset, ACCENT_VALUES, defaults.accentPreset),
+    fontScale: isValidDimension(saved.fontScale, FONT_SCALE_VALUES, defaults.fontScale),
+    siteLinks: normalizeSitePreferences(saved.siteLinks),
   };
   memory.settings = settings;
   return settings;
@@ -152,6 +249,51 @@ export function loadSettings(): LdSettings {
 export function saveSettings(next: LdSettings): void {
   memory.settings = next;
   gmSet(kSettings(), next);
+}
+
+/** Exports all user settings, custom sub-sites, filters & custom sticker packs as JSON. */
+export function exportThemeConfigJson(): string {
+  const runtime = getThemeRuntime();
+  const stickersKey = `${storagePrefix}_custom_stickers_v1`;
+  const customStickers = gmGet<unknown[]>(stickersKey, []);
+  return JSON.stringify(
+    {
+      schema: 'linuxdo-theme-backup',
+      version: 1,
+      themeId: runtime.id,
+      exportedAt: new Date().toISOString(),
+      settings: loadSettings(),
+      customStickers: Array.isArray(customStickers) ? customStickers : [],
+    },
+    null,
+    2
+  );
+}
+
+/** Validates and imports a backup JSON produced by `exportThemeConfigJson()`. */
+export function importThemeConfigJson(
+  rawJson: string
+): { ok: true; settings: LdSettings } | { ok: false; error: string } {
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = JSON.parse(rawJson) as Record<string, unknown>;
+  } catch {
+    return { ok: false, error: '配置文件不是合法的 JSON 格式' };
+  }
+  if (!parsed || typeof parsed !== 'object' || !parsed.settings || typeof parsed.settings !== 'object') {
+    return { ok: false, error: '缺少有效的 settings 配置字段' };
+  }
+  // Persist sanitized settings through the exact same normalizer as `loadSettings()`.
+  gmSet(kSettings(), parsed.settings);
+  memory.settings = undefined;
+  const normalized = loadSettings();
+  saveSettings(normalized);
+
+  if (Array.isArray(parsed.customStickers)) {
+    gmSet(`${storagePrefix}_custom_stickers_v1`, parsed.customStickers);
+  }
+  flushStorage();
+  return { ok: true, settings: normalized };
 }
 
 export interface ReadRecord {

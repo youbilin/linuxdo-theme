@@ -2,6 +2,7 @@ import { memo } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type {
   LdCategory,
+  LdCommunityPage,
   LdCurrentUser,
   LdFeedKind,
   LdSettings,
@@ -22,6 +23,7 @@ import {
   IconBookmark,
   IconChevronDown,
   IconCoins,
+  IconCompass,
   IconExternal,
   IconFlame,
   IconMessage,
@@ -43,7 +45,9 @@ interface TopBarProps {
   unreadCounts: LdUnreadCounts;
   chatUnreadCount: number;
   onSelectFeed: (kind: LdFeedKind, categoryId?: number | null) => void;
+  onOpenCommunityPage: (page: LdCommunityPage) => void;
   onOpenSpotlight: () => void;
+  onOpenSites: (anchorRect?: DOMRect) => void;
   onOpenComposer: () => void;
   onOpenChat: () => void;
   onOpenInbox: () => void;
@@ -64,7 +68,9 @@ export const TopBar = memo(function TopBar({
   unreadCounts,
   chatUnreadCount,
   onSelectFeed,
+  onOpenCommunityPage,
   onOpenSpotlight,
+  onOpenSites,
   onOpenComposer,
   onOpenChat,
   onOpenInbox,
@@ -80,6 +86,7 @@ export const TopBar = memo(function TopBar({
   const [myProfile, setMyProfile] = useState<LdUserProfile | null>(null);
   const megaBtnRef = useRef<HTMLButtonElement>(null);
   const accountBtnRef = useRef<HTMLButtonElement>(null);
+  const sitesBtnRef = useRef<HTMLButtonElement>(null);
   const [megaPos, setMegaPos] = useState<{ top: number; left: number }>({ top: 62, left: 200 });
   const [accountPos, setAccountPos] = useState<{ top: number; right: number }>({ top: 62, right: 16 });
 
@@ -167,37 +174,37 @@ export const TopBar = memo(function TopBar({
 
   return (
     <>
-      <div role="banner" class="ld-topbar">
-        <div class="ld-topbar-left">
+      <div role="banner" class="ld-apple-topbar" data-ld-part="topbar">
+        <div class="ld-apple-topbar-left">
           <button
             type="button"
-            class="ld-brand"
+            class="ld-apple-brand"
             title={`返回 ${runtime.brand.name} 最新话题`}
             onClick={() => onSelectFeed('latest', null)}
           >
             <img
-              class="ld-brand-logo"
+              class="ld-apple-brand-logo"
               src={runtime.brand.logoSmall}
               alt={runtime.brand.name}
               width={26}
               height={26}
             />
-            <span class="ld-brand-text">{runtime.brand.name}</span>
+            <span class="ld-apple-brand-text">{runtime.brand.name}</span>
           </button>
         </div>
 
-        <nav class="ld-nav-center" aria-label="主导航">
-          <div class="ld-seg-wrap">
+        <nav class="ld-apple-nav-center" aria-label="主导航">
+          <div class="ld-apple-seg-wrap">
             <button
               type="button"
-              class={`ld-seg-item ${feedKind === 'latest' ? 'is-active' : ''}`}
+              class={`ld-apple-seg-item ${feedKind === 'latest' ? 'is-active' : ''}`}
               onClick={() => onSelectFeed('latest', null)}
             >
               最新
             </button>
             <button
               type="button"
-              class={`ld-seg-item ${feedKind === 'top' ? 'is-active' : ''}`}
+              class={`ld-apple-seg-item ${feedKind === 'top' ? 'is-active' : ''}`}
               onClick={() => onSelectFeed('top', null)}
             >
               <IconFlame size={13} />
@@ -207,10 +214,10 @@ export const TopBar = memo(function TopBar({
               <button
                 key={cat.id}
                 type="button"
-                class={`ld-seg-item ${feedKind === 'category' && activeCategoryId === cat.id ? 'is-active' : ''}`}
+                class={`ld-apple-seg-item ${feedKind === 'category' && activeCategoryId === cat.id ? 'is-active' : ''}`}
                 onClick={() => onSelectFeed('category', cat.id)}
               >
-                <span class="ld-cat-dot" style={{ backgroundColor: `#${cat.color}` }} />
+                <span class="ld-apple-cat-dot" style={{ backgroundColor: `#${cat.color}` }} />
                 {cat.name}
               </button>
             ))}
@@ -219,34 +226,54 @@ export const TopBar = memo(function TopBar({
           <button
             ref={megaBtnRef}
             type="button"
-            class={`ld-more-btn ${megaOpen || isUnpinnedCategoryActive || feedKind === 'bookmarks' ? 'is-active' : ''}`}
+            class={`ld-apple-more-btn ${megaOpen || isUnpinnedCategoryActive || feedKind === 'bookmarks' ? 'is-active' : ''}`}
             onClick={toggleMega}
             title="全部版块与书签"
+            data-ld-part="more-button"
           >
             <span>{isUnpinnedCategoryActive && activeCatObj ? activeCatObj.name : feedKind === 'bookmarks' ? '书签' : '版块'}</span>
             <IconChevronDown size={13} />
           </button>
         </nav>
 
-        <div class="ld-topbar-right">
+        <div class="ld-apple-topbar-right">
           <button
             type="button"
-            class="ld-search-pill"
+            class="ld-apple-search-pill"
+            data-ld-part="spotlight-trigger"
             onClick={onOpenSpotlight}
             title="全局搜索 (⌘K 或 /)"
           >
             <IconSearch size={14} />
             <span>搜索</span>
-            <span class="ld-kbd">⌘K</span>
+            <span class="ld-apple-kbd">⌘K</span>
+          </button>
+
+          <button
+            ref={sitesBtnRef}
+            type="button"
+            class="ld-apple-chip-btn ld-apple-sites-trigger"
+            data-ld-part="site-launcher-trigger"
+            onClick={() => {
+              setMegaOpen(false);
+              setAccountOpen(false);
+              onOpenSites(sitesBtnRef.current?.getBoundingClientRect());
+            }}
+            title="LINUX DO 生态子站与自定义跳转"
+            aria-label="生态子站与自定义跳转"
+          >
+            <IconCompass size={14} />
+            <span>子站</span>
           </button>
 
           {user && (
             <button
               type="button"
-              class="ld-chip-btn"
+              class="ld-apple-chip-btn ld-apple-ldc-trigger"
               style={{ height: '32px', padding: '0 10px', gap: '5px' }}
               onClick={() => onOpenEcosystem('credit')}
               title="LDC 积分钱包与转账 (credit.linux.do)"
+              aria-label="LDC 积分钱包"
             >
               <IconCoins size={14} />
               <span>LDC</span>
@@ -256,7 +283,7 @@ export const TopBar = memo(function TopBar({
           {user && user.can_create_topic && (
             <button
               type="button"
-              class="ld-icon-btn is-primary"
+              class="ld-apple-icon-btn is-primary"
               onClick={onOpenComposer}
               title="发布新话题"
               aria-label="发布新话题"
@@ -268,14 +295,15 @@ export const TopBar = memo(function TopBar({
           {user && (
             <button
               type="button"
-              class="ld-icon-btn"
+              class="ld-apple-icon-btn"
               onClick={onOpenChat}
               title="实时聊天 (Chat)"
               aria-label="实时聊天"
+              data-ld-part="chat-trigger"
             >
               <IconMessage size={16} />
               {chatUnreadCount > 0 && (
-                <span class="ld-badge-dot ld-num">
+                <span class="ld-apple-badge-dot ld-apple-num">
                   {chatUnreadCount > 99 ? '99+' : chatUnreadCount}
                 </span>
               )}
@@ -285,14 +313,14 @@ export const TopBar = memo(function TopBar({
           {user && (
             <button
               type="button"
-              class="ld-icon-btn"
+              class="ld-apple-icon-btn"
               onClick={onOpenInbox}
               title="通知与私信"
               aria-label="通知与私信"
             >
               <IconBell size={16} />
               {unreadCounts.all > 0 && (
-                <span class="ld-badge-dot ld-num">
+                <span class="ld-apple-badge-dot ld-apple-num">
                   {unreadCounts.all > 99 ? '99+' : unreadCounts.all}
                 </span>
               )}
@@ -301,7 +329,7 @@ export const TopBar = memo(function TopBar({
 
           <button
             type="button"
-            class="ld-icon-btn"
+            class="ld-apple-icon-btn"
             onClick={onToggleTheme}
             title={resolvedTheme === 'dark' ? '切换浅色模式' : '切换深色模式'}
             aria-label="切换明暗主题"
@@ -311,10 +339,11 @@ export const TopBar = memo(function TopBar({
 
           <button
             type="button"
-            class="ld-icon-btn"
-            onClick={onOpenSettings}
+            class="ld-apple-icon-btn"
+              onClick={onOpenSettings}
             title="偏好设置"
             aria-label="偏好设置"
+            data-ld-part="settings-trigger"
           >
             <IconSettings size={16} />
           </button>
@@ -323,12 +352,13 @@ export const TopBar = memo(function TopBar({
             <button
               ref={accountBtnRef}
               type="button"
-              class="ld-user-pill"
+              class="ld-apple-user-pill"
               onClick={toggleAccount}
               title={`@${user.username}`}
+              data-ld-part="account-button"
             >
               <img
-                class="ld-avatar"
+                class="ld-apple-avatar"
                 src={resolveAvatarUrl(user.avatar_template, 64)}
                 alt={user.username}
                 width={26}
@@ -336,7 +366,7 @@ export const TopBar = memo(function TopBar({
               />
               {settings.showTopBarTrustLevel && tl && (
                 <span
-                  class={`ld-tl-badge is-${tl.tone}`}
+                  class={`ld-apple-tl-badge is-${tl.tone}`}
                   title="查看社区等级升级进度 (connect.linux.do)"
                   onClick={(e) => {
                     e.stopPropagation();
@@ -349,7 +379,7 @@ export const TopBar = memo(function TopBar({
               )}
             </button>
           ) : (
-            <a class="ld-btn ld-btn-primary ld-btn-sm" href="/login">
+            <a class="ld-apple-btn ld-apple-btn-primary ld-apple-btn-sm" href="/login">
               登录
             </a>
           )}
@@ -359,57 +389,119 @@ export const TopBar = memo(function TopBar({
       {/* Category Mega Menu Popover */}
       {megaOpen && (
         <>
-          <div class="ld-popover-backdrop" onClick={() => setMegaOpen(false)} />
+          <div class="ld-apple-popover-backdrop" onClick={() => setMegaOpen(false)} />
           <div
-            class="ld-popover ld-mega-popover"
+            class="ld-apple-popover ld-apple-mega-popover"
+            data-ld-part="category-menu"
             style={{ top: `${megaPos.top}px`, left: `${megaPos.left}px` }}
           >
-            {user && (
-              <div style={{ display: 'flex', gap: '6px', marginBottom: '10px' }}>
-                <button
-                  type="button"
-                  class={`ld-chip-btn ${feedKind === 'bookmarks' ? 'is-active' : ''}`}
-                  onClick={() => {
-                    setMegaOpen(false);
-                    onSelectFeed('bookmarks', null);
-                  }}
-                >
-                  <IconBookmark size={13} />
-                  我的书签
-                </button>
-                <button
-                  type="button"
-                  class="ld-chip-btn"
-                  onClick={() => {
-                    setMegaOpen(false);
-                    onOpenChat();
-                  }}
-                >
-                  <IconMessage size={13} />
-                  实时聊天
-                </button>
-              </div>
-            )}
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '10px' }}>
+              <button
+                type="button"
+                class={`ld-apple-chip-btn ${feedKind === 'hot' ? 'is-active' : ''}`}
+                onClick={() => {
+                  setMegaOpen(false);
+                  onSelectFeed('hot', null);
+                }}
+              >
+                热议
+              </button>
+              <button
+                type="button"
+                class={`ld-apple-chip-btn ${feedKind === 'new' ? 'is-active' : ''}`}
+                onClick={() => {
+                  setMegaOpen(false);
+                  onSelectFeed('new', null);
+                }}
+              >
+                新帖
+              </button>
+              {user && (
+                <>
+                  <button
+                    type="button"
+                    class={`ld-apple-chip-btn ${feedKind === 'unread' ? 'is-active' : ''}`}
+                    onClick={() => {
+                      setMegaOpen(false);
+                      onSelectFeed('unread', null);
+                    }}
+                  >
+                    未读
+                  </button>
+                  <button
+                    type="button"
+                    class={`ld-apple-chip-btn ${feedKind === 'bookmarks' ? 'is-active' : ''}`}
+                    onClick={() => {
+                      setMegaOpen(false);
+                      onSelectFeed('bookmarks', null);
+                    }}
+                  >
+                    <IconBookmark size={13} />
+                    书签
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                class="ld-apple-chip-btn"
+                onClick={() => {
+                  setMegaOpen(false);
+                  onOpenCommunityPage('apps');
+                }}
+              >
+                应用广场
+              </button>
+              <button
+                type="button"
+                class="ld-apple-chip-btn"
+                onClick={() => {
+                  setMegaOpen(false);
+                  onOpenCommunityPage('leaderboard');
+                }}
+              >
+                排行榜
+              </button>
+              <button
+                type="button"
+                class="ld-apple-chip-btn"
+                onClick={() => {
+                  setMegaOpen(false);
+                  onOpenCommunityPage('badges');
+                }}
+              >
+                徽章
+              </button>
+              <button
+                type="button"
+                class="ld-apple-chip-btn"
+                onClick={() => {
+                  setMegaOpen(false);
+                  onOpenCommunityPage('tags');
+                }}
+              >
+                标签墙
+              </button>
+            </div>
 
-            <div class="ld-mega-grid">
+            <div class="ld-apple-mega-grid">
               {categoryTree.map(({ parent, children }) => (
                 <div
                   key={parent.id}
-                  class={`ld-mega-cat ${feedKind === 'category' && activeCategoryId === parent.id ? 'is-active' : ''}`}
+                  class={`ld-apple-mega-cat ${feedKind === 'category' && activeCategoryId === parent.id ? 'is-active' : ''}`}
                 >
                   <button
                     type="button"
-                    class="ld-mega-cat-head"
+                    class="ld-apple-mega-cat-head"
                     onClick={() => {
                       setMegaOpen(false);
                       onSelectFeed('category', parent.id);
                     }}
                   >
-                    <span class="ld-cat-dot" style={{ backgroundColor: `#${parent.color}` }} />
+                    <span class="ld-apple-cat-dot" style={{ backgroundColor: `#${parent.color}` }} />
                     <span>{parent.name}</span>
                     {parent.topic_count > 0 && (
                       <span
-                        class="ld-num"
+                        class="ld-apple-num"
                         style={{
                           marginLeft: 'auto',
                           fontSize: '11px',
@@ -422,7 +514,7 @@ export const TopBar = memo(function TopBar({
                     )}
                   </button>
                   {parent.description_text && (
-                    <div class="ld-mega-cat-desc">{parent.description_text}</div>
+                    <div class="ld-apple-mega-cat-desc">{parent.description_text}</div>
                   )}
                   {children.length > 0 && (
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '4px' }}>
@@ -430,7 +522,7 @@ export const TopBar = memo(function TopBar({
                         <button
                           key={sub.id}
                           type="button"
-                          class={`ld-tag-pill ${feedKind === 'category' && activeCategoryId === sub.id ? 'is-active' : ''}`}
+                          class={`ld-apple-tag-pill ${feedKind === 'category' && activeCategoryId === sub.id ? 'is-active' : ''}`}
                           onClick={() => {
                             setMegaOpen(false);
                             onSelectFeed('category', sub.id);
@@ -451,16 +543,17 @@ export const TopBar = memo(function TopBar({
       {/* Account Popover */}
       {accountOpen && user && (
         <>
-          <div class="ld-popover-backdrop" onClick={() => setAccountOpen(false)} />
+          <div class="ld-apple-popover-backdrop" onClick={() => setAccountOpen(false)} />
           <div
-            class="ld-popover ld-account-popover"
+            class="ld-apple-popover ld-apple-account-popover"
             role="menu"
             aria-label="账号菜单"
+            data-ld-part="account-menu"
             style={{ top: `${accountPos.top}px`, right: `${accountPos.right}px`, width: '276px' }}
           >
-            <div class="ld-account-head">
+            <div class="ld-apple-account-head">
               <img
-                class="ld-avatar"
+                class="ld-apple-avatar"
                 src={resolveAvatarUrl(user.avatar_template, 96)}
                 alt={user.username}
                 width={42}
@@ -478,7 +571,7 @@ export const TopBar = memo(function TopBar({
                   >
                     {user.name || user.username}
                   </strong>
-                  {tl && <span class={`ld-tl-badge is-${tl.tone}`}>{tl.short}</span>}
+                  {tl && <span class={`ld-apple-tl-badge is-${tl.tone}`}>{tl.short}</span>}
                 </div>
                 <div style={{ fontSize: '12px', color: 'var(--ld-text-tertiary)' }}>
                   @{user.username}
@@ -487,17 +580,17 @@ export const TopBar = memo(function TopBar({
             </div>
 
             {myProfile?.summary && (
-              <div class="ld-account-stats">
-                <div class="ld-mini-stat">
-                  <strong class="ld-num">{myProfile.summary.days_visited}</strong>
+              <div class="ld-apple-account-stats">
+                <div class="ld-apple-mini-stat">
+                  <strong class="ld-apple-num">{myProfile.summary.days_visited}</strong>
                   <span>访问天数</span>
                 </div>
-                <div class="ld-mini-stat">
-                  <strong class="ld-num">{formatCompactCount(myProfile.summary.posts_read_count)}</strong>
+                <div class="ld-apple-mini-stat">
+                  <strong class="ld-apple-num">{formatCompactCount(myProfile.summary.posts_read_count)}</strong>
                   <span>已读帖</span>
                 </div>
-                <div class="ld-mini-stat">
-                  <strong class="ld-num">{formatReadDuration(myProfile.summary.time_read)}</strong>
+                <div class="ld-apple-mini-stat">
+                  <strong class="ld-apple-num">{formatReadDuration(myProfile.summary.time_read)}</strong>
                   <span>阅读时长</span>
                 </div>
               </div>
@@ -505,28 +598,28 @@ export const TopBar = memo(function TopBar({
 
             <button
               type="button"
-              class="ld-menu-item"
+              class="ld-apple-menu-item"
               onClick={() => {
                 setAccountOpen(false);
                 onOpenEcosystem('connect');
               }}
             >
-              <span class="ld-menu-item-left">
+              <span class="ld-apple-menu-item-left">
                 <IconAward size={15} />
                 社区等级进度 (Connect)
               </span>
-              {tl && <span class={`ld-tl-badge is-${tl.tone}`}>{tl.short}</span>}
+              {tl && <span class={`ld-apple-tl-badge is-${tl.tone}`}>{tl.short}</span>}
             </button>
 
             <button
               type="button"
-              class="ld-menu-item"
+              class="ld-apple-menu-item"
               onClick={() => {
                 setAccountOpen(false);
                 onOpenEcosystem('credit');
               }}
             >
-              <span class="ld-menu-item-left">
+              <span class="ld-apple-menu-item-left">
                 <IconCoins size={15} />
                 LDC 积分与转账 (Credit)
               </span>
@@ -534,13 +627,13 @@ export const TopBar = memo(function TopBar({
 
             <button
               type="button"
-              class="ld-menu-item"
+              class="ld-apple-menu-item"
               onClick={() => {
                 setAccountOpen(false);
                 onOpenProfile(user.username);
               }}
             >
-              <span class="ld-menu-item-left">
+              <span class="ld-apple-menu-item-left">
                 <IconUser size={15} />
                 我的个人主页
               </span>
@@ -548,38 +641,38 @@ export const TopBar = memo(function TopBar({
 
             <button
               type="button"
-              class="ld-menu-item"
+              class="ld-apple-menu-item"
               onClick={() => {
                 setAccountOpen(false);
                 onSelectFeed('bookmarks', null);
               }}
             >
-              <span class="ld-menu-item-left">
+              <span class="ld-apple-menu-item-left">
                 <IconBookmark size={15} />
                 我的书签
               </span>
             </button>
 
-            <a class="ld-menu-item" href="/my/preferences">
-              <span class="ld-menu-item-left">
+            <a class="ld-apple-menu-item" href="/my/preferences">
+              <span class="ld-apple-menu-item-left">
                 <IconSettings size={15} />
                 原生账号偏好
               </span>
               <IconExternal size={13} />
             </a>
 
-            <div class="ld-menu-divider" />
+            <div class="ld-apple-menu-divider" />
 
             <button
               type="button"
-              class="ld-menu-item is-danger"
+              class="ld-apple-menu-item is-danger"
               onClick={() => {
                 setAccountOpen(false);
                 onDisableTheme();
               }}
             >
               <span>切回原版 Discourse</span>
-              <span class="ld-kbd">Alt+Shift+O</span>
+              <span class="ld-apple-kbd">Alt+Shift+O</span>
             </button>
           </div>
         </>

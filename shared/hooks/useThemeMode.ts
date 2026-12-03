@@ -2,12 +2,15 @@ import { useEffect, useState } from 'preact/hooks';
 import type { LdSettings } from '../types/discourse';
 import { resolveTheme } from '../router/routes';
 import { configureCacheMode } from '../services/discourse-api';
+import { themeRootElement } from '../theme/dom';
 
 /**
- * Keeps three pieces of global chrome in sync with settings:
+ * Keeps global chrome and multi-dimensional runtime attributes in sync:
  *   1. `data-ld-theme` on <html> (pre-paint background + scrollbar colors)
  *   2. the resolved light/dark value handed to the app shell
  *   3. `ld-low-memory` for the no-blur / no-shadow mode
+ *   4. runtime dimensions (`data-density`, `data-motion`, `data-accent`,
+ *      `data-font-scale`, `data-layout`, `data-reader-mode`)
  *
  * The media query listener only exists while the mode is `auto`, so switching
  * to an explicit theme cannot leave a stale listener behind.
@@ -32,6 +35,24 @@ export function useThemeMode(settings: LdSettings): 'light' | 'dark' {
     configureCacheMode(Boolean(settings.lowMemoryMode));
     document.documentElement.classList.toggle('ld-low-memory', Boolean(settings.lowMemoryMode));
   }, [settings.lowMemoryMode]);
+
+  useEffect(() => {
+    const root = themeRootElement();
+    if (!root) return;
+    root.setAttribute('data-density', settings.density);
+    root.setAttribute('data-layout', settings.layoutMode);
+    root.setAttribute('data-reader-mode', settings.readerMode);
+    root.setAttribute('data-motion', settings.motionProfile);
+    root.setAttribute('data-accent', settings.accentPreset);
+    root.setAttribute('data-font-scale', settings.fontScale);
+  }, [
+    settings.density,
+    settings.layoutMode,
+    settings.readerMode,
+    settings.motionProfile,
+    settings.accentPreset,
+    settings.fontScale,
+  ]);
 
   return resolved;
 }

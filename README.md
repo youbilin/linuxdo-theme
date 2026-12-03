@@ -10,6 +10,7 @@
 | 主题 | 风格定位 | 一键安装（油猴） | 详细文档 |
 | --- | --- | --- | --- |
 | **LINUX DO Apple UI** | macOS / iPadOS Liquid Glass · Ceramic Light & Obsidian Dark · 右侧悬浮阅读纸张 | [GitHub Raw 直装](https://raw.githubusercontent.com/youbilin/linuxdo-theme/main/themes/apple-ui/dist/linuxdo-apple-ui.user.js) · [jsDelivr 镜像](https://cdn.jsdelivr.net/gh/youbilin/linuxdo-theme@main/themes/apple-ui/dist/linuxdo-apple-ui.user.js) | [查看文档](themes/apple-ui/README.md) |
+| **LINUX DO Paper Reader** | Editorial 暖纸张阅读风 · 左侧导航/双栏分屏 · 轻量化极速壳层 | [GitHub Raw 直装](https://raw.githubusercontent.com/youbilin/linuxdo-theme/main/themes/paper-reader/dist/linuxdo-paper-reader.user.js) · [jsDelivr 镜像](https://cdn.jsdelivr.net/gh/youbilin/linuxdo-theme@main/themes/paper-reader/dist/linuxdo-paper-reader.user.js) | [查看文档](themes/paper-reader/README.md) |
 
 ---
 
@@ -80,11 +81,14 @@ npm run check
 # 脚手架自检（真跑一遍 theme:create → typecheck → build → check，然后清理）
 npm run check:scaffold
 
+# 验收脚本自检（证明断言会失败、blocked 不会被算成通过、空测量判为失败）
+npm run check:harness
+
 # 类型检查 / 构建全部主题（自动发现 themes/*/theme.json）
 npm run typecheck
 npm run build
 
-# 一次跑完契约 + 脚手架 + 类型 + 构建
+# 一次跑完契约 + 验收自检 + 脚手架 + 类型 + 构建
 npm run verify
 
 # 只处理某个主题
@@ -103,17 +107,43 @@ npm run dev:theme -- apple-ui
   --remote-debugging-port=9222 "https://linux.do/login"
 ```
 
-然后把构建产物注入这个页面，做几何/交互/无障碍三层验收：
+一条命令跑完三层验收并给出结论（失败即非 0 退出，可直接当门禁用）：
 
 ```bash
-npm run dev:inject -- --theme=apple-ui            # 挂载状态、几何、控制台错误
-npm run dev:smoke  -- --theme=apple-ui            # 真实点击：话题/浮层/深色/手机宽度
-npm run dev:a11y   -- --theme=apple-ui            # 对比度、焦点陷阱、Tab 逃逸
+npm run verify:browser -- --theme=apple-ui
 ```
 
-三个脚本都直接连接 `http://localhost:9222`，在页面内执行产物（产物只探测
-`typeof GM_*`，无油猴时回落到 localStorage + fetch），因此能在真实登录态下
-调用真实接口。
+```text
+[verify:browser] apple-ui v1.4.0
+  检查                    结果        通过      耗时
+  挂载与几何                 ✓ pass    15      3.9s
+  交互与响应式                ✓ pass    27      19.1s
+  对比度与焦点                ✓ pass    17      9.6s
+
+[verify:browser] 通过 — 59 项检查通过，0 个脚本失败，0 个被阻塞
+```
+
+也可以单独跑其中一层：
+
+```bash
+npm run dev:inject -- --theme=apple-ui            # 挂载、几何、原生壳层让位、控制台错误、截图
+npm run dev:smoke  -- --theme=apple-ui            # 真实点击：话题/版块/设置/搜索/聊天/深色/手机宽度
+npm run dev:a11y   -- --theme=apple-ui            # 全量文本对比度、焦点陷阱、Tab 逃逸、dialog 可访问名
+```
+
+验收结论分四种状态，语义严格区分：
+
+| 状态 | 含义 | 退出码 |
+| --- | --- | --- |
+| `pass` | 真实测到并且达标 | 0 |
+| `fail` | 主题有问题 | 1 |
+| `blocked` | 环境无法回答（429 限流、Cloudflare 挑战、未登录），**不算通过** | 1 |
+| `skip` | 该主题没有实现这个能力（如脚手架不带搜索浮层），无从验证 | 0 |
+
+三个脚本都通过 `data-ld-part` 语义锚点 + 主题自身 `classPrefix` 定位节点，改类名不会让验收失效；连接的是你手动启动的 Chrome，脚本只 attach 不 close，登录态不会被打断。产物只探测
+`typeof GM_*`，无油猴时回落到 localStorage + fetch，因此能在真实登录态下调用真实接口。
+
+> 验收脚本自身也有自检：`npm run check:harness` 会证明「断言失败会让退出码非 0」「blocked 不会被算成通过」「空测量判为失败」，避免再出现"报告全绿但什么都没测到"。
 
 构建产物输出至 `themes/<id>/dist/*.user.js`（Apple UI 为 `themes/apple-ui/dist/linuxdo-apple-ui.user.js`），可直接拖拽至 Tampermonkey / Violentmonkey 安装测试。构建脚本会按 `theme.json.build.budget` 检查 raw / gzip 体积，超预算直接失败。
 
@@ -121,10 +151,12 @@ npm run dev:a11y   -- --theme=apple-ui            # 对比度、焦点陷阱、T
 
 ```bash
 npm run theme:create -- aurora "Aurora Glass"
+npm run theme:create -- aurora "Aurora Glass" --prefix=ld-aurora --verify  # 自定义前缀并自动校验构建
+npm run theme:create -- aurora "Aurora Glass" --dry-run                     # 仅预演不落盘
 npm run dev:theme -- aurora
 ```
 
-脚手架会生成 `theme.json`、Vite 配置、入口、可运行的论坛壳层（真实列表 + 深链路由 + 阅读浮层 + 焦点陷阱）与样式骨架；主题会被构建、类型检查与 CI 自动发现，不需要改根脚本。生成前会校验 id 格式、前缀冲突与占位符替换结果，失败不落盘。详见 [主题开发指南](docs/THEME-AUTHORING.md)。
+脚手架会先在内存中完成全部渲染与校验（id 格式、保留名、前缀/挂载点冲突、占位符残留、`theme.json` 合法性），任何失败都不会写入磁盘；生成的可运行论坛壳层开箱包含真实列表、设置驱动过滤、深链与浏览器前进/后退、长话题楼层跳转、正文代码复制折叠、焦点陷阱、CSS HMR 热替换以及 `SettingsPanel`。主题会被构建、类型检查与 CI 自动发现，不需要改根脚本。详见 [主题开发指南](docs/THEME-AUTHORING.md)。
 
 ---
 
@@ -153,6 +185,12 @@ Linuxdo-theme/
 │     ├─ dist/linuxdo-apple-ui.user.js
 │     ├─ theme.json           # 版本 / 运行时 / 油猴元数据唯一来源
 │     └─ README.md
+├─ miniapps/
+│  └─ skin-lab/               # Discourse 小程序：皮肤打样台（换肤 / 调参 / 导出 CSS）
+│     ├─ src/                 # 舞台、皮肤卡、滑杆、token、对比度、三种导出
+│     ├─ public/data/         # 包内皮肤清单（构建进 ZIP 的 assets）
+│     ├─ scripts/             # SDK pack 打包 + 解包测试页
+│     └─ test/                # mock SDK harness 与 playwright 探针
 ├─ build/theme-vite.ts        # 从 theme.json 生成 vite-plugin-monkey 配置
 ├─ scripts/                   # 主题发现、构建、类型检查、脚手架、架构检查、
 │                             #   脚手架自检、浏览器验收

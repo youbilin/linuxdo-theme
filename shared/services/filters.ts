@@ -76,6 +76,10 @@ export function validateKeywordPattern(pattern: string, isRegex: boolean): strin
   if (!trimmed) return '请输入关键词';
   if (trimmed.length > 200) return '关键词过长（最多 200 字符）';
   if (isRegex) {
+    // Reject obvious nested quantifiers like `(a+)+` that cause catastrophic ReDoS backtracking.
+    if (/\([^)]*[+*][^)]*\)[+*{]/.test(trimmed)) {
+      return '正则表达式存在嵌套量词风险，请简化表达式';
+    }
     try {
       new RegExp(trimmed, 'i');
     } catch (err) {

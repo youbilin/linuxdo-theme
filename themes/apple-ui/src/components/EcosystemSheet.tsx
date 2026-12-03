@@ -222,23 +222,23 @@ export function EcosystemSheet({
   const isLoading = tab === 'credit' ? creditLoading : connectLoading;
   const externalUrl = tab === 'credit' ? 'https://credit.linux.do/home' : 'https://connect.linux.do/';
 
-  const panelRef = useFocusTrap<HTMLDivElement>(true, { initialFocus: '.ld-icon-btn' });
+  const panelRef = useFocusTrap<HTMLDivElement>(true, { initialFocus: '.ld-apple-icon-btn' });
 
   return (
-    <div class="ld-sheet-layer is-open">
-      <div class="ld-sheet-scrim" onClick={onClose} />
-      <div ref={panelRef} class="ld-sheet-panel is-medium" role="dialog" aria-modal="true" aria-label="LINUX DO 社区生态">
-        <div class="ld-sheet-header">
-          <div class="ld-sheet-header-left">
-            <button type="button" class="ld-icon-btn" onClick={onClose} aria-label="关闭">
+    <div class="ld-apple-sheet-layer is-open">
+      <div class="ld-apple-sheet-scrim" onClick={onClose} />
+      <div ref={panelRef} class="ld-apple-sheet-panel is-medium" role="dialog" aria-modal="true" aria-label="LINUX DO 社区生态">
+        <div class="ld-apple-sheet-header">
+          <div class="ld-apple-sheet-header-left">
+            <button type="button" class="ld-apple-icon-btn" onClick={onClose} aria-label="关闭">
               <IconClose size={17} />
             </button>
-            <div class="ld-seg-inline" role="tablist">
+            <div class="ld-apple-seg-inline" role="tablist">
               <button
                 type="button"
                 role="tab"
                 aria-selected={tab === 'credit'}
-                class={`ld-seg-inline-btn ${tab === 'credit' ? 'is-active' : ''}`}
+                class={`ld-apple-seg-inline-btn ${tab === 'credit' ? 'is-active' : ''}`}
                 onClick={() => setTab('credit')}
               >
                 <IconCoins size={13} />
@@ -248,7 +248,7 @@ export function EcosystemSheet({
                 type="button"
                 role="tab"
                 aria-selected={tab === 'connect'}
-                class={`ld-seg-inline-btn ${tab === 'connect' ? 'is-active' : ''}`}
+                class={`ld-apple-seg-inline-btn ${tab === 'connect' ? 'is-active' : ''}`}
                 onClick={() => setTab('connect')}
               >
                 <IconAward size={13} />
@@ -257,17 +257,17 @@ export function EcosystemSheet({
             </div>
           </div>
 
-          <div class="ld-sheet-header-right">
+          <div class="ld-apple-sheet-header-right">
             <button
               type="button"
-              class={`ld-icon-btn ${isLoading ? 'is-spinning' : ''}`}
+              class={`ld-apple-icon-btn ${isLoading ? 'is-spinning' : ''}`}
               onClick={() => (tab === 'credit' ? void loadCredit(true) : void loadConnect(true))}
               title="刷新数据"
             >
               <IconRefresh size={15} />
             </button>
             <a
-              class="ld-icon-btn"
+              class="ld-apple-icon-btn"
               href={externalUrl}
               target="_blank"
               rel="noopener noreferrer"
@@ -278,29 +278,29 @@ export function EcosystemSheet({
           </div>
         </div>
 
-        <div class="ld-sheet-scroll" style={{ padding: '18px 22px 32px' }}>
+        <div class="ld-apple-sheet-scroll" style={{ padding: '18px 22px 32px' }}>
           {/* ── TAB 1: LDC CREDIT ──────────────────────────────────────── */}
           {tab === 'credit' && (
-            <div class="ld-eco-stack">
+            <div class="ld-apple-eco-stack">
               {creditLoading && !credit ? (
                 <>
-                  <div class="ld-skel" style={{ height: '108px', borderRadius: '16px' }} />
-                  <div class="ld-skel" style={{ height: '130px', borderRadius: '16px' }} />
-                  <div class="ld-skel" style={{ height: '210px', borderRadius: '16px' }} />
+                  <div class="ld-apple-skel" style={{ height: '108px', borderRadius: '16px' }} />
+                  <div class="ld-apple-skel" style={{ height: '130px', borderRadius: '16px' }} />
+                  <div class="ld-apple-skel" style={{ height: '210px', borderRadius: '16px' }} />
                 </>
               ) : credit && !credit.loggedIn ? (
                 <>
                   {credit.gamificationScore !== null && (
-                    <div class="ld-eco-card">
-                      <div class="ld-eco-card-label">Leaderboard 点数</div>
-                      <div class="ld-eco-hero-val ld-num">
+                    <div class="ld-apple-eco-card">
+                      <div class="ld-apple-eco-card-label">Leaderboard 点数</div>
+                      <div class="ld-apple-eco-hero-val ld-apple-num">
                         {credit.gamificationScore.toLocaleString('en-US')}
                       </div>
-                      <div class="ld-eco-sub">来自 LINUX DO 社区声望排行榜</div>
+                      <div class="ld-apple-eco-sub">来自 LINUX DO 社区声望排行榜</div>
                     </div>
                   )}
 
-                  <div class="ld-eco-card ld-empty" style={{ padding: '32px 20px' }}>
+                  <div class="ld-apple-eco-card ld-apple-empty" style={{ padding: '32px 20px' }}>
                     <IconCoins size={28} />
                     <strong style={{ fontSize: '15px', color: 'var(--ld-text-primary)' }}>
                       尚未登录 LINUX DO Credit
@@ -310,7 +310,7 @@ export function EcosystemSheet({
                     </div>
                     <div style={{ display: 'flex', gap: '8px', marginTop: '6px' }}>
                       <a
-                        class="ld-btn ld-btn-primary"
+                        class="ld-apple-btn ld-apple-btn-primary"
                         href="https://credit.linux.do/login?callbackUrl=%2Fhome"
                         target="_blank"
                         rel="noopener noreferrer"
@@ -320,7 +320,7 @@ export function EcosystemSheet({
                       </a>
                       <button
                         type="button"
-                        class="ld-btn ld-btn-secondary"
+                        class="ld-apple-btn ld-apple-btn-secondary"
                         onClick={() => void loadCredit(true)}
                       >
                         已完成登录，刷新
@@ -331,47 +331,47 @@ export function EcosystemSheet({
               ) : credit?.user ? (
                 <>
                   {/* Top 3 KPI Cards */}
-                  <div class="ld-eco-kpi-grid">
-                    <div class="ld-eco-card">
-                      <div class="ld-eco-card-label">当前余额</div>
-                      <div class="ld-eco-hero-val ld-num" style={{ color: 'var(--ld-accent)' }}>
+                  <div class="ld-apple-eco-kpi-grid">
+                    <div class="ld-apple-eco-card">
+                      <div class="ld-apple-eco-card-label">当前余额</div>
+                      <div class="ld-apple-eco-hero-val ld-apple-num" style={{ color: 'var(--ld-accent)' }}>
                         {fmtMoney(credit.user.available_balance)}
-                        <span class="ld-eco-unit">LDC</span>
+                        <span class="ld-apple-eco-unit">LDC</span>
                       </div>
-                      <div class="ld-eco-sub">
+                      <div class="ld-apple-eco-sub">
                         {parseFloat(credit.user.pending_balance) > 0
                           ? `未来在途 ${fmtMoney(credit.user.pending_balance)} LDC`
                           : `支付等级 · ${fmtPayLevel(credit.user.pay_level)}`}
                       </div>
                     </div>
 
-                    <div class="ld-eco-card">
-                      <div class="ld-eco-card-label">今日剩余额度</div>
-                      <div class="ld-eco-hero-val ld-num">
+                    <div class="ld-apple-eco-card">
+                      <div class="ld-apple-eco-card-label">今日剩余额度</div>
+                      <div class="ld-apple-eco-hero-val ld-apple-num">
                         {parseFloat(credit.user.remain_quota) < 0 ? (
                           '无限制'
                         ) : (
                           <>
                             {fmtMoney(credit.user.remain_quota)}
-                            <span class="ld-eco-unit">LDC</span>
+                            <span class="ld-apple-eco-unit">LDC</span>
                           </>
                         )}
                       </div>
-                      <div class="ld-eco-sub">
+                      <div class="ld-apple-eco-sub">
                         {credit.user.daily_limit && credit.user.daily_limit > 0
                           ? `每日上限 ${credit.user.daily_limit} LDC`
                           : '每日 0 点自动重置'}
                       </div>
                     </div>
 
-                    <div class="ld-eco-card">
-                      <div class="ld-eco-card-label">Leaderboard 点数</div>
-                      <div class="ld-eco-hero-val ld-num">
+                    <div class="ld-apple-eco-card">
+                      <div class="ld-apple-eco-card-label">Leaderboard 点数</div>
+                      <div class="ld-apple-eco-hero-val ld-apple-num">
                         {credit.gamificationScore !== null
                           ? credit.gamificationScore.toLocaleString('en-US')
                           : fmtMoney(credit.user.community_balance)}
                       </div>
-                      <div class="ld-eco-sub">
+                      <div class="ld-apple-eco-sub">
                         {credit.myRank?.rank
                           ? `LDC 榜单第 #${credit.myRank.rank} 名`
                           : `社区基准 ${fmtMoney(credit.user.community_balance)}`}
@@ -380,55 +380,55 @@ export function EcosystemSheet({
                   </div>
 
                   {/* Income & Expense Statistics */}
-                  <div class="ld-eco-card">
-                    <div class="ld-eco-section-head">
+                  <div class="ld-apple-eco-card">
+                    <div class="ld-apple-eco-section-head">
                       <strong>收支统计</strong>
-                      <span class="ld-eco-sub">累计 + 近 7 日趋势</span>
+                      <span class="ld-apple-eco-sub">累计 + 近 7 日趋势</span>
                     </div>
 
-                    <div class="ld-eco-stat-split">
-                      <div class="ld-eco-stat-box is-income">
-                        <span class="ld-eco-card-label">收入统计</span>
-                        <strong class="ld-num">+{fmtMoney(statsSummary.totalIncome)} LDC</strong>
-                        <span class="ld-eco-sub ld-num">
+                    <div class="ld-apple-eco-stat-split">
+                      <div class="ld-apple-eco-stat-box is-income">
+                        <span class="ld-apple-eco-card-label">收入统计</span>
+                        <strong class="ld-apple-num">+{fmtMoney(statsSummary.totalIncome)} LDC</strong>
+                        <span class="ld-apple-eco-sub ld-apple-num">
                           近 7 日 +{fmtMoney(statsSummary.income7d)} LDC
                         </span>
                       </div>
 
-                      <div class="ld-eco-stat-box is-expense">
-                        <span class="ld-eco-card-label">支出统计</span>
-                        <strong class="ld-num">-{fmtMoney(statsSummary.totalExpense)} LDC</strong>
-                        <span class="ld-eco-sub ld-num">
+                      <div class="ld-apple-eco-stat-box is-expense">
+                        <span class="ld-apple-eco-card-label">支出统计</span>
+                        <strong class="ld-apple-num">-{fmtMoney(statsSummary.totalExpense)} LDC</strong>
+                        <span class="ld-apple-eco-sub ld-apple-num">
                           近 7 日 -{fmtMoney(statsSummary.expense7d)} LDC
                         </span>
                       </div>
                     </div>
 
                     {statsSummary.list.length > 0 && (
-                      <div class="ld-eco-chart">
+                      <div class="ld-apple-eco-chart">
                         {statsSummary.list.map((d) => {
                           const inc = parseFloat(d.income) || 0;
                           const exp = parseFloat(d.expense) || 0;
                           const incPct = Math.round((inc / statsSummary.maxBar) * 100);
                           const expPct = Math.round((exp / statsSummary.maxBar) * 100);
                           return (
-                            <div key={d.date} class="ld-eco-chart-row">
-                              <span class="ld-eco-chart-date ld-num">{d.date.slice(5)}</span>
-                              <div class="ld-eco-chart-bars">
-                                <div class="ld-eco-bar-track">
+                            <div key={d.date} class="ld-apple-eco-chart-row">
+                              <span class="ld-apple-eco-chart-date ld-apple-num">{d.date.slice(5)}</span>
+                              <div class="ld-apple-eco-chart-bars">
+                                <div class="ld-apple-eco-bar-track">
                                   <div
-                                    class="ld-eco-bar-fill is-income"
+                                    class="ld-apple-eco-bar-fill is-income"
                                     style={{ width: `${inc > 0 ? Math.max(4, incPct) : 0}%` }}
                                   />
                                 </div>
-                                <div class="ld-eco-bar-track">
+                                <div class="ld-apple-eco-bar-track">
                                   <div
-                                    class="ld-eco-bar-fill is-expense"
+                                    class="ld-apple-eco-bar-fill is-expense"
                                     style={{ width: `${exp > 0 ? Math.max(4, expPct) : 0}%` }}
                                   />
                                 </div>
                               </div>
-                              <span class="ld-eco-chart-nums ld-num">
+                              <span class="ld-apple-eco-chart-nums ld-apple-num">
                                 <span style={{ color: 'var(--ld-green)' }}>+{fmtMoney(inc)}</span>
                                 {' / '}
                                 <span style={{ color: 'var(--ld-danger)' }}>-{fmtMoney(exp)}</span>
@@ -441,14 +441,14 @@ export function EcosystemSheet({
                   </div>
 
                   {/* LDC Transfer Card */}
-                  <div class="ld-eco-card">
-                    <div class="ld-eco-section-head">
+                  <div class="ld-apple-eco-card">
+                    <div class="ld-apple-eco-section-head">
                       <strong>LDC 快捷转账</strong>
-                      <span class="ld-eco-sub">实时校验收款人 UID · 直接调用官方转账接口</span>
+                      <span class="ld-apple-eco-sub">实时校验收款人 UID · 直接调用官方转账接口</span>
                     </div>
 
                     {!credit.user.is_pay_key && (
-                      <div class="ld-eco-warn">
+                      <div class="ld-apple-eco-warn">
                         当前尚未设置支付密码，请先前往{' '}
                         <a
                           href="https://credit.linux.do/settings"
@@ -462,12 +462,12 @@ export function EcosystemSheet({
                       </div>
                     )}
 
-                    <div class="ld-eco-form">
-                      <div class="ld-eco-field">
+                    <div class="ld-apple-eco-form">
+                      <div class="ld-apple-eco-field">
                         <label>收款人用户名</label>
                         <div style={{ display: 'flex', gap: '6px' }}>
                           <input
-                            class="ld-input"
+                            class="ld-apple-input"
                             style={{ flex: 1 }}
                             placeholder="输入对方用户名（如 neo）"
                             value={recipientInput}
@@ -479,7 +479,7 @@ export function EcosystemSheet({
                           />
                           <button
                             type="button"
-                            class="ld-btn ld-btn-secondary"
+                            class="ld-apple-btn ld-apple-btn-secondary"
                             disabled={resolvingUser || !recipientInput.trim()}
                             onClick={() => void resolveRecipientUser(recipientInput)}
                           >
@@ -488,9 +488,9 @@ export function EcosystemSheet({
                         </div>
 
                         {resolvedRecipient && (
-                          <div class="ld-eco-recipient-pill">
+                          <div class="ld-apple-eco-recipient-pill">
                             <img
-                              class="ld-avatar"
+                              class="ld-apple-avatar"
                               src={resolveAvatarUrl(resolvedRecipient.avatar_template, 64)}
                               alt=""
                               width={22}
@@ -498,7 +498,7 @@ export function EcosystemSheet({
                             />
                             <strong>{resolvedRecipient.name || resolvedRecipient.username}</strong>
                             <span>@{resolvedRecipient.username}</span>
-                            <span class="ld-num" style={{ marginLeft: 'auto', opacity: 0.75 }}>
+                            <span class="ld-apple-num" style={{ marginLeft: 'auto', opacity: 0.75 }}>
                               UID {resolvedRecipient.id}
                             </span>
                           </div>
@@ -511,10 +511,10 @@ export function EcosystemSheet({
                       </div>
 
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                        <div class="ld-eco-field">
+                        <div class="ld-apple-eco-field">
                           <label>转账金额 (LDC)</label>
                           <input
-                            class="ld-input ld-num"
+                            class="ld-apple-input ld-apple-num"
                             type="number"
                             min="0.01"
                             step="0.01"
@@ -524,10 +524,10 @@ export function EcosystemSheet({
                           />
                         </div>
 
-                        <div class="ld-eco-field">
+                        <div class="ld-apple-eco-field">
                           <label>支付密码 (6 位)</label>
                           <input
-                            class="ld-input"
+                            class="ld-apple-input"
                             type="password"
                             maxLength={6}
                             placeholder="输入 6 位支付密码"
@@ -537,10 +537,10 @@ export function EcosystemSheet({
                         </div>
                       </div>
 
-                      <div class="ld-eco-field">
+                      <div class="ld-apple-eco-field">
                         <label>转账备注（可选）</label>
                         <input
-                          class="ld-input"
+                          class="ld-apple-input"
                           maxLength={100}
                           placeholder="例如：感谢大佬分享"
                           value={remark}
@@ -551,7 +551,7 @@ export function EcosystemSheet({
                       <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '4px' }}>
                         <button
                           type="button"
-                          class="ld-btn ld-btn-primary"
+                          class="ld-apple-btn ld-apple-btn-primary"
                           disabled={transferring || !credit.user.is_pay_key}
                           onClick={() => void handleTransfer()}
                         >
@@ -568,15 +568,15 @@ export function EcosystemSheet({
 
           {/* ── TAB 2: CONNECT TRUST LEVEL ─────────────────────────────── */}
           {tab === 'connect' && (
-            <div class="ld-eco-stack">
+            <div class="ld-apple-eco-stack">
               {connectLoading && !connect ? (
                 <>
-                  <div class="ld-skel" style={{ height: '90px', borderRadius: '16px' }} />
-                  <div class="ld-skel" style={{ height: '140px', borderRadius: '16px' }} />
-                  <div class="ld-skel" style={{ height: '200px', borderRadius: '16px' }} />
+                  <div class="ld-apple-skel" style={{ height: '90px', borderRadius: '16px' }} />
+                  <div class="ld-apple-skel" style={{ height: '140px', borderRadius: '16px' }} />
+                  <div class="ld-apple-skel" style={{ height: '200px', borderRadius: '16px' }} />
                 </>
               ) : connect && !connect.loggedIn ? (
-                <div class="ld-eco-card ld-empty" style={{ padding: '32px 20px' }}>
+                <div class="ld-apple-eco-card ld-apple-empty" style={{ padding: '32px 20px' }}>
                   <IconAward size={28} />
                   <strong style={{ fontSize: '15px', color: 'var(--ld-text-primary)' }}>
                     尚未登录 LINUX DO Connect
@@ -586,7 +586,7 @@ export function EcosystemSheet({
                   </div>
                   <div style={{ display: 'flex', gap: '8px', marginTop: '6px' }}>
                     <a
-                      class="ld-btn ld-btn-primary"
+                      class="ld-apple-btn ld-apple-btn-primary"
                       href="https://connect.linux.do/"
                       target="_blank"
                       rel="noopener noreferrer"
@@ -596,7 +596,7 @@ export function EcosystemSheet({
                     </a>
                     <button
                       type="button"
-                      class="ld-btn ld-btn-secondary"
+                      class="ld-apple-btn ld-apple-btn-secondary"
                       onClick={() => void loadConnect(true)}
                     >
                       刷新进度
@@ -606,14 +606,14 @@ export function EcosystemSheet({
               ) : connect ? (
                 <>
                   {/* Status Banner */}
-                  <div class="ld-eco-card">
+                  <div class="ld-apple-eco-card">
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
                       <div>
                         <strong style={{ fontSize: '17px', display: 'block' }}>{connect.title}</strong>
-                        <span class="ld-eco-sub">{connect.subtitle}</span>
+                        <span class="ld-apple-eco-sub">{connect.subtitle}</span>
                       </div>
                       <span
-                        class={`ld-tl-badge ${connect.achieved ? 'is-high' : 'is-leader'}`}
+                        class={`ld-apple-tl-badge ${connect.achieved ? 'is-high' : 'is-leader'}`}
                         style={{ height: '24px', padding: '0 10px', fontSize: '12px' }}
                       >
                         {connect.badgeText}
@@ -623,20 +623,20 @@ export function EcosystemSheet({
 
                   {/* Activity Rings */}
                   {connect.activityRings.length > 0 && (
-                    <div class="ld-eco-card">
-                      <div class="ld-eco-section-head">
+                    <div class="ld-apple-eco-card">
+                      <div class="ld-apple-eco-section-head">
                         <strong>活跃程度</strong>
-                        <span class="ld-eco-sub">核心阅读与访问指标</span>
+                        <span class="ld-apple-eco-sub">核心阅读与访问指标</span>
                       </div>
-                      <div class="ld-ring-grid">
+                      <div class="ld-apple-ring-grid">
                         {connect.activityRings.map((item) => {
                           const ratio = item.target > 0 ? Math.min(1, item.current / item.target) : 1;
                           const r = 34;
                           const c = 2 * Math.PI * r;
                           const offset = c * (1 - ratio);
                           return (
-                            <div key={item.label} class="ld-ring-item">
-                              <div class="ld-ring-svg-wrap">
+                            <div key={item.label} class="ld-apple-ring-item">
+                              <div class="ld-apple-ring-svg-wrap">
                                 <svg width="84" height="84" viewBox="0 0 84 84">
                                   <circle
                                     cx="42"
@@ -659,12 +659,12 @@ export function EcosystemSheet({
                                     transform="rotate(-90 42 42)"
                                   />
                                 </svg>
-                                <div class="ld-ring-center ld-num">
+                                <div class="ld-apple-ring-center ld-apple-num">
                                   <strong>{item.currentText}</strong>
                                   <span>/ {item.targetText}</span>
                                 </div>
                               </div>
-                              <div class="ld-ring-label">{item.label}</div>
+                              <div class="ld-apple-ring-label">{item.label}</div>
                             </div>
                           );
                         })}
@@ -674,10 +674,10 @@ export function EcosystemSheet({
 
                   {/* Engagement Progress Bars */}
                   {connect.engagementBars.length > 0 && (
-                    <div class="ld-eco-card">
-                      <div class="ld-eco-section-head">
+                    <div class="ld-apple-eco-card">
+                      <div class="ld-apple-eco-section-head">
                         <strong>互动参与</strong>
-                        <span class="ld-eco-sub">社区回复与点赞互动</span>
+                        <span class="ld-apple-eco-sub">社区回复与点赞互动</span>
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                         {connect.engagementBars.map((bar) => {
@@ -695,7 +695,7 @@ export function EcosystemSheet({
                               >
                                 <span style={{ fontWeight: 500 }}>{bar.label}</span>
                                 <span
-                                  class="ld-num"
+                                  class="ld-apple-num"
                                   style={{
                                     fontWeight: 600,
                                     color: bar.met ? 'var(--ld-green)' : 'var(--ld-amber)',
@@ -704,9 +704,9 @@ export function EcosystemSheet({
                                   {bar.currentText} / {bar.targetText}
                                 </span>
                               </div>
-                              <div class="ld-eco-bar-track" style={{ height: '7px' }}>
+                              <div class="ld-apple-eco-bar-track" style={{ height: '7px' }}>
                                 <div
-                                  class={`ld-eco-bar-fill ${bar.met ? 'is-income' : 'is-pending'}`}
+                                  class={`ld-apple-eco-bar-fill ${bar.met ? 'is-income' : 'is-pending'}`}
                                   style={{ width: `${pct}%` }}
                                 />
                               </div>
@@ -719,30 +719,30 @@ export function EcosystemSheet({
 
                   {/* Compliance Quotas & Vetos */}
                   {(connect.complianceQuotas.length > 0 || connect.complianceVetos.length > 0) && (
-                    <div class="ld-eco-card">
-                      <div class="ld-eco-section-head">
+                    <div class="ld-apple-eco-card">
+                      <div class="ld-apple-eco-section-head">
                         <strong>合规记录</strong>
-                        <span class="ld-eco-sub">举报、禁言与封禁红线</span>
+                        <span class="ld-apple-eco-sub">举报、禁言与封禁红线</span>
                       </div>
-                      <div class="ld-compliance-grid">
+                      <div class="ld-apple-compliance-grid">
                         {connect.complianceQuotas.map((q) => (
-                          <div key={q.label} class={`ld-compliance-item ${q.met ? 'is-ok' : 'is-bad'}`}>
+                          <div key={q.label} class={`ld-apple-compliance-item ${q.met ? 'is-ok' : 'is-bad'}`}>
                             <div>
                               <div style={{ fontSize: '13px', fontWeight: 600 }}>{q.label}</div>
-                              <div class="ld-eco-sub">上限 {q.targetText}</div>
+                              <div class="ld-apple-eco-sub">上限 {q.targetText}</div>
                             </div>
-                            <strong class="ld-num">{q.currentText} / {q.targetText}</strong>
+                            <strong class="ld-apple-num">{q.currentText} / {q.targetText}</strong>
                           </div>
                         ))}
                         {connect.complianceVetos.map((v) => (
-                          <div key={v.label} class={`ld-compliance-item ${v.met ? 'is-ok' : 'is-bad'}`}>
+                          <div key={v.label} class={`ld-apple-compliance-item ${v.met ? 'is-ok' : 'is-bad'}`}>
                             <div>
                               <div style={{ fontSize: '13px', fontWeight: 600 }}>{v.label}</div>
-                              <div class="ld-eco-sub">{v.desc}</div>
+                              <div class="ld-apple-eco-sub">{v.desc}</div>
                             </div>
                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 650 }}>
                               {v.met && <IconCheck size={14} />}
-                              <span class="ld-num">{v.value}</span>
+                              <span class="ld-apple-num">{v.value}</span>
                             </span>
                           </div>
                         ))}

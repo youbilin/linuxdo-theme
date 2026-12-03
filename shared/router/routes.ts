@@ -1,4 +1,4 @@
-import type { LdFeedKind, LdTopPeriod, ThemeMode } from '../types/discourse';
+import type { LdCommunityPage, LdFeedKind, LdTopPeriod, ThemeMode } from '../types/discourse';
 
 export const EXCLUDED_PREFIXES = [
   '/login',
@@ -13,10 +13,81 @@ export const EXCLUDED_PREFIXES = [
   '/email/',
 ] as const;
 
-/** Paths that need a real page (never boot the themed shell). */
+/** Paths that need a real page and must NEVER have any theme chrome injected. */
 export function isExcludedPath(pathname: string): boolean {
   if (EXCLUDED_PREFIXES.some((p) => pathname === p || pathname.startsWith(p))) return true;
   if (/^\/u\/[^/]+\/(preferences|admin)/i.test(pathname)) return true;
+  return false;
+}
+
+function cleanPathname(pathname: string): string {
+  const clean = pathname.replace(/\/+$/, '');
+  return clean || '/';
+}
+
+/**
+ * Strict allowlist of routes the themed SPA shell actually implements.
+ *
+ * Any valid Discourse page NOT matched here (e.g. `/apps/<uuid>` mini-app
+ * sandbox, `/boards`, `/upcoming-events`, `/pub/resources`, `/u/<user>/apps`,
+ * `/u/<user>/activity/drafts`, `/review`, `/challenge`, `/tos`, `/privacy`)
+ * passes straight through to native Discourse intact instead of being hijacked
+ * into `/latest`.
+ */
+export function isSupportedThemeRoute(pathname: string): boolean {
+  if (isExcludedPath(pathname)) return false;
+  const p = cleanPathname(pathname);
+
+  if (
+    p === '/' ||
+    p === '/latest' ||
+    p === '/new' ||
+    p === '/unread' ||
+    p === '/unseen' ||
+    p === '/hot' ||
+    p === '/posted' ||
+    p === '/read' ||
+    p === '/top' ||
+    /^\/top\/(daily|weekly|monthly|quarterly|yearly|all)$/i.test(p)
+  ) {
+    return true;
+  }
+
+  // Categories, tags, topics, search, chat
+  if (/^\/c\/.+\/\d+$/i.test(p) || /^\/c\/[^/]+(?:\/[^/]+)?\/\d+\/l\//i.test(p)) return true;
+  if (/^\/tag\/[^/?#]+(?:\/\d+)?$/i.test(p) || /^\/tags\/intersection\/[^/?#]+/i.test(p)) return true;
+  if (/^\/t\/(?:[^/]+\/)?\d+(?:\/\d+)?$/i.test(p)) return true;
+  if (p === '/search') return true;
+  if (p === '/chat' || /^\/chat\/c\/(?:[^/]+\/)?\d+$/i.test(p)) return true;
+
+  // Handled community pages (exact index views; deep sub-routes like `/apps/<uuid>`
+  // or `/badges/<id>/<slug>` pass through natively so plugins keep full fidelity)
+  if (
+    p === '/apps' ||
+    p === '/leaderboard' ||
+    /^\/leaderboard\/\d+$/i.test(p) ||
+    p === '/badges' ||
+    p === '/tags' ||
+    p === '/categories' ||
+    p === '/g' ||
+    p === '/groups' ||
+    p === '/about'
+  ) {
+    return true;
+  }
+
+  // Handled user / personal routes
+  if (
+    p === '/my/notifications' ||
+    p === '/my/messages' ||
+    p === '/my/activity/bookmarks' ||
+    /^\/u\/[^/]+$/i.test(p) ||
+    /^\/u\/[^/]+\/(notifications|messages)$/i.test(p) ||
+    /^\/u\/[^/]+\/activity\/bookmarks$/i.test(p)
+  ) {
+    return true;
+  }
+
   return false;
 }
 
@@ -42,6 +113,7 @@ export function buildUserscriptExclude(
 
 export interface ParsedLdRoute {
   feedKind: LdFeedKind;
+  communityPage: LdCommunityPage | null;
   categoryId: number | null;
   categorySlug?: string;
   tagSlug?: string;
@@ -65,12 +137,13 @@ export function resolveTheme(mode: ThemeMode): 'light' | 'dark' {
   }
 }
 
-export function parseCurrentRoute(): ParsedLdRoute {
-  const path = location.pathname;
-  const params = new URLSearchParams(location.search);
+export function parseCurrentRoute(pathnameInput?: string, searchInput?: string): ParsedLdRoute {
+  const path = cleanPathname(pathnameInput ?? location.pathname);
+  const params = new URLSearchParams(searchInput ?? location.search);
 
   const base: ParsedLdRoute = {
     feedKind: 'latest',
+    communityPage: null,
     categoryId: null,
     topPeriod: 'daily',
     topicId: null,
@@ -80,6 +153,36 @@ export function parseCurrentRoute(): ParsedLdRoute {
     chatOpen: false,
     chatChannelId: null,
   };
+
+  // Dedicated themed community pages
+  if (path === '/apps') {
+    base.communityPage = 'apps';
+    return base;
+  }
+  if (path === '/leaderboard' || /^\/leaderboard\/\d+$/i.test(path)) {
+    base.communityPage = 'leaderboard';
+    return base;
+  }
+  if (path === '/badges') {
+    base.communityPage = 'badges';
+    return base;
+  }
+  if (path === '/tags') {
+    base.communityPage = 'tags';
+    return base;
+  }
+  if (path === '/categories') {
+    base.communityPage = 'categories';
+    return base;
+  }
+  if (path === '/g' || path === '/groups') {
+    base.communityPage = 'groups';
+    return base;
+  }
+  if (path === '/about') {
+    base.communityPage = 'about';
+    return base;
+  }
 
   // Chat route: /chat or /chat/c/{slug}/{channelId}
   if (path === '/chat' || path.startsWith('/chat/')) {
@@ -106,7 +209,7 @@ export function parseCurrentRoute(): ParsedLdRoute {
     return base;
   }
 
-  // Tag route: /tag/{slug} or /tags/intersection/{a}/{b}
+  // Tag route: /tag/{slug}, /tag/{slug}/{id}, or /tags/intersection/{a}/{b}
   const tagMatch = /^\/tag\/([^/?#]+)/i.exec(path);
   if (tagMatch) {
     base.feedKind = 'tag';
@@ -154,12 +257,28 @@ export function parseCurrentRoute(): ParsedLdRoute {
     return base;
   }
 
-  if (path === '/new' || path.startsWith('/new/')) {
+  if (path === '/new') {
     base.feedKind = 'new';
     return base;
   }
-  if (path === '/unread' || path.startsWith('/unread/')) {
+  if (path === '/unread') {
     base.feedKind = 'unread';
+    return base;
+  }
+  if (path === '/unseen') {
+    base.feedKind = 'unseen';
+    return base;
+  }
+  if (path === '/hot') {
+    base.feedKind = 'hot';
+    return base;
+  }
+  if (path === '/posted') {
+    base.feedKind = 'posted';
+    return base;
+  }
+  if (path === '/read') {
+    base.feedKind = 'read';
     return base;
   }
   if (path === '/top' || path.startsWith('/top/')) {
@@ -178,14 +297,17 @@ export function parseCurrentRoute(): ParsedLdRoute {
     return base;
   }
   if (path === '/search') {
-    // Discourse search is a page-level feature; the themed shell keeps the
-    // latest feed behind it and surfaces the query in Spotlight.
     base.feedKind = 'latest';
     base.searchQuery = params.get('q') || '';
     return base;
   }
 
   return base;
+}
+
+export function buildCommunityPageUrl(page: LdCommunityPage): string {
+  if (page === 'groups') return '/g';
+  return `/${page}`;
 }
 
 export function buildFeedRouteUrl(
@@ -201,6 +323,10 @@ export function buildFeedRouteUrl(
   if (feedKind === 'latest') return '/latest';
   if (feedKind === 'new') return '/new';
   if (feedKind === 'unread') return '/unread';
+  if (feedKind === 'unseen') return '/unseen';
+  if (feedKind === 'hot') return '/hot';
+  if (feedKind === 'posted') return '/posted';
+  if (feedKind === 'read') return '/read';
   if (feedKind === 'top') return `/top?period=${opts?.topPeriod || 'daily'}`;
   if (feedKind === 'bookmarks') return '/my/activity/bookmarks';
   if (feedKind === 'category' && opts?.categoryId) {

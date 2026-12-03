@@ -1,0 +1,78 @@
+{
+  "id": "paper-reader",
+  "name": "linuxdo-paper-reader",
+  "displayName": "LINUX DO Paper Reader",
+  "version": "1.0.0",
+  "author": "youbilin",
+  "license": "MIT",
+  "description": "Editorial warm-paper reading theme for LINUX DO (Discourse): collapsible sidebar, split-pane ready, ⌘K search, all LINUX DO sub-sites & custom jumps, full community pages (/apps, /leaderboard, /badges, /tags) & Zero-FOUC SPA.",
+  "entry": "src/main.tsx",
+  "dist": "dist/linuxdo-paper-reader.user.js",
+  "build": {
+    "budget": {
+      "raw": 327680,
+      "gzip": 98304
+    }
+  },
+  "tags": [
+    "paper-reader",
+    "linuxdo",
+    "discourse",
+    "userscript",
+    "editorial",
+    "layout-sidebar"
+  ],
+  "runtime": {
+    "classPrefix": "ld-paper-reader",
+    "mountId": "ld-paper-reader-host",
+    "storagePrefix": "ld_paper_reader",
+    "uploadClientId": "ld-paper-reader",
+    "siteOrigin": "https://linux.do",
+    "preset": "editorial",
+    "features": [
+      "sites",
+      "search",
+      "reactions",
+      "composer",
+      "stickers",
+      "ecosystem"
+    ],
+    "defaults": {
+      "density": "spacious",
+      "layoutMode": "sidebar",
+      "readerMode": "sheet",
+      "motionProfile": "silky",
+      "accentPreset": "theme",
+      "fontScale": "md"
+    },
+    "brand": {
+      "name": "LINUX DO",
+      "logoSmall": "https://cdn3.ldstatic.com/original/4X/c/c/d/ccd8c210609d498cbeb3d5201d4c259348447562.png",
+      "logoFull": "https://cdn3.ldstatic.com/original/4X/d/1/4/d146c68151340881c884d95e0da4acdf369258c6.png"
+    },
+    "colors": {
+      "light": "#faf8f5",
+      "dark": "#141312"
+    },
+    "menu": {
+      "toggleLabel": "切换 LINUX DO Paper Reader / 原版界面"
+    },
+    "stickerPacks": [
+      "lulu18"
+    ]
+  },
+  "userscript": {
+    "namespace": "https://github.com/youbilin/linuxdo-theme",
+    "homepage": "https://github.com/youbilin/linuxdo-theme",
+    "support": "https://github.com/youbilin/linuxdo-theme/issues",
+    "rawBase": "https://raw.githubusercontent.com/youbilin/linuxdo-theme/main",
+    "origins": [
+      "https://linux.do",
+      "https://www.linux.do"
+    ],
+    "connect": [
+      "credit.linux.do",
+      "connect.linux.do"
+    ]
+  }
+}

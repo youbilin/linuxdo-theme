@@ -1,5 +1,5 @@
 import { memo } from 'preact/compat';
-import { useCallback, useEffect, useMemo, useRef } from 'preact/hooks';
+import { useEffect, useMemo, useRef } from 'preact/hooks';
 import type {
   LdBookmarkItem,
   LdCategory,
@@ -14,7 +14,7 @@ import {
   resolveAvatarUrl,
   stripHtml,
 } from '@ld-shared/utils/format';
-import { prefetchTopic } from '@ld-shared/services/discourse-api';
+import { useTopicPrefetch } from '@ld-shared/hooks/useTopicPrefetch';
 import { IconBookmark, IconCheck, IconRefresh } from './Icons';
 
 interface FeedViewProps {
@@ -29,6 +29,8 @@ interface FeedViewProps {
   hiddenCount: number;
   bookmarks: LdBookmarkItem[];
   loading: boolean;
+  refreshing?: boolean;
+  pendingNewCount?: number;
   loadingMore: boolean;
   error: string | null;
   hasMore: boolean;
@@ -65,7 +67,8 @@ interface TopicRowProps {
   onOpenProfile: (username: string) => void;
   onSelectCategory: (catId: number) => void;
   onSelectTag: (slug: string) => void;
-  onPrefetch: (topicId: number) => void;
+  onPrefetch: (topicId: number, postNumber?: number) => void;
+  onEagerPrefetch: (topicId: number, postNumber?: number) => void;
   onCancelPrefetch: () => void;
 }
 
@@ -83,21 +86,25 @@ const TopicRow = memo(function TopicRow({
   onSelectCategory,
   onSelectTag,
   onPrefetch,
+  onEagerPrefetch,
   onCancelPrefetch,
 }: TopicRowProps) {
   const unreadCount = topic.unread_posts && topic.unread_posts > 0 ? topic.unread_posts : 0;
   const author = topic.author;
+  const targetFloor = topic.last_read_post_number || undefined;
   const open = () => {
     onCancelPrefetch();
-    onOpenTopic(topic.id, topic.last_read_post_number || undefined);
+    onOpenTopic(topic.id, targetFloor);
   };
 
   return (
     <div
-      class={`ld-topic-row ${isRead ? 'is-read' : ''} ${isSelected ? 'is-selected' : ''} ${unreadCount > 0 ? 'is-unread' : ''}`}
+      class={`ld-apple-topic-row ${isRead ? 'is-read' : ''} ${isSelected ? 'is-selected' : ''} ${unreadCount > 0 ? 'is-unread' : ''}`}
       role="link"
       tabIndex={0}
+      data-ld-part="topic-row"
       aria-label={`${topic.title}${unreadCount > 0 ? `，${unreadCount} 条未读` : ''}`}
+      onPointerDown={() => onEagerPrefetch(topic.id, targetFloor)}
       onClick={open}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
@@ -105,9 +112,9 @@ const TopicRow = memo(function TopicRow({
           open();
         }
       }}
-      onMouseEnter={() => onPrefetch(topic.id)}
+      onMouseEnter={() => onPrefetch(topic.id, targetFloor)}
       onMouseLeave={onCancelPrefetch}
-      onFocus={() => onPrefetch(topic.id)}
+      onFocus={() => onPrefetch(topic.id, targetFloor)}
       onBlur={onCancelPrefetch}
     >
       <button
@@ -120,29 +127,30 @@ const TopicRow = memo(function TopicRow({
         title={author?.username ? `查看 @${author.username}` : undefined}
       >
         <img
-          class="ld-avatar"
+          class="ld-apple-avatar"
           src={resolveAvatarUrl(author?.avatar_template, 72)}
           alt={author?.username || ''}
           width={36}
           height={36}
           loading="lazy"
+          decoding="async"
         />
       </button>
 
-      <div class="ld-topic-body">
-        <div class="ld-topic-title-row">
-          {topic.pinned && <span class="ld-micro-badge is-pin">置顶</span>}
+      <div class="ld-apple-topic-body">
+        <div class="ld-apple-topic-title-row">
+          {topic.pinned && <span class="ld-apple-micro-badge is-pin">置顶</span>}
           {topic.has_accepted_answer && (
-            <span class="ld-micro-badge is-solved">
+            <span class="ld-apple-micro-badge is-solved">
               <IconCheck size={11} />
               已解决
             </span>
           )}
-          {(topic.closed || topic.archived) && <span class="ld-micro-badge is-closed">已闭</span>}
-          <span class="ld-topic-title">{topic.title}</span>
+          {(topic.closed || topic.archived) && <span class="ld-apple-micro-badge is-closed">已闭</span>}
+          <span class="ld-apple-topic-title">{topic.title}</span>
         </div>
 
-        <div class="ld-topic-meta">
+        <div class="ld-apple-topic-meta">
           {author && (
             <button
               type="button"
@@ -159,13 +167,13 @@ const TopicRow = memo(function TopicRow({
           {category && (
             <button
               type="button"
-              class="ld-cat-pill"
+              class="ld-apple-cat-pill"
               onClick={(e) => {
                 e.stopPropagation();
                 onSelectCategory(category.id);
               }}
             >
-              <span class="ld-cat-dot" style={{ backgroundColor: `#${category.color}` }} />
+              <span class="ld-apple-cat-dot" style={{ backgroundColor: `#${category.color}` }} />
               {category.name}
             </button>
           )}
@@ -173,7 +181,7 @@ const TopicRow = memo(function TopicRow({
             <button
               key={t.slug}
               type="button"
-              class="ld-tag-pill"
+              class="ld-apple-tag-pill"
               onClick={(e) => {
                 e.stopPropagation();
                 onSelectTag(t.slug);
@@ -182,11 +190,11 @@ const TopicRow = memo(function TopicRow({
               #{t.name}
             </button>
           ))}
-          <span class="ld-topic-meta-stats ld-num">
-            <span class={`ld-reply-pill is-inline ${unreadCount > 0 ? 'has-unread' : ''}`} aria-hidden="true">
+          <span class="ld-apple-topic-meta-stats ld-apple-num">
+            <span class={`ld-apple-reply-pill is-inline ${unreadCount > 0 ? 'has-unread' : ''}`} aria-hidden="true">
               {unreadCount > 0 ? `+${unreadCount}` : formatCompactCount(topic.reply_count)}
             </span>
-            <span class="ld-topic-stats-sub is-inline">
+            <span class="ld-apple-topic-stats-sub is-inline">
               {formatCompactCount(topic.views)} 阅
               {topic.like_count > 0 ? ` · ${formatCompactCount(topic.like_count)} 赞` : ''}
             </span>
@@ -194,14 +202,14 @@ const TopicRow = memo(function TopicRow({
         </div>
       </div>
 
-      <div class="ld-topic-right">
+      <div class="ld-apple-topic-right">
         <span
-          class={`ld-reply-pill ld-num ${unreadCount > 0 ? 'has-unread' : ''}`}
+          class={`ld-apple-reply-pill ld-apple-num ${unreadCount > 0 ? 'has-unread' : ''}`}
           title={unreadCount > 0 ? `${unreadCount} 条未读回复` : `${topic.reply_count} 条回复`}
         >
           {unreadCount > 0 ? `+${unreadCount}` : formatCompactCount(topic.reply_count)}
         </span>
-        <span class="ld-topic-stats-sub ld-num">
+        <span class="ld-apple-topic-stats-sub ld-apple-num">
           {formatCompactCount(topic.views)} 阅
           {topic.like_count > 0 ? ` · ${formatCompactCount(topic.like_count)} 赞` : ''}
         </span>
@@ -222,6 +230,8 @@ export const FeedView = memo(function FeedView({
   hiddenCount,
   bookmarks,
   loading,
+  refreshing = false,
+  pendingNewCount = 0,
   loadingMore,
   error,
   hasMore,
@@ -240,36 +250,7 @@ export const FeedView = memo(function FeedView({
   onToggleShowHidden,
 }: FeedViewProps) {
   const sentinelRef = useRef<HTMLDivElement>(null);
-  const prefetchTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (prefetchTimerRef.current !== null) {
-        window.clearTimeout(prefetchTimerRef.current);
-      }
-    };
-  }, []);
-
-  const schedulePrefetch = useCallback(
-    (topicId: number) => {
-      if (settings.lowMemoryMode) return;
-      if (prefetchTimerRef.current !== null) {
-        window.clearTimeout(prefetchTimerRef.current);
-      }
-      prefetchTimerRef.current = window.setTimeout(() => {
-        prefetchTimerRef.current = null;
-        prefetchTopic(topicId);
-      }, 220);
-    },
-    [settings.lowMemoryMode]
-  );
-
-  const cancelPrefetch = useCallback(() => {
-    if (prefetchTimerRef.current !== null) {
-      window.clearTimeout(prefetchTimerRef.current);
-      prefetchTimerRef.current = null;
-    }
-  }, []);
+  const prefetch = useTopicPrefetch({ disabled: settings.lowMemoryMode });
 
   const activeCategory = activeCategoryId ? categoryMap.get(activeCategoryId) || null : null;
 
@@ -304,8 +285,12 @@ export const FeedView = memo(function FeedView({
 
   const titleInfo = useMemo(() => {
     if (feedKind === 'top') return { title: '热门话题', sub: '社区高互动与高赞精选' };
+    if (feedKind === 'hot') return { title: '热议话题', sub: '当下讨论最活跃的话题' };
     if (feedKind === 'new') return { title: '新帖发现', sub: '你尚未浏览过的最新主题' };
+    if (feedKind === 'unseen') return { title: '未看话题', sub: '尚未点开阅读的新话题' };
     if (feedKind === 'unread') return { title: '未读更新', sub: '已追踪话题的最新回复' };
+    if (feedKind === 'posted') return { title: '我参与的', sub: '你发帖或回复过的话题' };
+    if (feedKind === 'read') return { title: '最近已读', sub: '近期浏览过的话题记录' };
     if (feedKind === 'bookmarks') return { title: '我的书签', sub: `共 ${bookmarks.length} 条已收藏帖子` };
     if (feedKind === 'tag') return { title: `#${activeTagSlug || ''}`, sub: '标签聚合话题流' };
     if (feedKind === 'category' && activeCategory) {
@@ -320,17 +305,17 @@ export const FeedView = memo(function FeedView({
   const hasLeftToolbar = feedKind === 'top' || Boolean(siblingSubcategories);
 
   const filterChips = (
-    <div class="ld-chip-row">
+    <div class="ld-apple-chip-row">
       <button
         type="button"
-        class={`ld-chip-btn ${settings.hidePinnedTopics ? 'is-active' : ''}`}
+        class={`ld-apple-chip-btn ${settings.hidePinnedTopics ? 'is-active' : ''}`}
         onClick={() => onUpdateSettings({ hidePinnedTopics: !settings.hidePinnedTopics })}
       >
         隐藏置顶
       </button>
       <button
         type="button"
-        class={`ld-chip-btn ${settings.hideClosedTopics ? 'is-active' : ''}`}
+        class={`ld-apple-chip-btn ${settings.hideClosedTopics ? 'is-active' : ''}`}
         onClick={() => onUpdateSettings({ hideClosedTopics: !settings.hideClosedTopics })}
       >
         隐藏已闭
@@ -338,7 +323,7 @@ export const FeedView = memo(function FeedView({
       {hiddenCount > 0 && (
         <button
           type="button"
-          class={`ld-chip-btn ${temporarilyShowHidden ? 'is-active' : ''}`}
+          class={`ld-apple-chip-btn ${temporarilyShowHidden ? 'is-active' : ''}`}
           onClick={onToggleShowHidden}
         >
           {temporarilyShowHidden ? '恢复屏蔽' : `已过滤 ${hiddenCount} 条`}
@@ -348,12 +333,12 @@ export const FeedView = memo(function FeedView({
   );
 
   return (
-    <div class="ld-feed-container">
-      <div class="ld-feed-header">
-        <div class="ld-feed-title-wrap">
+    <div class="ld-apple-feed-container">
+      <div class="ld-apple-feed-header">
+        <div class="ld-apple-feed-title-wrap">
           {feedKind === 'category' && activeCategory && (
             <span
-              class="ld-cat-dot"
+              class="ld-apple-cat-dot"
               style={{
                 width: '11px',
                 height: '11px',
@@ -362,15 +347,15 @@ export const FeedView = memo(function FeedView({
               }}
             />
           )}
-          <h1 class="ld-feed-title">{titleInfo.title}</h1>
-          <span class="ld-feed-subtitle">{titleInfo.sub}</span>
+          <h1 class="ld-apple-feed-title">{titleInfo.title}</h1>
+          <span class="ld-apple-feed-subtitle">{titleInfo.sub}</span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           {feedKind !== 'bookmarks' && !hasLeftToolbar && filterChips}
           <button
             type="button"
-            class={`ld-icon-btn ${loading ? 'is-spinning' : ''}`}
+            class={`ld-apple-icon-btn ${loading || refreshing ? 'is-spinning' : ''}`}
             onClick={onRefresh}
             title="刷新列表 (R)"
             aria-label="刷新列表"
@@ -382,17 +367,17 @@ export const FeedView = memo(function FeedView({
 
       {/* Contextual Toolbar (only rendered when Top periods or Subcategories exist) */}
       {feedKind !== 'bookmarks' && hasLeftToolbar && (
-        <div class="ld-feed-toolbar">
-          <div class="ld-chip-row">
+        <div class="ld-apple-feed-toolbar">
+          <div class="ld-apple-chip-row">
             {feedKind === 'top' && (
-              <div class="ld-seg-inline" role="tablist" aria-label="热门周期">
+              <div class="ld-apple-seg-inline" role="tablist" aria-label="热门周期">
                 {TOP_PERIODS.map((p) => (
                   <button
                     key={p.id}
                     type="button"
                     role="tab"
                     aria-selected={topPeriod === p.id}
-                    class={`ld-seg-inline-btn ${topPeriod === p.id ? 'is-active' : ''}`}
+                    class={`ld-apple-seg-inline-btn ${topPeriod === p.id ? 'is-active' : ''}`}
                     onClick={() => onChangeTopPeriod(p.id)}
                   >
                     {p.label}
@@ -405,7 +390,7 @@ export const FeedView = memo(function FeedView({
               <>
                 <button
                   type="button"
-                  class={`ld-chip-btn ${activeCategoryId === siblingSubcategories.parent.id ? 'is-active' : ''}`}
+                  class={`ld-apple-chip-btn ${activeCategoryId === siblingSubcategories.parent.id ? 'is-active' : ''}`}
                   onClick={() => onSelectCategory(siblingSubcategories.parent.id)}
                 >
                   全部 {siblingSubcategories.parent.name}
@@ -414,10 +399,10 @@ export const FeedView = memo(function FeedView({
                   <button
                     key={sub.id}
                     type="button"
-                    class={`ld-chip-btn ${activeCategoryId === sub.id ? 'is-active' : ''}`}
+                    class={`ld-apple-chip-btn ${activeCategoryId === sub.id ? 'is-active' : ''}`}
                     onClick={() => onSelectCategory(sub.id)}
                   >
-                    <span class="ld-cat-dot" style={{ backgroundColor: `#${sub.color}` }} />
+                    <span class="ld-apple-cat-dot" style={{ backgroundColor: `#${sub.color}` }} />
                     {sub.name}
                   </button>
                 ))}
@@ -429,12 +414,26 @@ export const FeedView = memo(function FeedView({
         </div>
       )}
 
+      {/* Live MessageBus New Topics Banner */}
+      {pendingNewCount > 0 && feedKind !== 'bookmarks' && !loading && (
+        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '10px' }}>
+          <button
+            type="button"
+            class="ld-apple-chip-btn is-active"
+            style={{ height: '30px', padding: '0 14px', fontWeight: 600 }}
+            onClick={onRefresh}
+          >
+            ↑ 有 {pendingNewCount} 条新动态，点击刷新
+          </button>
+        </div>
+      )}
+
       {/* Error State */}
       {error && !loading && (
-        <div class="ld-grouped-list">
-          <div class="ld-empty">
+        <div class="ld-apple-grouped-list">
+          <div class="ld-apple-empty">
             <div style={{ fontWeight: 600 }}>{error}</div>
-            <button type="button" class="ld-btn ld-btn-primary ld-btn-sm" onClick={onRefresh}>
+            <button type="button" class="ld-apple-btn ld-apple-btn-primary ld-apple-btn-sm" onClick={onRefresh}>
               重新加载
             </button>
           </div>
@@ -443,15 +442,15 @@ export const FeedView = memo(function FeedView({
 
       {/* Skeleton Loading */}
       {loading && topics.length === 0 && bookmarks.length === 0 && (
-        <div class="ld-grouped-list">
+        <div class="ld-apple-grouped-list">
           {Array.from({ length: 10 }).map((_, idx) => (
-            <div key={idx} class="ld-skeleton-row">
-              <div class="ld-skel" style={{ width: '36px', height: '36px', borderRadius: '50%' }} />
+            <div key={idx} class="ld-apple-skeleton-row">
+              <div class="ld-apple-skel" style={{ width: '36px', height: '36px', borderRadius: '50%' }} />
               <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                <div class="ld-skel" style={{ width: `${55 + (idx % 4) * 9}%`, height: '16px' }} />
-                <div class="ld-skel" style={{ width: '36%', height: '12px' }} />
+                <div class="ld-apple-skel" style={{ width: `${55 + (idx % 4) * 9}%`, height: '16px' }} />
+                <div class="ld-apple-skel" style={{ width: '36%', height: '12px' }} />
               </div>
-              <div class="ld-skel" style={{ width: '42px', height: '22px', borderRadius: '999px' }} />
+              <div class="ld-apple-skel" style={{ width: '42px', height: '22px', borderRadius: '999px' }} />
             </div>
           ))}
         </div>
@@ -459,9 +458,9 @@ export const FeedView = memo(function FeedView({
 
       {/* Bookmarks List */}
       {feedKind === 'bookmarks' && !loading && !error && (
-        <div class="ld-grouped-list">
+        <div class="ld-apple-grouped-list">
           {bookmarks.length === 0 ? (
-            <div class="ld-empty">
+            <div class="ld-apple-empty">
               <IconBookmark size={28} />
               <div>还没有收藏任何书签</div>
             </div>
@@ -472,20 +471,22 @@ export const FeedView = memo(function FeedView({
               return (
                 <div
                   key={bm.id}
-                  class="ld-topic-row"
+                  class="ld-apple-topic-row"
                   onClick={() => onOpenTopic(bm.topic_id, bm.linked_post_number)}
                 >
                   <img
-                    class="ld-avatar"
+                    class="ld-apple-avatar"
                     src={resolveAvatarUrl(bm.user?.avatar_template, 72)}
                     alt={bm.user?.username || ''}
                     width={36}
                     height={36}
+                    loading="lazy"
+                    decoding="async"
                   />
-                  <div class="ld-topic-body">
-                    <div class="ld-topic-title-row">
-                      <span class="ld-topic-title">{bm.title}</span>
-                      <span class="ld-micro-badge is-pin">#{bm.linked_post_number}</span>
+                  <div class="ld-apple-topic-body">
+                    <div class="ld-apple-topic-title-row">
+                      <span class="ld-apple-topic-title">{bm.title}</span>
+                      <span class="ld-apple-micro-badge is-pin">#{bm.linked_post_number}</span>
                     </div>
                     {excerpt && (
                       <div
@@ -498,19 +499,19 @@ export const FeedView = memo(function FeedView({
                         {excerpt}
                       </div>
                     )}
-                    <div class="ld-topic-meta">
+                    <div class="ld-apple-topic-meta">
                       {bm.user?.username && <span>@{bm.user.username}</span>}
                       <span>· {formatRelativeTime(bm.bumped_at || bm.created_at)}</span>
                       {cat && (
                         <button
                           type="button"
-                          class="ld-cat-pill"
+                          class="ld-apple-cat-pill"
                           onClick={(e) => {
                             e.stopPropagation();
                             onSelectCategory(cat.id);
                           }}
                         >
-                          <span class="ld-cat-dot" style={{ backgroundColor: `#${cat.color}` }} />
+                          <span class="ld-apple-cat-dot" style={{ backgroundColor: `#${cat.color}` }} />
                           {cat.name}
                         </button>
                       )}
@@ -518,7 +519,7 @@ export const FeedView = memo(function FeedView({
                         <button
                           key={t.slug}
                           type="button"
-                          class="ld-tag-pill"
+                          class="ld-apple-tag-pill"
                           onClick={(e) => {
                             e.stopPropagation();
                             onSelectTag(t.slug);
@@ -539,14 +540,14 @@ export const FeedView = memo(function FeedView({
       {/* Standard Topic Feed */}
       {feedKind !== 'bookmarks' && !error && !(loading && topics.length === 0) && (
         <>
-          <div class="ld-grouped-list">
+          <div class="ld-apple-grouped-list">
             {visibleTopics.length === 0 ? (
-              <div class="ld-empty">
+              <div class="ld-apple-empty">
                 <div>当前列表没有符合条件的话题</div>
                 {hiddenCount > 0 && (
                   <button
                     type="button"
-                    class="ld-btn ld-btn-secondary ld-btn-sm"
+                    class="ld-apple-btn ld-apple-btn-secondary ld-apple-btn-sm"
                     onClick={onToggleShowHidden}
                   >
                     显示被过滤的 {hiddenCount} 条话题
@@ -570,18 +571,19 @@ export const FeedView = memo(function FeedView({
                   onOpenProfile={onOpenProfile}
                   onSelectCategory={onSelectCategory}
                   onSelectTag={onSelectTag}
-                  onPrefetch={schedulePrefetch}
-                  onCancelPrefetch={cancelPrefetch}
+                  onPrefetch={prefetch.schedule}
+                  onEagerPrefetch={prefetch.eager}
+                  onCancelPrefetch={prefetch.cancel}
                 />
               ))
             )}
           </div>
 
           {hasMore && (
-            <div ref={sentinelRef} class="ld-load-more">
+            <div ref={sentinelRef} class="ld-apple-load-more">
               <button
                 type="button"
-                class="ld-btn ld-btn-secondary"
+                class="ld-apple-btn ld-apple-btn-secondary"
                 disabled={loadingMore}
                 onClick={onLoadMore}
               >

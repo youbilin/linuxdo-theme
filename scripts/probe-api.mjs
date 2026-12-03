@@ -14,44 +14,16 @@
  * The probe never writes to the site: every call is a GET. Write endpoints are
  * only checked for presence (CSRF token + status of a preflight), never fired.
  */
-import { createRequire } from 'node:module';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { loadPlaywright, parseArgs } from './lib/harness.mjs';
 
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const globalModules = resolve(process.env.APPDATA || '', 'npm', 'node_modules');
-const require = createRequire(globalModules + '/');
-
-const args = process.argv.slice(2);
-const flag = (name, fallback) => {
-  const hit = args.find((a) => a.startsWith(`--${name}=`));
-  return hit ? hit.slice(name.length + 3) : fallback;
-};
-
-const cdp = flag('cdp', 'http://localhost:9222');
-const targetUrl = flag('url', 'https://linux.do/latest');
-const jsonOnly = args.includes('--json');
-const only = flag('only', '')
+const args = parseArgs();
+const cdp = args.one('cdp', process.env.LINUXDO_CDP || 'http://localhost:9222');
+const targetUrl = args.one('url', 'https://linux.do/latest');
+const jsonOnly = args.flag('json');
+const only = args.one('only', '')
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean);
-
-function loadPlaywright() {
-  const candidates = [
-    globalModules + '/@playwright/cli/node_modules/playwright',
-    globalModules + '/playwright',
-    resolve(repoRoot, 'node_modules/playwright'),
-  ];
-  let lastError;
-  for (const candidate of candidates) {
-    try {
-      return createRequire(candidate + '/')('playwright');
-    } catch (error) {
-      lastError = error;
-    }
-  }
-  throw new Error(`找不到 playwright，已尝试:\n  ${candidates.join('\n  ')}\n最后错误: ${lastError?.message}`);
-}
 
 const { chromium } = loadPlaywright();
 

@@ -1,5 +1,5 @@
 /* In-topic quick search bar */
-.ld-inpost-search {
+.ld-apple-inpost-search {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -9,12 +9,12 @@
 }
 
 /* Tag Autocomplete Picker */
-.ld-tag-picker {
+.ld-apple-tag-picker {
   position: relative;
   flex: 1;
   min-width: 240px;
 }
-.ld-tag-picker-field {
+.ld-apple-tag-picker-field {
   min-height: 38px;
   padding: 4px 10px;
   border-radius: 10px;
@@ -26,11 +26,11 @@
   gap: 5px;
   cursor: text;
 }
-.ld-tag-picker-field:focus-within {
+.ld-apple-tag-picker-field:focus-within {
   border-color: var(--ld-accent);
   box-shadow: 0 0 0 1px var(--ld-accent);
 }
-.ld-tag-selected {
+.ld-apple-tag-selected {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -42,14 +42,14 @@
   font-size: 12px;
   font-weight: 600;
 }
-.ld-tag-selected button {
+.ld-apple-tag-selected button {
   display: inline-flex;
   align-items: center;
   color: inherit;
   opacity: 0.75;
 }
-.ld-tag-selected button:hover { opacity: 1; }
-.ld-tag-picker-input {
+.ld-apple-tag-selected button:hover { opacity: 1; }
+.ld-apple-tag-picker-input {
   flex: 1;
   min-width: 120px;
   height: 26px;
@@ -58,7 +58,7 @@
   background: transparent;
   font-size: 13px;
 }
-.ld-tag-dropdown {
+.ld-apple-tag-dropdown {
   position: absolute;
   top: calc(100% + 6px);
   left: 0;
@@ -73,7 +73,7 @@
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   box-shadow: var(--ld-shadow-popover), var(--ld-inner-highlight);
 }
-.ld-tag-option {
+.ld-apple-tag-option {
   width: 100%;
   display: flex;
   align-items: center;
@@ -85,12 +85,12 @@
   text-align: left;
   color: var(--ld-text-primary);
 }
-.ld-tag-option:hover,
-.ld-tag-option.is-active {
+.ld-apple-tag-option:hover,
+.ld-apple-tag-option.is-active {
   background: var(--ld-accent-soft);
   color: var(--ld-accent-ink);
 }
-.ld-tag-dropdown-empty {
+.ld-apple-tag-dropdown-empty {
   padding: 12px;
   text-align: center;
   font-size: 12.5px;

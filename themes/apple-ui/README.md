@@ -76,7 +76,7 @@
 
 ```tsx
 <div id="ld-apple-root" data-ld-theme-root="" data-theme={resolvedTheme}>
-  <main class="ld-main-scroll" data-ld-scroller="">…</main>
+  <main class="ld-apple-main-scroll" data-ld-scroller="">…</main>
 </div>
 ```
 

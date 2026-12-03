@@ -1,5 +1,6 @@
 import type { LdTag } from '../types/discourse';
 import { DEFAULT_LOGO_FULL, DEFAULT_LOGO_SMALL, siteUrl } from '../theme/runtime';
+import { lookupCustomEmoji } from '../services/preloaded';
 
 export { escapeHtml, stripHtml, truncateText } from './html';
 
@@ -89,13 +90,25 @@ const REACTION_LABEL_MAP: Record<string, string> = {
 };
 
 export function getReactionEmoji(id: string): string {
+  // Custom emoji win: the site uploads `tieba_087` / `bili_057` as images, and a
+  // stale built-in fallback for the same id would mask the real asset (the
+  // site's own artwork is not the same picture as the unicode stand-in).
+  const custom = lookupCustomEmoji(id);
+  if (custom) return custom.url;
   const mapped = REACTION_EMOJI_MAP[id];
   if (mapped) return mapped;
   // Custom sites often use raw unicode emoji as the reaction id.
   return /[^\x00-\x7F]/.test(id) ? id : '✨';
 }
 
+/** True when the reaction renders as an <img> rather than a text glyph. */
+export function isImageReaction(emoji: string): boolean {
+  return /^https?:\/\//i.test(emoji) || emoji.startsWith('/');
+}
+
 export function getReactionLabel(id: string): string {
+  const custom = lookupCustomEmoji(id);
+  if (custom) return custom.name;
   return REACTION_LABEL_MAP[id] || id;
 }
 

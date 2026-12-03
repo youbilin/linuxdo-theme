@@ -1,0 +1,476 @@
+/* ==========================================================================
+   LINUX DO Paper Reader — Feed, GPU-Composited Reader, Reactions & Responsive
+   ========================================================================== */
+
+/* ── Feed ───────────────────────────────────────────────────────────────── */
+#ld-paper-reader-host .ld-paper-reader-scroll {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  padding: 16px 16px 48px;
+}
+
+#ld-paper-reader-host .ld-paper-reader-root[data-layout='split'] .ld-paper-reader-scroll,
+#ld-paper-reader-host .ld-paper-reader-root[data-reader-mode='split'] .ld-paper-reader-scroll {
+  flex: 0 0 430px;
+  max-width: 48vw;
+  border-right: 0.5px solid var(--ld-paper-reader-line);
+}
+
+#ld-paper-reader-host .ld-paper-reader-split-placeholder {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 24px;
+  color: var(--ld-paper-reader-text-dim);
+  text-align: center;
+}
+#ld-paper-reader-host .ld-paper-reader-split-placeholder p {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ld-paper-reader-text);
+}
+
+#ld-paper-reader-host .ld-paper-reader-live-banner {
+  max-width: 880px;
+  margin: 0 auto 12px;
+  display: flex;
+  justify-content: center;
+}
+#ld-paper-reader-host .ld-paper-reader-live-pill {
+  height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ld-paper-reader-accent-soft);
+  color: var(--ld-paper-reader-accent-ink);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#ld-paper-reader-host .ld-paper-reader-list {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 0;
+  list-style: none;
+  background: var(--ld-paper-reader-surface);
+  border-radius: var(--ld-paper-reader-radius);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 0 0 0.5px var(--ld-paper-reader-line);
+  overflow: hidden;
+  contain: layout style;
+}
+
+#ld-paper-reader-host .ld-paper-reader-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ld-dim-row-gap, 12px);
+  padding: var(--ld-dim-row-py, 14px) var(--ld-dim-row-px, 16px);
+  cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
+  border-bottom: 0.5px solid var(--ld-paper-reader-line);
+  transition: background var(--ld-dim-dur-fast, 130ms) ease;
+}
+#ld-paper-reader-host .ld-paper-reader-list li:last-child > .ld-paper-reader-row { border-bottom: none; }
+#ld-paper-reader-host .ld-paper-reader-row:hover { background: var(--ld-paper-reader-surface-alt); }
+#ld-paper-reader-host .ld-paper-reader-row:focus-visible {
+  outline: 2px solid var(--ld-paper-reader-accent);
+  outline-offset: -2px;
+}
+#ld-paper-reader-host .ld-paper-reader-row.is-selected,
+#ld-paper-reader-host .ld-paper-reader-row.is-active { background: var(--ld-paper-reader-accent-soft); }
+#ld-paper-reader-host .ld-paper-reader-row.is-unread { box-shadow: inset 2px 0 0 var(--ld-paper-reader-accent); }
+#ld-paper-reader-host .ld-paper-reader-row.is-read .ld-paper-reader-row-title { color: var(--ld-paper-reader-text-dim); font-weight: 480; }
+
+#ld-paper-reader-host .ld-paper-reader-avatar { border-radius: 50%; flex-shrink: 0; }
+#ld-paper-reader-host .ld-paper-reader-row-body { flex: 1; min-width: 0; }
+
+#ld-paper-reader-host .ld-paper-reader-row-title {
+  font-size: 15px;
+  font-weight: 560;
+  line-height: 1.4;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+#ld-paper-reader-host .ld-paper-reader-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: var(--ld-paper-reader-text-dim);
+}
+
+#ld-paper-reader-host .ld-paper-reader-cat {
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--ld-paper-reader-surface-alt);
+}
+
+#ld-paper-reader-host .ld-paper-reader-unread {
+  flex-shrink: 0;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--ld-paper-reader-accent-fill, var(--ld-paper-reader-accent));
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+#ld-paper-reader-host .ld-paper-reader-skel {
+  display: block;
+  border-radius: 6px;
+  background: var(--ld-paper-reader-surface-alt);
+  animation: ld-paper-reader-pulse 1.3s ease-in-out infinite;
+}
+
+@keyframes ld-paper-reader-pulse {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 0.9; }
+}
+
+#ld-paper-reader-host .ld-paper-reader-more {
+  display: flex;
+  justify-content: center;
+  padding: 16px 0;
+}
+
+#ld-paper-reader-host .ld-paper-reader-btn {
+  height: 32px;
+  padding: 0 16px;
+  border: 0.5px solid var(--ld-paper-reader-line);
+  border-radius: 999px;
+  background: var(--ld-paper-reader-surface);
+  color: var(--ld-paper-reader-text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background var(--ld-dim-dur-fast, 130ms) ease, transform 100ms ease;
+}
+#ld-paper-reader-host .ld-paper-reader-btn:hover { background: var(--ld-paper-reader-surface-alt); }
+#ld-paper-reader-host .ld-paper-reader-btn:active:not(:disabled) { transform: scale(0.97); }
+#ld-paper-reader-host .ld-paper-reader-btn:disabled { opacity: 0.55; cursor: default; }
+#ld-paper-reader-host .ld-paper-reader-btn-primary {
+  background: var(--ld-paper-reader-accent-fill);
+  border-color: transparent;
+  color: #fff;
+}
+#ld-paper-reader-host .ld-paper-reader-btn-primary:hover {
+  background: var(--ld-paper-reader-accent-fill);
+  filter: brightness(1.06);
+}
+
+#ld-paper-reader-host .ld-paper-reader-back-top {
+  position: fixed;
+  right: 22px;
+  bottom: 24px;
+  z-index: 40;
+  width: 38px;
+  height: 38px;
+  border: 0.5px solid var(--ld-paper-reader-line);
+  border-radius: 999px;
+  background: var(--ld-paper-reader-surface);
+  color: var(--ld-paper-reader-text);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+  transition: transform 140ms ease, background 140ms ease;
+}
+#ld-paper-reader-host .ld-paper-reader-back-top:hover {
+  background: var(--ld-paper-reader-accent-soft);
+  color: var(--ld-paper-reader-accent-ink);
+  transform: translateY(-2px);
+}
+
+#ld-paper-reader-host .ld-paper-reader-state {
+  max-width: 880px;
+  margin: 24px auto;
+  padding: 32px;
+  text-align: center;
+  color: var(--ld-paper-reader-text-dim);
+}
+
+/* ── GPU-Composited Reader (sheet / centered / split) ───────────────────── */
+#ld-paper-reader-host .ld-paper-reader-reader-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(0, 0, 0, 0.28);
+  animation: ld-paper-reader-fade-in var(--ld-dim-dur-out, 180ms) ease;
+}
+#ld-paper-reader-host .ld-paper-reader-reader-layer.is-centered {
+  justify-content: center;
+  align-items: center;
+}
+
+@keyframes ld-paper-reader-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ld-paper-reader-sheet-in {
+  from { opacity: 0; transform: translate3d(36px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes ld-paper-reader-modal-in {
+  from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.98); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+#ld-paper-reader-host .ld-paper-reader-reader {
+  display: flex;
+  flex-direction: column;
+  width: min(880px, calc(100vw - 24px));
+  margin: 12px;
+  background: var(--ld-paper-reader-surface);
+  border-radius: calc(var(--ld-paper-reader-radius) + 4px);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.28);
+  overflow: hidden;
+  contain: layout style;
+  animation: ld-paper-reader-sheet-in var(--ld-dim-dur-in, 260ms) var(--ld-dim-ease, cubic-bezier(0.22, 1, 0.36, 1));
+}
+#ld-paper-reader-host .ld-paper-reader-reader.is-expanded { width: min(1160px, calc(100vw - 24px)); }
+#ld-paper-reader-host .ld-paper-reader-reader.is-centered {
+  height: min(88vh, 880px);
+  width: min(920px, calc(100vw - 32px));
+  animation-name: ld-paper-reader-modal-in;
+}
+#ld-paper-reader-host .ld-paper-reader-reader.is-split {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+  animation: none;
+}
+
+#ld-paper-reader-host .ld-paper-reader-reader-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 14px;
+  flex-shrink: 0;
+  border-bottom: 0.5px solid var(--ld-paper-reader-line);
+  font-size: 14px;
+  font-weight: 600;
+}
+#ld-paper-reader-host .ld-paper-reader-reader-head > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#ld-paper-reader-host .ld-paper-reader-reader-link {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ld-paper-reader-accent-ink);
+  text-decoration: none;
+}
+
+#ld-paper-reader-host .ld-paper-reader-progress-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--ld-paper-reader-accent);
+  transform-origin: left center;
+  transform: scaleX(0);
+}
+
+#ld-paper-reader-host .ld-paper-reader-reader-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  padding: 22px 26px 40px;
+}
+
+#ld-paper-reader-host .ld-paper-reader-reader-nav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 14px;
+  flex-shrink: 0;
+  border-bottom: 0.5px solid var(--ld-paper-reader-line);
+  background: var(--ld-paper-reader-surface-alt);
+  font-size: 12.5px;
+  color: var(--ld-paper-reader-text-dim);
+}
+
+#ld-paper-reader-host .ld-paper-reader-reader-progress {
+  flex: 1;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#ld-paper-reader-host .ld-paper-reader-reader-nav-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+#ld-paper-reader-host .ld-paper-reader-reader-nav .ld-paper-reader-btn { height: 26px; padding: 0 10px; font-size: 12.5px; }
+#ld-paper-reader-host .ld-paper-reader-floor-form { display: inline-flex; }
+
+#ld-paper-reader-host .ld-paper-reader-floor-input {
+  width: 68px;
+  height: 26px;
+  padding: 0 8px;
+  border: 0.5px solid var(--ld-paper-reader-line);
+  border-radius: 8px;
+  background: var(--ld-paper-reader-surface);
+  color: var(--ld-paper-reader-text);
+  font: inherit;
+  font-size: 12.5px;
+}
+#ld-paper-reader-host .ld-paper-reader-floor-input:focus-visible { outline: 2px solid var(--ld-paper-reader-accent); outline-offset: -1px; }
+
+#ld-paper-reader-host .ld-paper-reader-reader-tail { display: flex; gap: 8px; justify-content: center; padding: 20px 0 8px; }
+#ld-paper-reader-host .ld-paper-reader-reader-end { margin: 20px 0 0; text-align: center; font-size: 12.5px; color: var(--ld-paper-reader-text-dim); }
+
+#ld-paper-reader-host .ld-paper-reader-post {
+  padding: 16px 0;
+  border-bottom: 0.5px solid var(--ld-paper-reader-line);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 180px;
+}
+#ld-paper-reader-host .ld-paper-reader-post:last-child { border-bottom: none; }
+#ld-paper-reader-host .ld-paper-reader-post.is-highlighted {
+  content-visibility: visible;
+  padding: 16px 12px;
+  border-radius: 10px;
+  box-shadow: 0 0 0 2px var(--ld-paper-reader-accent);
+  background: var(--ld-paper-reader-accent-soft);
+}
+
+#ld-paper-reader-host .ld-paper-reader-reader-title { margin: 0 0 6px; font-size: 21px; line-height: 1.35; }
+#ld-paper-reader-host .ld-paper-reader-reader-meta { margin: 6px 0 20px; font-size: 12.5px; color: var(--ld-paper-reader-text-dim); }
+#ld-paper-reader-host .ld-paper-reader-post-author { display: flex; gap: 8px; margin-bottom: 8px; font-size: 13px; font-weight: 600; }
+#ld-paper-reader-host .ld-paper-reader-post-author span { color: var(--ld-paper-reader-text-dim); }
+
+#ld-paper-reader-host .ld-paper-reader-prose { font-size: var(--ld-dim-prose-size, 15px); line-height: var(--ld-dim-prose-lh, 1.72); word-break: break-word; }
+#ld-paper-reader-host .ld-paper-reader-prose :where(img, video) { max-width: 100%; height: auto; border-radius: 10px; }
+#ld-paper-reader-host .ld-paper-reader-prose pre { overflow-x: auto; padding: 12px 14px; border-radius: 10px; background: var(--ld-paper-reader-surface-alt); }
+#ld-paper-reader-host .ld-paper-reader-prose pre.is-folded { max-height: 280px; overflow: hidden; }
+#ld-paper-reader-host .ld-paper-reader-prose a { color: var(--ld-paper-reader-accent-ink); }
+#ld-paper-reader-host .ld-paper-reader-prose .ld-paper-reader-emoji { width: 20px; height: 20px; border-radius: 0; vertical-align: -4px; }
+#ld-paper-reader-host .ld-paper-reader-code-toolbar { display: flex; gap: 6px; margin: -6px 0 12px; }
+#ld-paper-reader-host .ld-paper-reader-code-btn {
+  height: 24px;
+  padding: 0 10px;
+  border: 0.5px solid var(--ld-paper-reader-line);
+  border-radius: 999px;
+  background: var(--ld-paper-reader-surface);
+  color: var(--ld-paper-reader-text-dim);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+#ld-paper-reader-host .ld-paper-reader-code-btn:hover { color: var(--ld-paper-reader-text); }
+#ld-paper-reader-host .ld-paper-reader-spoiler-blur { filter: blur(6px); cursor: pointer; transition: filter 160ms ease; }
+#ld-paper-reader-host .ld-paper-reader-spoiler-blur.is-revealed { filter: none; }
+
+/* ── Reply dock & Reactions ─────────────────────────────────────────────── */
+#ld-paper-reader-host .ld-paper-reader-reply-dock {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+  flex-shrink: 0;
+  border-top: 0.5px solid var(--ld-paper-reader-line);
+  background: var(--ld-paper-reader-surface);
+}
+#ld-paper-reader-host .ld-paper-reader-reply-input {
+  flex: 1;
+  min-width: 0;
+  resize: none;
+  padding: 8px 10px;
+  border: 0.5px solid var(--ld-paper-reader-line);
+  border-radius: 10px;
+  background: var(--ld-paper-reader-surface-alt);
+  color: var(--ld-paper-reader-text);
+  font: inherit;
+  font-size: 13.5px;
+}
+
+#ld-paper-reader-host .ld-paper-reader-reactions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 10px; }
+#ld-paper-reader-host .ld-paper-reader-reaction {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ld-paper-reader-surface-alt);
+  color: var(--ld-paper-reader-text-dim);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+#ld-paper-reader-host .ld-paper-reader-reaction:hover { color: var(--ld-paper-reader-text); }
+#ld-paper-reader-host .ld-paper-reader-reaction:disabled { opacity: 0.55; cursor: default; }
+#ld-paper-reader-host .ld-paper-reader-reaction.is-mine { background: var(--ld-paper-reader-accent-soft); color: var(--ld-paper-reader-accent-ink); font-weight: 600; }
+#ld-paper-reader-host .ld-paper-reader-reaction-img { flex: 0 0 auto; width: 15px; height: 15px; max-width: none; max-height: none; margin: 0; object-fit: contain; vertical-align: middle; user-select: none; }
+
+/* ── Toasts ─────────────────────────────────────────────────────────────── */
+#ld-paper-reader-host .ld-paper-reader-toasts { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; pointer-events: none; z-index: 200; }
+#ld-paper-reader-host .ld-paper-reader-toast { padding: 9px 16px; border-radius: 999px; background: var(--ld-paper-reader-surface); font-size: 13px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); }
+#ld-paper-reader-host .ld-paper-reader-toast.is-error { color: var(--ld-paper-reader-danger); }
+#ld-paper-reader-host .ld-paper-reader-toast.is-success { color: var(--ld-paper-reader-success); }
+
+/* ── Responsive + accessibility ─────────────────────────────────────────── */
+@media (max-width: 1080px) {
+  #ld-paper-reader-host .ld-paper-reader-sidebar,
+  #ld-paper-reader-host .ld-paper-reader-split-placeholder { display: none; }
+  #ld-paper-reader-host .ld-paper-reader-root[data-layout='split'] .ld-paper-reader-scroll,
+  #ld-paper-reader-host .ld-paper-reader-root[data-reader-mode='split'] .ld-paper-reader-scroll { flex: 1; max-width: none; border-right: none; }
+  #ld-paper-reader-host .ld-paper-reader-reader.is-split { position: fixed; inset: 10px; z-index: 60; border-radius: var(--ld-paper-reader-radius); box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35); }
+}
+@media (max-width: 860px) {
+  #ld-paper-reader-host .ld-paper-reader-periods,
+  #ld-paper-reader-host .ld-paper-reader-kbd { display: none; }
+}
+@media (max-width: 700px) {
+  #ld-paper-reader-host .ld-paper-reader-header { padding: 0 10px; gap: 6px; }
+  #ld-paper-reader-host .ld-paper-reader-brand span { display: none; }
+  #ld-paper-reader-host .ld-paper-reader-scroll { padding: 10px 10px 40px; }
+  #ld-paper-reader-host .ld-paper-reader-list { border-radius: 12px; }
+  #ld-paper-reader-host .ld-paper-reader-row { padding: 12px; gap: 10px; }
+  #ld-paper-reader-host .ld-paper-reader-row-title { font-size: 14.5px; -webkit-line-clamp: 3; }
+  #ld-paper-reader-host .ld-paper-reader-reader,
+  #ld-paper-reader-host .ld-paper-reader-reader.is-expanded,
+  #ld-paper-reader-host .ld-paper-reader-reader.is-centered,
+  #ld-paper-reader-host .ld-paper-reader-reader.is-split { inset: 0; width: 100vw; height: 100%; margin: 0; border-radius: 0; }
+  #ld-paper-reader-host .ld-paper-reader-reader-body { padding: 16px 16px calc(32px + env(safe-area-inset-bottom, 0px)); }
+  #ld-paper-reader-host .ld-paper-reader-toasts { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #ld-paper-reader-host * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+@media (prefers-contrast: more) {
+  #ld-paper-reader-host .ld-paper-reader-root { --ld-paper-reader-text-dim: #3a3a3f; --ld-paper-reader-line: rgba(0, 0, 0, 0.4); }
+  #ld-paper-reader-host .ld-paper-reader-root[data-theme='dark'] { --ld-paper-reader-text-dim: #d0d0d5; --ld-paper-reader-line: rgba(255, 255, 255, 0.5); }
+}
+html.ld-low-memory #ld-paper-reader-host .ld-paper-reader-header,
+#ld-paper-reader-host .ld-paper-reader-root.is-low-memory .ld-paper-reader-header { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--ld-paper-reader-surface); }
+#ld-paper-reader-host .ld-paper-reader-root.is-low-memory .ld-paper-reader-skel,
+#ld-paper-reader-host .ld-paper-reader-root.is-low-memory .ld-paper-reader-refresh-bar { animation: none; }

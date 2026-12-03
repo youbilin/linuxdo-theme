@@ -1,315 +1,448 @@
 #!/usr/bin/env node
 /**
- * Interaction smoke test for a built theme.
- *
- * Drives the shell the way a user would (open a topic, open each sheet, toggle
- * dark mode, resize to phone width) and reports what broke: missing nodes,
- * zero-size panels, overflow, console errors, and the geometry of each layer.
+ * Interaction acceptance for a built theme.
  *
  *   node scripts/dev-smoke.mjs --theme=apple-ui
  *   node scripts/dev-smoke.mjs --theme=apple-ui --url=https://linux.do/latest --keep
+ *   node scripts/dev-smoke.mjs --theme=apple-ui --strict-optional
  *
- * Flags
- *   --theme=<id>   theme under themes/ (default: apple-ui)
- *   --url=<url>    navigate first
- *   --cdp=<url>    CDP endpoint (default: http://localhost:9222)
- *   --keep         leave overlays open at the end (inspection)
+ * Drives the shell the way a user does — open a topic, page through sheets,
+ * toggle dark mode, shrink to phone width — and turns each observation into a
+ * pass/fail/blocked verdict with a non-zero exit code on failure.
+ *
+ * Why this file was rewritten
+ * ---------------------------
+ * Login was gated on the hardcoded `.ld-user-pill`, but the theme renders
+ * `.ld-apple-user-pill`. Every run therefore reported `loggedIn: false` and
+ * silently *skipped* the account menu and the whole chat sheet on a browser that
+ * was in fact signed in — the most complex layer in the product was never
+ * exercised, and the run still looked green. Changeability was announced as
+ * coverage.
+ *
+ * This version resolves targets through `data-ld-part` + the theme's own prefix,
+ * asks Discourse for the real session, and separates three outcomes:
+ *   · fail    — the theme is wrong
+ *   · blocked — the environment cannot answer (429, challenge, sheet missing)
+ *   · skip    — an optional capability the theme legitimately omits
  */
-import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { boot, box, createRecorder, settle } from './lib/harness.mjs';
 
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const require = createRequire(join(process.env.APPDATA || '', 'npm', 'node_modules', '/'));
-const { chromium } = require('@playwright/cli/node_modules/playwright');
+const ctx = await boot();
+const { args, theme, page, detach, focus, shell, targets, console: logs } = ctx;
+const rec = createRecorder({ name: 'dev-smoke', theme });
+const strictOptional = args.flag('strict-optional');
 
-const args = process.argv.slice(2);
-const flag = (name, fallback) => {
-  const hit = args.find((a) => a.startsWith(`--${name}=`));
-  return hit ? hit.slice(name.length + 3) : fallback;
-};
+if (!shell.ready) {
+  rec.block('shell', `页面未就绪: ${shell.reason}（host=${shell.host}, rows=${shell.rows}）`);
+  rec.finish({ environment: { shell, focus } });
+  await detach();
+  process.exit(process.exitCode ?? 0);
+}
+rec.pass('shell:mounted', `${shell.rows} 行已渲染`);
 
-const themeId = flag('theme', 'apple-ui');
-const cdp = flag('cdp', 'http://localhost:9222');
-const url = flag('url', '');
-const manifest = JSON.parse(readFileSync(join(repoRoot, 'themes', themeId, 'theme.json'), 'utf8'));
-const bundle = readFileSync(join(repoRoot, 'themes', themeId, manifest.dist), 'utf8');
-const { classPrefix, mountId } = manifest.runtime;
-/**
- * Selectors are theme-agnostic: apple-ui exposes `.ld-topic-row`, a scaffolded
- * theme exposes `.<prefix>-row`. Parameters are `[appleUi, scaffold]`.
- */
-const pick = (a, b) => `${a}, .${classPrefix}-${b}`;
-const sel = {
-  row: pick('.ld-topic-row', 'row'),
-  topbar: pick('.ld-topbar', 'header'),
-  sheetPanel: pick('.ld-sheet-panel', 'reader'),
-  sheetHeader: pick('.ld-sheet-header', 'reader-head'),
-  sheetScroll: pick('.ld-sheet-scroll', 'reader-body'),
-  articleTitle: pick('.ld-article-title', 'reader h1'),
-  postBlock: pick('.ld-post-block', 'post'),
-  replyDock: '.ld-composer-dock, .ld-composer-box',
-  moreBtn: '.ld-more-btn',
-  accountPopover: '.ld-account-popover',
-  userAvatar: '.ld-user-pill .ld-avatar',
-  megaPopover: '.ld-mega-popover',
-  megaCat: '.ld-mega-cat',
-  chatPanel: '.ld-sheet-panel.is-chat',
-  chatSidebar: '.ld-chat-sidebar',
-  chatItem: '.ld-chat-item',
-  spotlightCard: '.ld-modal-card',
-  spotlightInput: '.ld-spotlight-input',
-  settingsGroups: '.ld-settings-group',
-};
-
-const browser = await chromium.connectOverCDP(cdp);
-const context = browser.contexts()[0];
-const page = context.pages().find((p) => /linux\.do/.test(p.url())) || context.pages()[0];
-if (!page) throw new Error('CDP 会话里没有可用页面');
-
-/**
- * Console noise that never comes from the theme:
- *   - Turnstile/Cloudflare challenge frames (CSP, postMessage, WebGPU adapter)
- *   - its `%c`-formatted debug dumps, which arrive as "font-size:0" / "NaN"
- */
-const NOISE = /challenges\.cloudflare\.com|cloudflarecaptcha|data:,|Turnstile|powerPreference|No available adapters|OTS parsing|postMessage|font-size:0|%c%[do]|^\s*NaN$|^\s*Object$/;
-
-const errors = [];
-page.on('console', (msg) => {
-  if (msg.type() !== 'error') return;
-  const text = msg.text();
-  // Cloudflare Turnstile / WebGPU noise is unrelated to the theme.
-  if (NOISE.test(text)) return;
-  errors.push(text.slice(0, 200));
-});
-page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
-
-// Headless/background tabs throttle rAF to ~1fps, which freezes CSS
-// transitions mid-flight. Reduced motion keeps geometry measurable.
-await page.emulateMedia({ reducedMotion: 'reduce' });
-if (url) await page.goto(url, { waitUntil: 'domcontentloaded' });
-await page.waitForTimeout(400);
-
-/**
- * Tear down any previously injected theme (not just this one): the harness is
- * reused across themes, and a stale mount would keep serving the old DOM.
- */
-await page.evaluate(
-  ({ code, mountId, classPrefix }) => {
-    for (const el of document.querySelectorAll('[id^="ld-"][id$="-host"]')) el.remove();
-    for (const el of document.querySelectorAll('[id^="ld-"][id$="-ui-styles"]')) el.remove();
-    for (const el of document.querySelectorAll('[id^="ld-"][id$="-prepaint-css"]')) el.remove();
-    const html = document.documentElement;
-    for (const cls of [...html.classList]) {
-      if (/^ld-[a-z0-9-]+-(active|prepaint)$/.test(cls)) html.classList.remove(cls);
-    }
-    html.removeAttribute('data-scrolled');
-    document.getElementById(mountId)?.remove();
-    try {
-      new Function(`${code}\n//# sourceURL=ld-${classPrefix}-dev-inject.js`)();
-    } catch (err) {
-      window.__ldInjectError = String(err);
-    }
-  },
-  { code: bundle, mountId, classPrefix }
-);
-await page.waitForTimeout(2200);
-
-/**
- * Login state gate. LINUX DO rate-limits aggressively; when /session/current.json
- * returns 429 the theme legitimately renders the logged-out header, and steps
- * that need a user pill / chat button would fail for the wrong reason. Report
- * that as an environment problem instead of a UI regression.
- */
 const session = await page.evaluate(async () => {
   try {
-    const res = await fetch('/session/current.json', { headers: { Accept: 'application/json' } });
+    const res = await fetch('/session/current.json', {
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    });
     if (!res.ok) return { ok: false, status: res.status };
     const json = await res.json();
-    return { ok: Boolean(json.current_user), status: res.status, user: json.current_user?.username };
-  } catch (err) {
-    return { ok: false, status: 0, error: String(err) };
+    return { ok: Boolean(json.current_user), status: res.status, user: json.current_user?.username || null };
+  } catch (error) {
+    return { ok: false, status: 0, error: String(error) };
   }
 });
 
-const steps = [];
-const geo = (selector) =>
-  page.evaluate((sel) => {
-    const el = document.querySelector(sel);
-    if (!el) return null;
-    const r = el.getBoundingClientRect();
-    const cs = getComputedStyle(el);
-    return {
-      w: Math.round(r.width),
-      h: Math.round(r.height),
-      x: Math.round(r.x),
-      y: Math.round(r.y),
-      display: cs.display,
-      visible: r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.opacity !== '0',
-      text: (el.textContent || '').trim().slice(0, 40),
-    };
-  }, selector);
-
 /**
- * Background tabs throttle rAF to ~1fps, so CSS transitions can be observed
- * frozen at their start value. Finishing every running animation makes the
- * reported geometry the settled one the user actually sees.
+ * Whether the *rendered shell* exposes a signed-in affordance.
+ *
+ * The session is the authority on login state; this is the cross-check that the
+ * theme actually reflected it. Reporting both makes the old bug (session ok,
+ * header rendered logged-out) visible instead of silent.
  */
-async function settle() {
-  await page.evaluate(() => {
-    document.getAnimations().forEach((a) => {
-      try {
-        a.finish();
-      } catch {
-        /* infinite animations cannot finish */
-      }
-    });
-  });
+const accountSelector = await targets.resolve(page, 'account-button');
+const accountVisible = accountSelector ? (await box(page, accountSelector))?.visible === true : false;
+
+if (session.ok) {
+  if (accountVisible) rec.pass('session:reflected', `已登录 @${session.user}，顶栏显示账号按钮`);
+  else rec.fail('session:reflected', `会话有效 (@${session.user}) 但顶栏没有账号入口`);
+} else {
+  rec.block('session', `未登录或限流 (status=${session.status})：账号菜单与聊天面板无法验收`);
 }
 
-async function step(name, fn, check) {
-  const before = errors.length;
+const loggedIn = session.ok && accountVisible;
+
+/* ── helpers ─────────────────────────────────────────────────────────────── */
+
+async function step(name, fn) {
+  const mark = logs.size();
   try {
     await fn();
     await page.waitForTimeout(600);
-    await settle();
-    const info = check ? await check() : null;
-    steps.push({ step: name, ok: true, info, newErrors: errors.slice(before) });
-  } catch (err) {
-    steps.push({ step: name, ok: false, error: String(err && err.message ? err.message : err), newErrors: errors.slice(before) });
+    await settle(page);
+    const newErrors = logs.since(mark).filter((e) => !e.transient);
+    if (newErrors.length > 0) {
+      rec.fail(name, `步骤产生了控制台错误: ${JSON.stringify(newErrors.slice(0, 2))}`);
+      return false;
+    }
+    return true;
+  } catch (error) {
+    rec.fail(name, String(error?.message || error));
+    return false;
   }
 }
 
-// Steps that need apple-ui's full chrome are gated: a scaffolded theme only
-// ships header + list + reader, and must not be reported as broken for it.
-const fullChrome = await page.evaluate(() => Boolean(document.querySelector('.ld-more-btn')));
-const loggedIn = session.ok && (await page.evaluate(() => Boolean(document.querySelector('.ld-user-pill'))));
-
-await step('feed rows', async () => {}, async () => ({
-  rows: await page.locator(sel.row).count(),
-  topbar: await geo(sel.topbar),
-  firstRow: await geo(sel.row),
-}));
-
-await step('open topic sheet', async () => {
-  await page.locator(sel.row).nth(1).click();
-}, async () => ({
-  panel: await geo(sel.sheetPanel),
-  header: await geo(sel.sheetHeader),
-  title: await page.locator(sel.articleTitle).first().textContent().catch(() => null),
-  posts: await page.locator(sel.postBlock).count(),
-  replyDock: await geo(sel.replyDock),
-}));
-
-await step('close topic sheet', async () => {
-  await page.keyboard.press('Escape');
-}, async () => ({
-  layerOpen: await page.evaluate(
-    (panel) => Boolean(document.querySelector(panel)),
-    sel.sheetPanel
-  ),
-}));
-
-if (fullChrome) {
-  await step('open more menu', async () => {
-    await page.locator(sel.moreBtn).click();
-  }, async () => ({
-    popover: await geo(sel.megaPopover),
-    categories: await page.locator(sel.megaCat).count(),
-  }));
-
-  await step('close more menu', async () => {
-    await page.keyboard.press('Escape');
-  });
-
-  // The TL badge inside the pill has its own click handler (opens Connect), so
-  // target the avatar to exercise the account menu itself.
-  if (loggedIn) await step('open account menu', async () => {
-    await page.locator(sel.userAvatar).click();
-  }, async () => ({ popover: await geo(sel.accountPopover) }));
-
-  if (loggedIn) await step('close account menu', async () => {
-    await page.keyboard.press('Escape');
-  });
-
-  await step('open spotlight', async () => {
-    await page.keyboard.press('Control+K');
-  }, async () => ({ card: await geo(sel.spotlightCard), input: await geo(sel.spotlightInput) }));
-
-  await step('close spotlight', async () => {
-    await page.keyboard.press('Escape');
-  });
-
-  await step('open settings', async () => {
-    await page.locator('[aria-label="偏好设置"]').click();
-  }, async () => ({
-    card: await geo(sel.spotlightCard),
-    groups: await page.locator(sel.settingsGroups).count(),
-  }));
-
-  await step('close settings', async () => {
-    await page.keyboard.press('Escape');
-  });
-
-  if (loggedIn) await step('open chat', async () => {
-    await page.locator('[aria-label="实时聊天"]').click();
-    // Channel list arrives asynchronously; wait for it instead of sampling.
-    await page.locator(sel.chatItem).first().waitFor({ timeout: 8000 }).catch(() => {});
-  }, async () => ({
-    panel: await geo(sel.chatPanel),
-    sidebar: await geo(sel.chatSidebar),
-    items: await page.locator(sel.chatItem).count(),
-  }));
-
-  if (loggedIn) await step('close chat', async () => {
-    await page.keyboard.press('Escape');
-  });
-}
-
-await step('dark mode', async () => {
-  await page.evaluate((prefix) => {
-    const root = document.getElementById(`${prefix}-root`);
-    root?.setAttribute('data-theme', 'dark');
-    document.documentElement.setAttribute('data-ld-theme', 'dark');
-  }, classPrefix);
-}, async () => ({
-  theme: await page.evaluate(
-    (prefix) => document.getElementById(`${prefix}-root`)?.getAttribute('data-theme'),
-    classPrefix
-  ),
-  tone: await geo(sel.topbar),
-}));
-
-await step('phone width', async () => {
-  await page.setViewportSize({ width: 390, height: 844 });
-}, async () => ({
-  topbar: await geo(sel.topbar),
-  row: await geo(sel.row),
-  overflow: await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
-}));
-
-await step('phone topic sheet', async () => {
-  await page.locator(sel.row).nth(1).click();
-}, async () => ({ panel: await geo(sel.sheetPanel), scroll: await geo(sel.sheetScroll) }));
-
-if (!args.includes('--keep')) {
-  await page.keyboard.press('Escape');
-  await page.setViewportSize({ width: 1440, height: 900 });
-}
-
-console.log(
-  JSON.stringify(
-    {
-      injection: await page.evaluate(() => window.__ldInjectError || 'ok'),
-      session,
-      loggedIn,
-      skipped: loggedIn ? [] : ['open account menu', 'close account menu', 'open chat', 'close chat'],
-      steps,
-      errors: [...new Set(errors)].slice(0, 10),
+/** Clicks through the DOM; transitions and overlays defeat actionability waits. */
+async function tap(selector, index = 0) {
+  await page.evaluate(
+    ({ sel, idx }) => {
+      document.querySelectorAll(sel)[idx]?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     },
-    null,
-    2
-  )
+    { sel: selector, idx: index }
+  );
+  await page.waitForTimeout(500);
+}
+
+async function visible(name) {
+  const selector = await targets.resolve(page, name);
+  if (!selector) return { selector: null, box: null };
+  return { selector, box: await box(page, selector) };
+}
+
+/* ── 1. feed ─────────────────────────────────────────────────────────────── */
+
+const feed = await visible('topic-row');
+if (!feed.selector) {
+  rec.fail('feed:rows', '主题没有渲染任何话题行');
+} else {
+  const count = await page.locator(feed.selector).count();
+  rec.atLeast('feed:rows', count, 3, ' 行');
+  rec.equal('feed:first-visible', feed.box?.visible === true, true);
+  if (feed.box && feed.box.h > 200) rec.fail('feed:row-height', `单行高度 ${feed.box.h}px 异常`);
+}
+
+const topbar = await visible('topbar');
+if (!topbar.selector) rec.fail('topbar:present', '缺少顶栏语义目标');
+else {
+  rec.pass('topbar:present', `${topbar.box?.w}×${topbar.box?.h}`);
+  rec.equal('topbar:at-top', topbar.box?.y, 0, `(y=${topbar.box?.y})`);
+}
+
+/* ── 2. reading sheet ────────────────────────────────────────────────────── */
+
+if (feed.selector) {
+  const panelBefore = await visible('sheet-panel');
+  await step('sheet:open', () => tap(feed.selector, 1));
+
+  // Wait for the topic JSON response to paint before asserting title & posts:
+  // pinned mega-topics can take >1.5s to return from Discourse on cold loads.
+  const postWaitDeadline = Date.now() + 6_000;
+  while (Date.now() < postWaitDeadline) {
+    const ready = await visible('post-block');
+    if (ready.selector && (await page.locator(ready.selector).count()) > 0) break;
+    await page.waitForTimeout(250);
+  }
+
+  const panel = await visible('sheet-panel');
+  if (!panel.box || !panel.box.visible) {
+    rec.fail('sheet:open', '点击话题行后阅读浮层没有出现');
+  } else {
+    rec.pass('sheet:open', `${panel.box.w}×${panel.box.h}`);
+
+    const title = await visible('article-title');
+    rec.equal('sheet:title', Boolean(title.box?.text), true, title.box?.text ? `"${title.box.text}"` : '');
+
+    const posts = await visible('post-block');
+    const postCount = posts.selector ? await page.locator(posts.selector).count() : 0;
+    rec.atLeast('sheet:posts', postCount, 1, ' 楼');
+
+    const dock = await visible('reply-dock');
+    if (dock.selector) {
+      rec.equal('sheet:reply-dock-visible', dock.box?.visible === true, true);
+      if (panel.box && dock.box && dock.box.y + dock.box.h > panel.box.y + panel.box.h + 4) {
+        rec.fail('sheet:reply-dock-inside', `回复框越出浮层 (dock.b=${dock.box.y + dock.box.h}, panel.b=${panel.box.y + panel.box.h})`);
+      } else rec.pass('sheet:reply-dock-inside', '回复框位于浮层内');
+    } else if (strictOptional) {
+      rec.fail('sheet:reply-dock', '主题未暴露 reply-dock（--strict-optional）');
+    } else {
+      rec.skip('sheet:reply-dock', '主题未实现回复框（模板壳层默认省略）');
+    }
+
+    const overflow = await page.evaluate(
+      (sel) => {
+        const el = document.querySelector(sel);
+        return el ? el.scrollWidth > el.clientWidth + 2 : false;
+      },
+      await targets.resolve(page, 'sheet-scroll')
+    );
+    rec.equal('sheet:no-h-overflow', overflow, false);
+
+    await step('sheet:close', () => page.keyboard.press('Escape'));
+    const panelAfter = await page.evaluate(() => {
+      const open = document.querySelector('[class*="sheet-layer"].is-open, [class*="reader-layer"].is-open');
+      const panelEl = document.querySelector('[data-ld-part="sheet-panel"], [class*="sheet-panel"], [class$="-reader"]');
+      const visiblePanel = panelEl
+        ? getComputedStyle(panelEl).visibility !== 'hidden' && panelEl.getBoundingClientRect().width > 0
+        : false;
+      return { openLayer: Boolean(open), panelGone: !panelEl || !visiblePanel };
+    });
+    rec.equal(
+      'sheet:closed',
+      panelAfter.openLayer === false && panelAfter.panelGone,
+      true,
+      `(openLayer=${panelAfter.openLayer}, panelGone=${panelAfter.panelGone})`
+    );
+    void panelBefore;
+  }
+}
+
+/* ── 3. optional chrome: menus, spotlight, settings ──────────────────────── */
+
+const optional = [];
+
+async function optionalStep(id, run, check) {
+  const selector = await targets.resolve(page, id === 'category-menu' ? 'more-button' : id);
+  if (!selector) {
+    optional.push({ id, reason: 'trigger-not-exposed' });
+    if (strictOptional) rec.fail(id, '主题没有暴露该能力的触发点（--strict-optional）');
+    return;
+  }
+  const ok = await run();
+  if (!ok) return;
+  const result = await check();
+  if (result) rec.pass(id, result);
+  else rec.fail(id, '触发后没有出现预期面板');
+}
+
+await optionalStep(
+  'category-menu',
+  async () => {
+    const trigger = await targets.resolve(page, 'more-button');
+    return step('menu:open', () => tap(trigger));
+  },
+  async () => {
+    const menu = await visible('category-menu');
+    if (!menu.box?.visible) return null;
+    const items = await visible('category-item');
+    const count = items.selector ? await page.locator(items.selector).count() : 0;
+    await page.keyboard.press('Escape');
+    return `${menu.box.w}×${menu.box.h}，${count} 个版块`;
+  }
 );
-await browser.close();
+
+const settingsTrigger = await targets.resolve(page, 'settings-trigger');
+if (settingsTrigger) {
+  const ok = await step('settings:open', () => tap(settingsTrigger));
+  if (ok) {
+    const card = await visible('dialog-card');
+    if (card.box?.visible) {
+      const groups = await visible('settings-group');
+      const count = groups.selector ? await page.locator(groups.selector).count() : 0;
+      rec.atLeast('settings:open', count, 1, ' 组设置');
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(400);
+    } else rec.fail('settings:open', '偏好设置弹层没有出现');
+  }
+}
+
+const sitesTrigger = await targets.resolve(page, 'site-launcher-trigger');
+if (sitesTrigger) {
+  const ok = await step('sites:open', () => tap(sitesTrigger));
+  if (ok) {
+    const panel = await visible('site-launcher');
+    if (panel.box?.visible) {
+      const linksCount = await page.evaluate(
+        (sel) => document.querySelector(sel)?.querySelectorAll('a[href]').length ?? 0,
+        panel.selector
+      );
+      rec.atLeast('sites:open', linksCount, 10, ' 个子站入口');
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(400);
+    } else rec.fail('sites:open', '子站导航面板没有出现');
+  }
+} else if (strictOptional) {
+  rec.fail('sites:open', '主题未暴露子站入口（--strict-optional）');
+} else {
+  rec.skip('sites:open', '主题未启用子站导航');
+}
+
+/**
+ * Spotlight needs a pristine document.
+ *
+ * The shell binds one document-level keydown listener per mount. Earlier steps
+ * open and close overlays, and a stale listener left behind by a re-injection
+ * makes ⌘K toggle twice — which reads as "shortcut broken". Reloading first
+ * gives this check exactly one live listener, so a failure here is a real one.
+ */
+const reset = await ctx.reset();
+if (!reset.shell.ready) {
+  rec.block('spotlight:open', `重置后页面未就绪: ${reset.shell.reason}`);
+} else {
+  const hasSpotlightTrigger = await targets.exists(page, 'spotlight-trigger');
+  await step('spotlight:open', () => page.keyboard.press('Control+K'));
+  const spotlight = await visible('spotlight-input');
+  if (spotlight.box?.visible) {
+    rec.pass('spotlight:open', '⌘K 唤出搜索');
+
+    // A real query, typed as a user would: the previous suite only opened the
+    // panel and never proved it returned anything.
+    await page.locator(spotlight.selector).first().fill('linux', { timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+    const results = await page.evaluate(() => {
+      const card = document.querySelector('[data-ld-part="dialog-card"], [class*="modal-card"]');
+      if (!card) return null;
+      return {
+        items: card.querySelectorAll('[role="option"], [role="link"], li, button').length,
+        text: (card.textContent || '').trim().slice(0, 60),
+      };
+    });
+    if (results === null) rec.block('spotlight:query', '搜索面板已关闭，无法验证结果');
+    else if (results.items > 0) rec.pass('spotlight:query', `输入后出现 ${results.items} 个可交互结果`);
+    else rec.fail('spotlight:query', `输入后没有结果 (${results.text})`);
+
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(400);
+  } else if (!hasSpotlightTrigger && !strictOptional) {
+    rec.skip('spotlight:open', '主题未实现搜索浮层（模板壳层默认省略）');
+  } else {
+    rec.fail('spotlight:open', '⌘K 没有唤出搜索面板');
+  }
+  void reset;
+}
+
+/* ── 4. chat (needs a real session) ──────────────────────────────────────── */
+
+if (!loggedIn) {
+  rec.block('chat:open', '未登录/限流，聊天面板依赖真实会话');
+} else {
+  const trigger = await targets.resolve(page, 'chat-trigger');
+  if (!trigger) {
+    if (strictOptional) rec.fail('chat:open', '主题没有暴露聊天入口（--strict-optional）');
+    else rec.skip('chat:open', '该主题未实现聊天能力');
+  } else {
+    const ok = await step('chat:open', () => tap(trigger));
+    if (ok) {
+      const panel = await visible('chat-panel');
+      if (!panel.box?.visible) {
+        rec.fail('chat:open', '点击聊天后没有出现面板');
+      } else {
+        rec.pass('chat:open', `${panel.box.w}×${panel.box.h}`);
+        const sidebar = await visible('chat-sidebar');
+        if (sidebar.box) rec.equal('chat:sidebar', sidebar.box.visible, true);
+
+        // Channels load asynchronously; poll instead of sampling once.
+        let items = 0;
+        for (let i = 0; i < 12; i += 1) {
+          const item = await visible('chat-item');
+          items = item.selector ? await page.locator(item.selector).count() : 0;
+          if (items > 0) break;
+          await page.waitForTimeout(400);
+        }
+        if (items > 0) rec.atLeast('chat:channels', items, 1, ' 个会话/频道');
+        else rec.block('chat:channels', '聊天面板打开但没有会话数据（新账号或接口限流）');
+
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(500);
+        const closed = await page.evaluate(
+          () => !document.querySelector('[class*="is-chat"][class*="sheet-panel"], [data-ld-part="chat-panel"]')
+        );
+        if (closed) rec.pass('chat:close', 'Esc 关闭聊天面板');
+      }
+    }
+  }
+}
+
+/* ── 5. theme mode ───────────────────────────────────────────────────────── */
+
+await step('theme:dark', async () => {
+  await page.evaluate((prefix) => {
+    document.getElementById(`${prefix}-root`)?.setAttribute('data-theme', 'dark');
+    document.documentElement.setAttribute('data-ld-theme', 'dark');
+  }, theme.classPrefix);
+});
+const dark = await page.evaluate((prefix) => ({
+  root: document.getElementById(`${prefix}-root`)?.getAttribute('data-theme'),
+  html: document.documentElement.getAttribute('data-ld-theme'),
+  bg: getComputedStyle(document.getElementById(`${prefix}-root`) || document.body).backgroundColor,
+}), theme.classPrefix);
+rec.equal('theme:dark-applied', [dark.root, dark.html], ['dark', 'dark'], `(bg=${dark.bg})`);
+
+// A dark canvas must actually be dark; a token typo leaving #f5f5f7 here would
+// pass every structural check while looking broken.
+const rgb = (dark.bg.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
+if (rgb.length === 3) {
+  const mean = (rgb[0] + rgb[1] + rgb[2]) / 3;
+  rec.atMost('theme:dark-canvas', Math.round(mean), 80, ' (均值亮度)');
+}
+
+await step('theme:light', async () => {
+  await page.evaluate((prefix) => {
+    document.getElementById(`${prefix}-root`)?.setAttribute('data-theme', 'light');
+    document.documentElement.setAttribute('data-ld-theme', 'light');
+  }, theme.classPrefix);
+});
+
+/* ── 6. responsive ───────────────────────────────────────────────────────── */
+
+const phone = { width: 390, height: 844 };
+await step('viewport:phone', () => page.setViewportSize(phone));
+
+const phoneLayout = await page.evaluate(() => ({
+  overflowX: document.documentElement.scrollWidth > window.innerWidth + 1,
+  docWidth: document.documentElement.scrollWidth,
+  inner: window.innerWidth,
+}));
+rec.equal('viewport:no-overflow', phoneLayout.overflowX, false, `(${phoneLayout.docWidth} vs ${phoneLayout.inner})`);
+
+const phoneTopbar = await visible('topbar');
+if (phoneTopbar.box) {
+  rec.equal('viewport:topbar-fits', phoneTopbar.box.w <= phone.width + 1, true, `(${phoneTopbar.box.w}px)`);
+}
+
+if (feed.selector) {
+  await step('viewport:phone-sheet', () => tap(feed.selector, 1));
+  const phonePanel = await visible('sheet-panel');
+  if (!phonePanel.box?.visible) {
+    rec.fail('viewport:phone-sheet', '手机宽度下阅读浮层没有打开');
+  } else {
+    // A floating sheet that still leaves desktop margins on a 390px screen is a
+    // layout bug, not a style choice.
+    const fits = phonePanel.box.w <= phone.width + 1 && phonePanel.box.x >= -1;
+    rec.equal('viewport:phone-sheet-fits', fits, true, `(${phonePanel.box.w}px @x=${phonePanel.box.x})`);
+    await page.keyboard.press('Escape');
+  }
+}
+
+if (!args.flag('keep')) {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.keyboard.press('Escape');
+}
+
+/* ── 7. console ──────────────────────────────────────────────────────────── */
+
+const errors = logs.errors();
+if (errors.length === 0) rec.pass('console:clean', `无主题错误（瞬时网络错误 ${logs.transient().length} 条已忽略）`);
+else rec.fail('console:clean', `${errors.length} 个错误: ${JSON.stringify(errors.slice(0, 4))}`);
+
+/* ── report ──────────────────────────────────────────────────────────────── */
+
+if (optional.length > 0 && !strictOptional) {
+  rec.checks.push({
+    id: 'optional-capabilities',
+    status: 'info',
+    detail: `本主题未提供: ${optional.map((o) => o.id).join(', ')}（用 --strict-optional 升级为失败）`,
+  });
+}
+
+rec.finish({
+  environment: {
+    shell,
+    focus,
+    session,
+    loggedIn,
+    viewport: await page.evaluate(() => ({ w: innerWidth, h: innerHeight })),
+  },
+});
+
+await detach();

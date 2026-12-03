@@ -1,5 +1,5 @@
 /* ── Main Feed Scroll Area ────────────────────────────────────────────────── */
-.ld-main-scroll {
+.ld-apple-main-scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -10,12 +10,12 @@
     max(var(--ld-main-pad-x), var(--ld-safe-left));
 }
 
-.ld-feed-container {
+.ld-apple-feed-container {
   max-width: var(--ld-feed-max);
   margin: 0 auto;
 }
 
-.ld-feed-header {
+.ld-apple-feed-header {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -24,13 +24,13 @@
   margin-bottom: 12px;
 }
 
-.ld-feed-title-wrap {
+.ld-apple-feed-title-wrap {
   display: flex;
   align-items: baseline;
   gap: 9px;
   min-width: 0;
 }
-.ld-feed-title {
+.ld-apple-feed-title {
   margin: 0;
   font-size: 24px;
   font-weight: 700;
@@ -38,12 +38,12 @@
   line-height: 1.2;
   color: var(--ld-text-primary);
 }
-.ld-feed-subtitle {
+.ld-apple-feed-subtitle {
   font-size: 13px;
   color: var(--ld-text-tertiary);
 }
 
-.ld-feed-toolbar {
+.ld-apple-feed-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -51,14 +51,14 @@
   flex-wrap: wrap;
   margin-bottom: 12px;
 }
-.ld-chip-row {
+.ld-apple-chip-row {
   display: flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
 }
 
-.ld-grouped-list {
+.ld-apple-grouped-list {
   background: var(--ld-bg-surface);
   border-radius: var(--ld-radius-lg);
   box-shadow: var(--ld-shadow-card);
@@ -66,7 +66,7 @@
   contain: layout style;
 }
 
-.ld-topic-row {
+.ld-apple-topic-row {
   position: relative;
   display: flex;
   align-items: center;
@@ -80,7 +80,7 @@
   contain-intrinsic-size: auto 76px;
   -webkit-touch-callout: none;
 }
-.ld-topic-row + .ld-topic-row::before {
+.ld-apple-topic-row + .ld-apple-topic-row::before {
   content: '';
   position: absolute;
   top: 0;
@@ -90,33 +90,33 @@
   background: var(--ld-border-hairline);
 }
 @media (hover: hover) {
-  .ld-topic-row:hover { background: var(--ld-bg-hover); }
-  .ld-topic-row:hover .ld-topic-title { color: var(--ld-accent); }
+  .ld-apple-topic-row:hover { background: var(--ld-bg-hover); }
+  .ld-apple-topic-row:hover .ld-apple-topic-title { color: var(--ld-accent); }
 }
-.ld-topic-row:active { background: var(--ld-bg-active); }
-.ld-topic-row:focus-visible {
+.ld-apple-topic-row:active { background: var(--ld-bg-active); }
+.ld-apple-topic-row:focus-visible {
   outline: 2px solid var(--ld-accent);
   outline-offset: -2px;
   border-radius: 0;
   background: var(--ld-bg-hover);
 }
-.ld-topic-row.is-selected { background: var(--ld-accent-soft); }
-.ld-topic-row.is-unread { box-shadow: inset 2.5px 0 0 var(--ld-accent); }
-.ld-topic-row.is-read .ld-topic-title {
+.ld-apple-topic-row.is-selected { background: var(--ld-accent-soft); }
+.ld-apple-topic-row.is-unread { box-shadow: inset 2.5px 0 0 var(--ld-accent); }
+.ld-apple-topic-row.is-read .ld-apple-topic-title {
   color: var(--ld-text-read);
   font-weight: 480;
 }
-.ld-topic-row.is-read .ld-avatar { opacity: 0.82; }
+.ld-apple-topic-row.is-read .ld-apple-avatar { opacity: 0.82; }
 
-.ld-topic-body { flex: 1; min-width: 0; }
-.ld-topic-title-row {
+.ld-apple-topic-body { flex: 1; min-width: 0; }
+.ld-apple-topic-title-row {
   display: flex;
   align-items: baseline;
   gap: 6px;
   flex-wrap: wrap;
   margin-bottom: 5px;
 }
-.ld-topic-title {
+.ld-apple-topic-title {
   font-size: 15px;
   font-weight: 560;
   line-height: 1.44;
@@ -132,9 +132,9 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.ld-topic-row:hover .ld-topic-title { color: var(--ld-accent); }
+.ld-apple-topic-row:hover .ld-apple-topic-title { color: var(--ld-accent); }
 
-.ld-micro-badge {
+.ld-apple-micro-badge {
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -145,11 +145,11 @@
   line-height: 1.45;
   flex-shrink: 0;
 }
-.ld-micro-badge.is-pin { background: var(--ld-accent-soft); color: var(--ld-accent-ink); }
-.ld-micro-badge.is-solved { background: var(--ld-green-soft); color: var(--ld-green); }
-.ld-micro-badge.is-closed { background: var(--ld-bg-seg-track); color: var(--ld-text-secondary); }
+.ld-apple-micro-badge.is-pin { background: var(--ld-accent-soft); color: var(--ld-accent-ink); }
+.ld-apple-micro-badge.is-solved { background: var(--ld-green-soft); color: var(--ld-green); }
+.ld-apple-micro-badge.is-closed { background: var(--ld-bg-seg-track); color: var(--ld-text-secondary); }
 
-.ld-topic-meta {
+.ld-apple-topic-meta {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -157,15 +157,15 @@
   font-size: 12.5px;
   color: var(--ld-text-tertiary);
 }
-.ld-topic-meta button {
+.ld-apple-topic-meta button {
   border-radius: 6px;
   /* Inflate the hit area without shifting the text baseline. */
   padding: 3px 4px;
   margin: -3px -4px;
 }
-.ld-topic-meta button:hover { color: var(--ld-text-primary); }
+.ld-apple-topic-meta button:hover { color: var(--ld-text-primary); }
 
-.ld-cat-pill {
+.ld-apple-cat-pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -177,9 +177,9 @@
   font-size: 11.5px;
   font-weight: 500;
 }
-.ld-cat-pill:hover { background: var(--ld-accent-soft); color: var(--ld-accent-ink); }
+.ld-apple-cat-pill:hover { background: var(--ld-accent-soft); color: var(--ld-accent-ink); }
 
-.ld-tag-pill {
+.ld-apple-tag-pill {
   display: inline-flex;
   align-items: center;
   height: 21px;
@@ -189,13 +189,13 @@
   color: var(--ld-text-secondary);
   font-size: 11px;
 }
-.ld-tag-pill:hover,
-.ld-tag-pill.is-active { color: var(--ld-accent-ink); background: var(--ld-accent-soft); }
+.ld-apple-tag-pill:hover,
+.ld-apple-tag-pill.is-active { color: var(--ld-accent-ink); background: var(--ld-accent-soft); }
 
 /* Stats live in the right column on desktop, inline with the meta on phones. */
-.ld-topic-meta-stats { display: none; }
+.ld-apple-topic-meta-stats { display: none; }
 
-.ld-topic-right {
+.ld-apple-topic-right {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -203,7 +203,7 @@
   flex-shrink: 0;
   min-width: 58px;
 }
-.ld-reply-pill {
+.ld-apple-reply-pill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -217,36 +217,38 @@
   font-size: 12px;
   font-weight: 600;
 }
-.ld-reply-pill.has-unread {
-  background: var(--ld-accent);
-  color: var(--ld-accent-text);
+.ld-apple-reply-pill.has-unread {
+  background: var(--ld-accent-fill);
+  color: var(--ld-accent-fill-text);
 }
-.ld-topic-meta .ld-reply-pill.is-inline { border-radius: var(--ld-radius-pill); }
-.ld-topic-stats-sub {
+.ld-apple-topic-meta .ld-apple-reply-pill.is-inline { border-radius: var(--ld-radius-pill); }
+.ld-apple-topic-stats-sub {
   font-size: 11px;
   color: var(--ld-text-tertiary);
   white-space: nowrap;
 }
 
-.ld-skeleton-row {
+.ld-apple-skeleton-row {
   display: flex;
   align-items: center;
   gap: var(--ld-row-gap);
   padding: 15px var(--ld-row-pad-x);
 }
-.ld-skel {
+.ld-apple-skel {
   background: var(--ld-bg-seg-track);
   border-radius: 6px;
   animation: ldPulse 1.3s ease-in-out infinite;
 }
 @keyframes ldPulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 0.9; } }
 
-.ld-load-more {
+.ld-apple-load-more {
   display: flex;
   justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
   padding: 18px 0 6px;
 }
-.ld-empty {
+.ld-apple-empty {
   padding: 48px 20px;
   text-align: center;
   display: flex;
@@ -259,55 +261,55 @@
 
 /* ── Narrow screens: stats fold into the meta line ───────────────────────── */
 @media (max-width: 700px) {
-  .ld-feed-header { margin-bottom: 10px; }
-  .ld-feed-title { font-size: 21px; }
-  .ld-feed-subtitle {
+  .ld-apple-feed-header { margin-bottom: 10px; }
+  .ld-apple-feed-title { font-size: 21px; }
+  .ld-apple-feed-subtitle {
     flex-basis: 100%;
     font-size: 12.5px;
   }
-  .ld-topic-row {
+  .ld-apple-topic-row {
     align-items: flex-start;
     gap: 11px;
     padding: 12px 13px;
   }
-  .ld-topic-row + .ld-topic-row::before {
+  .ld-apple-topic-row + .ld-apple-topic-row::before {
     left: calc(13px + var(--ld-avatar-md) + 11px);
     right: 13px;
   }
-  .ld-avatar { width: 32px; height: 32px; }
-  .ld-topic-title-row { margin-bottom: 3px; }
-  .ld-topic-title { font-size: 14.5px; }
+  .ld-apple-avatar { width: 32px; height: 32px; }
+  .ld-apple-topic-title-row { margin-bottom: 3px; }
+  .ld-apple-topic-title { font-size: 14.5px; }
 
-  .ld-topic-right { display: none; }
-  .ld-topic-meta {
+  .ld-apple-topic-right { display: none; }
+  .ld-apple-topic-meta {
     gap: 3px 6px;
     font-size: 12px;
     flex-wrap: nowrap;
     overflow: hidden;
   }
-  .ld-topic-meta > * { flex-shrink: 0; }
-  .ld-topic-meta .ld-topic-meta-stats {
+  .ld-apple-topic-meta > * { flex-shrink: 0; }
+  .ld-apple-topic-meta .ld-apple-topic-meta-stats {
     display: inline-flex;
     align-items: center;
     gap: 5px;
     margin-left: auto;
     flex-shrink: 0;
   }
-  .ld-topic-meta .ld-reply-pill {
+  .ld-apple-topic-meta .ld-apple-reply-pill {
     display: inline-flex;
     height: 18px;
     min-width: 24px;
     padding: 0 6px;
     font-size: 11px;
   }
-  .ld-topic-meta .ld-topic-stats-sub { display: inline; font-size: 11px; }
-  .ld-grouped-list { border-radius: var(--ld-radius-md); }
+  .ld-apple-topic-meta .ld-apple-topic-stats-sub { display: inline; font-size: 11px; }
+  .ld-apple-grouped-list { border-radius: var(--ld-radius-md); }
 }
 
 /* Small phones: tags go first, then the category label truncates. */
 @media (max-width: 480px) {
-  .ld-topic-meta .ld-tag-pill { display: none; }
-  .ld-topic-meta .ld-cat-pill {
+  .ld-apple-topic-meta .ld-apple-tag-pill { display: none; }
+  .ld-apple-topic-meta .ld-apple-cat-pill {
     max-width: 8em;
     overflow: hidden;
     text-overflow: ellipsis;

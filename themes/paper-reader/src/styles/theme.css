@@ -1,0 +1,7 @@
+/* ==========================================================================
+   LINUX DO Paper Reader — Layered Styles Entry
+   Order = cascade order: tokens & chrome → feed, reader, reactions & responsive
+   ========================================================================== */
+
+@import './tokens.css';
+@import './shell.css';

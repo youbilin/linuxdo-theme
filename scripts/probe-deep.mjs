@@ -7,37 +7,14 @@
  *   node scripts/probe-deep.mjs                   # reactions, chat, tags, search…
  *   node scripts/probe-deep.mjs --mount=apple-ui   # inject dist/*.user.js too
  */
-import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import { loadPlaywright, parseArgs, repoRoot } from './lib/harness.mjs';
 
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const globalModules = resolve(process.env.APPDATA || '', 'npm', 'node_modules');
-
-const args = process.argv.slice(2);
-const flag = (name, fallback) => {
-  const hit = args.find((a) => a.startsWith(`--${name}=`));
-  return hit ? hit.slice(name.length + 3) : fallback;
-};
-const cdp = flag('cdp', 'http://localhost:9222');
-const mountTheme = flag('mount', '');
-const jsonOnly = args.includes('--json');
-
-function loadPlaywright() {
-  for (const candidate of [
-    globalModules + '/@playwright/cli/node_modules/playwright',
-    globalModules + '/playwright',
-    resolve(repoRoot, 'node_modules/playwright'),
-  ]) {
-    try {
-      return createRequire(candidate + '/')('playwright');
-    } catch {
-      /* try next */
-    }
-  }
-  throw new Error('找不到 playwright');
-}
+const args = parseArgs();
+const cdp = args.one('cdp', process.env.LINUXDO_CDP || 'http://localhost:9222');
+const mountTheme = args.one('mount', '');
+const jsonOnly = args.flag('json');
 
 const { chromium } = loadPlaywright();
 const browser = await chromium.connectOverCDP(cdp);

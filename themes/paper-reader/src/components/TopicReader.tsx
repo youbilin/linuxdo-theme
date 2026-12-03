@@ -1,0 +1,486 @@
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import type {
+  LdCurrentUser,
+  LdReaderMode,
+  LdSiteCapabilities,
+  LdTopicDetail,
+} from '@ld-shared/types/discourse';
+import { apiCreateReply } from '@ld-shared/services/discourse-api';
+import { buildTopicUrl } from '@ld-shared/router/routes';
+import { useFocusTrap } from '@ld-shared/hooks/useFocusTrap';
+import { useTopicReader } from '@ld-shared/hooks/useTopicReader';
+import { getThemeRuntime } from '@ld-shared/theme/runtime';
+import { EmojiBar } from '@ld-shared/ui/EmojiBar';
+import { QuotePopover } from '@ld-shared/ui/QuotePopover';
+import { enhanceDiscourseProse } from '@ld-shared/utils/rich-render';
+import { ReactionBar } from './ReactionBar';
+
+type ToastTone = 'default' | 'success' | 'error' | 'warning';
+
+interface TopicReaderProps {
+  topicId: number | null;
+  onClose: () => void;
+  onToast: (text: string, tone?: ToastTone) => void;
+  topicSlug?: string;
+  onLoaded?: (detail: LdTopicDetail) => void;
+  initialFloor?: number;
+  expanded?: boolean;
+  readerMode?: LdReaderMode;
+  autoFoldLongCode?: boolean;
+  capabilities?: LdSiteCapabilities;
+  user?: LdCurrentUser | null;
+  showReactions?: boolean;
+  showComposer?: boolean;
+  onToggleExpand?: () => void;
+}
+
+/**
+ * Multi-mode reading surface (`sheet` | `centered` | `split`):
+ * - Floor-based pagination & jumpToFloor / loadTail via `useTopicReader`
+ * - Incremental O(1) prose enhancement via `enhanceDiscourseProse`
+ * - Optional ReactionBar + quick reply dock (`apiCreateReply`)
+ * - GPU-composited transitions & focus trap when displayed as an overlay
+ */
+export function TopicReader({
+  topicId,
+  onClose,
+  onToast,
+  topicSlug,
+  onLoaded,
+  initialFloor,
+  expanded = false,
+  readerMode = 'sheet',
+  autoFoldLongCode = true,
+  capabilities,
+  user,
+  showReactions = true,
+  showComposer = true,
+  onToggleExpand,
+}: TopicReaderProps) {
+  const prefix = getThemeRuntime().classPrefix;
+  const isOverlay = readerMode !== 'split';
+  const panelRef = useFocusTrap<HTMLElement>(Boolean(topicId) && isOverlay, {
+    initialFocus: '[data-autofocus]',
+  });
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const progressRef = useRef<HTMLDivElement>(null);
+  const suppressAutoLoadUntilRef = useRef(0);
+  const jumpedInitialRef = useRef<string>('');
+  const [floorInput, setFloorInput] = useState('');
+  const [highlighted, setHighlighted] = useState<number | null>(null);
+  const [replyText, setReplyText] = useState('');
+  const [sendingReply, setSendingReply] = useState(false);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const replyInputRef = useRef<HTMLTextAreaElement>(null);
+
+  const handleError = useCallback(
+    (message: string, tone: ToastTone = 'error') => onToast(message, tone),
+    [onToast]
+  );
+
+  const reader = useTopicReader({
+    topicId,
+    onError: handleError,
+    onLoaded,
+  });
+  const readerRef = useRef(reader);
+  readerRef.current = reader;
+
+  const { detail, posts, loading, loadingMore, error, unloadedCount, atEnd, exhausted } = reader;
+
+  const scrollToFloor = useCallback((floor: number) => {
+    const el = bodyRef.current?.querySelector<HTMLElement>(`[data-post-number="${floor}"]`);
+    if (!el) return false;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return true;
+  }, []);
+
+  const jumpToFloor = useCallback(
+    async (floor: number) => {
+      suppressAutoLoadUntilRef.current = Date.now() + 2200;
+      const hit = await readerRef.current.jumpToFloor(floor);
+      if (!hit) return;
+      setHighlighted(hit.post_number);
+      requestAnimationFrame(() => scrollToFloor(hit.post_number));
+    },
+    [scrollToFloor]
+  );
+
+  useEffect(() => {
+    if (!detail || !initialFloor || initialFloor <= 1) return;
+    const key = `${detail.id}:${initialFloor}`;
+    if (jumpedInitialRef.current === key) return;
+    jumpedInitialRef.current = key;
+    void jumpToFloor(initialFloor);
+  }, [detail, initialFloor, jumpToFloor]);
+
+  useEffect(() => {
+    if (!topicId) {
+      jumpedInitialRef.current = '';
+      setReplyText('');
+    }
+  }, [topicId]);
+
+  const jumpToEnd = useCallback(async () => {
+    if (!detail) return;
+    suppressAutoLoadUntilRef.current = Date.now() + 2400;
+    const alreadyLoaded = posts.length > 0 ? posts[posts.length - 1].post_number : 0;
+    const lastFloor = Math.max(detail.highest_post_number || detail.posts_count, alreadyLoaded);
+    if (atEnd || posts.some((p) => p.post_number === lastFloor)) {
+      const target = posts.some((p) => p.post_number === lastFloor) ? lastFloor : alreadyLoaded;
+      if (target > 0) {
+        setHighlighted(target);
+        scrollToFloor(target);
+      }
+      return;
+    }
+    const floor = await readerRef.current.loadTail();
+    if (floor === null) return;
+    setHighlighted(floor);
+    requestAnimationFrame(() => scrollToFloor(floor));
+  }, [atEnd, detail, posts, scrollToFloor]);
+
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (!body || posts.length === 0) return;
+    enhanceDiscourseProse(body, { autoFoldLongCode, onToast });
+  }, [posts, autoFoldLongCode, onToast]);
+
+  // Passive scroll listener for progress line + automatic pagination near bottom.
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (!body || !topicId) return;
+    let frame = 0;
+    const onScroll = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (progressRef.current) {
+          const max = Math.max(1, body.scrollHeight - body.clientHeight);
+          progressRef.current.style.transform = `scaleX(${Math.min(1, body.scrollTop / max)})`;
+        }
+        if (Date.now() < suppressAutoLoadUntilRef.current) return;
+        const current = readerRef.current;
+        if (current.loadingMore || current.exhausted || current.unloadedCount <= 0) return;
+        const nearBottom = body.scrollTop + body.clientHeight >= body.scrollHeight - 280;
+        if (nearBottom) void current.loadMore();
+      });
+    };
+    body.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      body.removeEventListener('scroll', onScroll);
+    };
+  }, [topicId]);
+
+  useEffect(() => {
+    if (!highlighted) return;
+    const timer = window.setTimeout(() => setHighlighted(null), 2200);
+    return () => window.clearTimeout(timer);
+  }, [highlighted]);
+
+  const sendReply = async () => {
+    if (!detail || sendingReply) return;
+    const raw = replyText.trim();
+    const minLen =
+      detail.archetype === 'private_message'
+        ? (capabilities?.minPmPostLength ?? 3)
+        : (capabilities?.minPostLength ?? 16);
+    if (raw.length < minLen) {
+      onToast(`回复内容至少需要 ${minLen} 个字符`, 'warning');
+      return;
+    }
+    setSendingReply(true);
+    try {
+      const created = await apiCreateReply({ topicId: detail.id, raw });
+      setReplyText('');
+      if (created.enqueued) {
+        onToast(created.message || '回复已提交，等待审核', 'default');
+        return;
+      }
+      onToast(
+        created.post?.post_number ? `已回复至 #${created.post.post_number}` : '回复已发布',
+        'success'
+      );
+      const floor = await readerRef.current.loadTail();
+      if (floor) {
+        setHighlighted(floor);
+        requestAnimationFrame(() => scrollToFloor(floor));
+      }
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '发送回复失败', 'error');
+    } finally {
+      setSendingReply(false);
+    }
+  };
+
+  if (!topicId) return null;
+
+  const totalFloors = detail ? Math.max(detail.highest_post_number || 0, detail.posts_count) : 0;
+  const lastLoadedFloor = posts.length > 0 ? posts[posts.length - 1].post_number : 0;
+  const canReply = Boolean(
+    showComposer && detail && user && detail.can_create_post && !detail.closed && !detail.archived
+  );
+
+  const panel = (
+    <section
+      ref={panelRef}
+      class={`${prefix}-reader${expanded ? ' is-expanded' : ''}${readerMode === 'centered' ? ' is-centered' : ''}${readerMode === 'split' ? ' is-split' : ''}`}
+      role={isOverlay ? 'dialog' : 'region'}
+      aria-modal={isOverlay ? 'true' : undefined}
+      aria-label={detail?.title || '话题阅读'}
+      data-ld-part="sheet-panel"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <header class={`${prefix}-reader-head`} data-ld-part="sheet-header">
+        <button
+          type="button"
+          class={`${prefix}-icon-btn`}
+          data-autofocus
+          onClick={onClose}
+          aria-label="关闭话题"
+        >
+          ✕
+        </button>
+        <span>{detail?.title || '加载中…'}</span>
+        {onToggleExpand && readerMode !== 'split' && (
+          <button
+            type="button"
+            class={`${prefix}-icon-btn`}
+            onClick={onToggleExpand}
+            aria-label={expanded ? '退出宽幅阅读' : '宽幅阅读'}
+            title="切换宽幅阅读 (W)"
+          >
+            {expanded ? '⇥' : '⇤'}
+          </button>
+        )}
+        {detail && (
+          <a
+            class={`${prefix}-reader-link`}
+            href={buildTopicUrl(detail.slug || topicSlug, detail.id)}
+            target="_blank"
+            rel="noreferrer"
+          >
+            原帖
+          </a>
+        )}
+        <div ref={progressRef} class={`${prefix}-progress-line`} aria-hidden="true" />
+      </header>
+
+      {detail && (
+        <div class={`${prefix}-reader-nav`} data-ld-part="jump-bar" role="group" aria-label="话题导航">
+          <span class={`${prefix}-reader-progress`} data-ld-part="jump-progress">
+            {posts.length} / {detail.stream.length || totalFloors} 楼
+            {unloadedCount > 0 && !exhausted && ` · 还有 ${unloadedCount} 未加载`}
+          </span>
+          <div class={`${prefix}-reader-nav-actions`}>
+            {unloadedCount > 0 && !exhausted && (
+              <button
+                type="button"
+                class={`${prefix}-btn`}
+                disabled={loadingMore}
+                onClick={() => void reader.loadMore()}
+              >
+                {loadingMore ? '加载中…' : '加载更多'}
+              </button>
+            )}
+            <button
+              type="button"
+              class={`${prefix}-btn ${prefix}-btn-primary`}
+              disabled={loadingMore}
+              onClick={() => void jumpToEnd()}
+              title={`跳到最后一楼（#${totalFloors}）`}
+            >
+              {loadingMore ? '…' : '到底部'}
+            </button>
+            <form
+              class={`${prefix}-floor-form`}
+              onSubmit={(e) => {
+                e.preventDefault();
+                const floor = Number(floorInput);
+                if (Number.isFinite(floor) && floor >= 1) void jumpToFloor(floor);
+                setFloorInput('');
+              }}
+            >
+              <input
+                class={`${prefix}-floor-input`}
+                type="number"
+                min={1}
+                max={totalFloors || undefined}
+                placeholder="楼层"
+                aria-label="跳转到楼层"
+                value={floorInput}
+                onInput={(e) => setFloorInput((e.target as HTMLInputElement).value)}
+              />
+            </form>
+          </div>
+        </div>
+      )}
+
+      <div ref={bodyRef} class={`${prefix}-reader-body`} data-ld-part="sheet-scroll">
+        {loading && !detail && <div class={`${prefix}-state`}>正在加载话题…</div>}
+        {error && !loading && (
+          <div class={`${prefix}-state`} role="alert">
+            <p>{error}</p>
+            <button type="button" class={`${prefix}-btn`} onClick={reader.reload}>
+              重试
+            </button>
+          </div>
+        )}
+        {detail && (
+          <article>
+            <h1 class={`${prefix}-reader-title`} data-ld-part="article-title">
+              {detail.title}
+            </h1>
+            <p class={`${prefix}-reader-meta`}>
+              {detail.posts_count} 楼 · {detail.views} 浏览 · {detail.like_count} 赞
+            </p>
+            {posts.map((post) => (
+              <div
+                key={post.id}
+                class={`${prefix}-post${highlighted === post.post_number ? ' is-highlighted' : ''}`}
+                data-post-number={post.post_number}
+                data-post-username={post.username}
+                data-ld-part="post-block"
+              >
+                <div class={`${prefix}-post-author`}>
+                  @{post.username}
+                  <span>#{post.post_number}</span>
+                </div>
+                <div
+                  class={`${prefix}-prose`}
+                  data-ld-part="prose"
+                  dangerouslySetInnerHTML={{ __html: post.cooked }}
+                />
+                {showReactions && (
+                  <ReactionBar
+                    post={post}
+                    capabilities={capabilities}
+                    onPatch={reader.patchPost}
+                    onToast={onToast}
+                  />
+                )}
+              </div>
+            ))}
+
+            {unloadedCount > 0 && !exhausted && (
+              <div class={`${prefix}-reader-tail`}>
+                <button
+                  type="button"
+                  class={`${prefix}-btn`}
+                  disabled={loadingMore}
+                  onClick={() => void reader.loadMore()}
+                >
+                  {loadingMore ? '加载中…' : `加载后续（还剩 ${unloadedCount} 楼）`}
+                </button>
+                <button
+                  type="button"
+                  class={`${prefix}-btn`}
+                  disabled={loadingMore}
+                  onClick={() => void jumpToEnd()}
+                >
+                  直接到底部
+                </button>
+              </div>
+            )}
+
+            {atEnd && posts.length > 0 && (
+              <p class={`${prefix}-reader-end`}>已经到最后一楼（#{lastLoadedFloor}）</p>
+            )}
+          </article>
+        )}
+      </div>
+
+      <QuotePopover
+        containerRef={bodyRef}
+        topicId={detail?.id ?? null}
+        enabled={canReply}
+        onQuote={(markdown) => {
+          setReplyText((prev) => `${prev}${prev && !prev.endsWith('\n') ? '\n' : ''}${markdown}`);
+          requestAnimationFrame(() => replyInputRef.current?.focus());
+        }}
+      />
+
+      {canReply && (
+        <div class={`${prefix}-reply-dock`} data-ld-part="reply-dock">
+          <div class={`${prefix}-emoji-anchor`}>
+            <button
+              type="button"
+              class={`${prefix}-icon-btn`}
+              data-ld-emoji-trigger=""
+              aria-expanded={emojiOpen}
+              aria-label="打开表情与贴纸栏"
+              title="插入表情或贴纸"
+              onClick={() => setEmojiOpen((v) => !v)}
+            >
+              ☺
+            </button>
+            {emojiOpen && (
+              <EmojiBar
+                placement="above"
+                onSelect={(entry) => {
+                  const el = replyInputRef.current;
+                  const start = el?.selectionStart ?? replyText.length;
+                  const end = el?.selectionEnd ?? replyText.length;
+                  const before = replyText.slice(0, start);
+                  const after = replyText.slice(end);
+                  const sep = entry.kind === 'sticker' && before && !before.endsWith('\n') ? '\n' : '';
+                  const next = `${before}${sep}${entry.insertText}${after}`;
+                  setReplyText(next);
+                  if (entry.kind === 'sticker') setEmojiOpen(false);
+                  requestAnimationFrame(() => {
+                    const pos = start + sep.length + entry.insertText.length;
+                    el?.focus();
+                    try {
+                      el?.setSelectionRange(pos, pos);
+                    } catch {
+                      /* ignore */
+                    }
+                  });
+                }}
+                onClose={() => setEmojiOpen(false)}
+                onToast={onToast}
+              />
+            )}
+          </div>
+          <textarea
+            ref={replyInputRef}
+            class={`${prefix}-reply-input`}
+            rows={2}
+            placeholder="快速回复此话题（Ctrl+Enter 发送）…"
+            aria-label="回复内容"
+            value={replyText}
+            onInput={(e) => setReplyText((e.target as HTMLTextAreaElement).value)}
+            onKeyDown={(e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                e.preventDefault();
+                void sendReply();
+              }
+            }}
+          />
+          <button
+            type="button"
+            class={`${prefix}-btn ${prefix}-btn-primary`}
+            disabled={sendingReply || !replyText.trim()}
+            onClick={() => void sendReply()}
+          >
+            {sendingReply ? '发送中…' : '回复'}
+          </button>
+        </div>
+      )}
+    </section>
+  );
+
+  if (readerMode === 'split') return panel;
+
+  return (
+    <div
+      class={`${prefix}-reader-layer${readerMode === 'centered' ? ' is-centered' : ''}`}
+      role="presentation"
+      onClick={onClose}
+      data-ld-part="sheet-layer"
+    >
+      {panel}
+    </div>
+  );
+}

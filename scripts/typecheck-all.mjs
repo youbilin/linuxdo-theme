@@ -1,17 +1,18 @@
 #!/usr/bin/env node
 /**
- * Typecheck every discovered theme with its own tsconfig.
+ * Typecheck every discovered theme (or a subset via --theme=<id> or positional <id>)
+ * with its own tsconfig.
  *
  *   npm run typecheck
  *   npm run typecheck -- --theme=apple-ui
+ *   npm run typecheck -- apple-ui
  */
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { findTheme, listThemes, repoRoot } from './themes.mjs';
+import { parseThemeSelector, repoRoot, resolveSelectedThemes } from './themes.mjs';
 
-const args = process.argv.slice(2);
-const only = args.find((arg) => arg.startsWith('--theme='))?.slice('--theme='.length);
-const themes = only ? [findTheme(only)] : listThemes();
+const { ids } = parseThemeSelector(process.argv.slice(2));
+const themes = resolveSelectedThemes(ids);
 const runTheme = join(repoRoot, 'scripts', 'run-theme.mjs');
 
 if (themes.length === 0) {

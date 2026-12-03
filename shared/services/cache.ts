@@ -10,6 +10,7 @@ import { withDedupe } from '../utils/async';
 interface CacheEntry {
   value: unknown;
   expiresAt: number;
+  staleUntil: number;
   bytes: number;
 }
 
@@ -18,6 +19,7 @@ let totalCacheBytes = 0;
 let maxCacheEntries = 64;
 let maxCacheBytes = 6 * 1024 * 1024;
 let defaultTtlMs = 45_000;
+const STALE_GRACE_MS = 5 * 60_000;
 
 export interface CacheBudget {
   maxEntries: number;
@@ -67,7 +69,7 @@ function estimateBytes(value: unknown): number {
 function evictCache(): void {
   const now = Date.now();
   for (const [key, entry] of cacheMap) {
-    if (entry.expiresAt <= now) {
+    if (entry.staleUntil <= now) {
       totalCacheBytes -= entry.bytes;
       cacheMap.delete(key);
     }
@@ -84,15 +86,37 @@ function evictCache(): void {
 export function cacheGet<T>(key: string): T | null {
   const entry = cacheMap.get(key);
   if (!entry) return null;
-  if (entry.expiresAt <= Date.now()) {
-    totalCacheBytes -= entry.bytes;
-    cacheMap.delete(key);
+  const now = Date.now();
+  if (entry.expiresAt <= now) {
+    if (entry.staleUntil <= now) {
+      totalCacheBytes -= entry.bytes;
+      cacheMap.delete(key);
+    }
     return null;
   }
   // Touch for LRU ordering
   cacheMap.delete(key);
   cacheMap.set(key, entry);
   return entry.value as T;
+}
+
+/**
+ * Stale-While-Revalidate peek: returns fresh hits with `fresh: true`, and
+ * recently-expired hits (within the stale grace window) with `fresh: false` so
+ * feed switches paint immediately while revalidating silently in the background.
+ */
+export function cacheGetStale<T>(key: string): { value: T; fresh: boolean } | null {
+  const entry = cacheMap.get(key);
+  if (!entry) return null;
+  const now = Date.now();
+  if (entry.staleUntil <= now) {
+    totalCacheBytes -= entry.bytes;
+    cacheMap.delete(key);
+    return null;
+  }
+  cacheMap.delete(key);
+  cacheMap.set(key, entry);
+  return { value: entry.value as T, fresh: entry.expiresAt > now };
 }
 
 export function cacheSet(key: string, value: unknown, ttlMs = defaultTtlMs): void {
@@ -104,7 +128,13 @@ export function cacheSet(key: string, value: unknown, ttlMs = defaultTtlMs): voi
     totalCacheBytes -= old.bytes;
     cacheMap.delete(key);
   }
-  cacheMap.set(key, { value, expiresAt: Date.now() + ttlMs, bytes });
+  const now = Date.now();
+  cacheMap.set(key, {
+    value,
+    expiresAt: now + ttlMs,
+    staleUntil: now + ttlMs + STALE_GRACE_MS,
+    bytes,
+  });
   totalCacheBytes += bytes;
   evictCache();
 }

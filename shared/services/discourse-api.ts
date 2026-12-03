@@ -1,28 +1,22 @@
 import type {
   LdBookmarkItem,
-  LdBoostItem,
   LdCategory,
   LdCurrentUser,
   LdFeedKind,
-  LdNotificationItem,
   LdPostItem,
-  LdSearchResult,
   LdSiteCapabilities,
-  LdTagSuggestion,
   LdTopicDetail,
   LdTopicListItem,
   LdTopPeriod,
-  LdUserActionItem,
-  LdUserBrief,
-  LdUserProfile,
 } from '../types/discourse';
 import { normalizeTags } from '../utils/format';
-
+import { normalizePost as normalizePostWithCaps, normalizeTopicList } from './discourse-normalizers';
 import {
+  cacheGet,
+  cacheGetStale,
+  cacheSet,
   configureCacheMode,
   invalidateCache,
-  cacheGet,
-  cacheSet,
 } from './cache';
 import { withDedupe } from '../utils/async';
 import {
@@ -30,27 +24,51 @@ import {
   getCsrfToken,
   isAbortError,
   requestJson,
-  requestMutation,
 } from './http';
-import { getThemeRuntime } from '../theme/runtime';
+import {
+  readPreloaded,
+  readPreloadedSite,
+  readPreloadedSiteSettings,
+  settingBoolean,
+  settingList,
+  settingNumber,
+  settingString,
+} from './preloaded';
+import { createPostsApi, type LdCreateReplyResult, type LdPostReactionPatch, type LdTopicSummaryResult } from './discourse-posts-api';
+import {
+  apiMarkNotificationsRead,
+  fetchNotifications,
+  fetchPrivateMessages,
+  fetchSearch,
+  fetchUserActions,
+  fetchUserProfile,
+  searchTags,
+} from './discourse-users-api';
 
-// Public re-exports keep existing theme imports working while the real
-// implementation lives in the shared http/cache modules.
-export { configureCacheMode, invalidateCache, DiscourseApiError, getCsrfToken, isAbortError };
+// Public re-exports keep existing theme imports working while domain logic lives
+// in modular services under `shared/services/`.
+export {
+  configureCacheMode,
+  invalidateCache,
+  DiscourseApiError,
+  getCsrfToken,
+  isAbortError,
+  apiMarkNotificationsRead,
+  fetchNotifications,
+  fetchPrivateMessages,
+  fetchSearch,
+  fetchUserActions,
+  fetchUserProfile,
+  searchTags,
+};
+export type { LdCreateReplyResult, LdPostReactionPatch, LdTopicSummaryResult };
 
-// Thin adapters so the rest of this module stays readable.
 const dedupe = withDedupe;
+const CAT_PERSIST_KEY = 'ld_site_categories_swr_v1';
+const CAT_PERSIST_MAX_AGE_MS = 12 * 60 * 60_000;
 
 function fetchJson<T>(url: string, opts?: { signal?: AbortSignal }): Promise<T> {
   return requestJson<T>(url, { signal: opts?.signal });
-}
-
-function mutateJson<T>(
-  url: string,
-  method: 'POST' | 'PUT' | 'DELETE',
-  body?: Record<string, unknown> | FormData
-): Promise<T> {
-  return requestMutation<T>(url, method, body);
 }
 
 // ── Live Discourse Site Capabilities (from #data-preloaded siteSettings) ─────
@@ -60,247 +78,68 @@ const DEFAULT_CAPABILITIES: LdSiteCapabilities = {
   enabledReactions: ['+1', 'clap', 'laughing', 'open_mouth', 'confetti_ball', 'hugs'],
   boostsEnabled: true,
   boostsMaxPerPost: 50,
+  minPostLength: 16,
+  minFirstPostLength: 20,
+  minPmPostLength: 3,
+  maxPostLength: 64000,
 };
 
 let cachedCapabilities: LdSiteCapabilities | null = null;
 
+export function invalidateSiteCapabilities(): void {
+  cachedCapabilities = null;
+}
+
 export function getSiteCapabilities(): LdSiteCapabilities {
   if (cachedCapabilities) return cachedCapabilities;
-  try {
-    const el = document.getElementById('data-preloaded');
-    const rawPreloaded = el?.getAttribute('data-preloaded');
-    if (rawPreloaded) {
-      const preloaded = JSON.parse(rawPreloaded) as Record<string, string>;
-      if (preloaded.siteSettings) {
-        const ss = JSON.parse(preloaded.siteSettings) as Record<string, unknown>;
-        const mainRaw =
-          typeof ss.discourse_reactions_reaction_for_like === 'string' &&
-          ss.discourse_reactions_reaction_for_like.trim()
-            ? ss.discourse_reactions_reaction_for_like.trim().replace(/-/g, '')
-            : 'heart';
-        const enabledRaw =
-          typeof ss.discourse_reactions_enabled_reactions === 'string'
-            ? ss.discourse_reactions_enabled_reactions
-                .split('|')
-                .map((s) => s.trim())
-                .filter(Boolean)
-            : DEFAULT_CAPABILITIES.enabledReactions;
-        cachedCapabilities = {
-          reactionsEnabled: ss.discourse_reactions_enabled !== false,
-          mainReactionId: mainRaw,
-          enabledReactions: enabledRaw.length > 0 ? enabledRaw : DEFAULT_CAPABILITIES.enabledReactions,
-          boostsEnabled: ss.discourse_boosts_enabled !== false,
-          boostsMaxPerPost:
-            typeof ss.discourse_boosts_max_per_post === 'number' && ss.discourse_boosts_max_per_post > 0
-              ? ss.discourse_boosts_max_per_post
-              : 50,
-        };
-        return cachedCapabilities;
-      }
-    }
-  } catch {
-    // fallback to defaults
+  const ss = readPreloadedSiteSettings();
+  if (ss) {
+    const mainRaw = settingString(ss, 'discourse_reactions_reaction_for_like', 'heart').replace(/-/g, '');
+    const enabledRaw = settingList(ss, 'discourse_reactions_enabled_reactions');
+    cachedCapabilities = {
+      reactionsEnabled: settingBoolean(ss, 'discourse_reactions_enabled', true),
+      mainReactionId: mainRaw || 'heart',
+      enabledReactions:
+        enabledRaw.length > 0 ? enabledRaw : DEFAULT_CAPABILITIES.enabledReactions,
+      boostsEnabled: settingBoolean(ss, 'discourse_boosts_enabled', true),
+      boostsMaxPerPost: settingNumber(ss, 'discourse_boosts_max_per_post', 50),
+      allowAnyEmoji: settingBoolean(ss, 'discourse_reactions_allow_any_emoji', false),
+      defaultEmojiReactions: settingList(ss, 'default_emoji_reactions'),
+      minPostLength: settingNumber(ss, 'min_post_length', 16),
+      minFirstPostLength: settingNumber(ss, 'min_first_post_length', 20),
+      minPmPostLength: settingNumber(ss, 'min_personal_message_post_length', 3),
+      maxPostLength: settingNumber(ss, 'max_post_length', 64000),
+    };
+    return cachedCapabilities;
   }
   return DEFAULT_CAPABILITIES;
 }
-// ── Normalizers ──────────────────────────────────────────────────────────────
-function normalizeTopicList(raw: Record<string, unknown>): {
-  topics: LdTopicListItem[];
-  moreUrl: string | null;
-} {
-  const usersArr = Array.isArray(raw.users) ? (raw.users as Array<Record<string, unknown>>) : [];
-  const userMap = new Map<number, LdUserBrief>();
-  for (const u of usersArr) {
-    const id = Number(u.id);
-    if (!id) continue;
-    userMap.set(id, {
-      id,
-      username: String(u.username || ''),
-      name: typeof u.name === 'string' ? u.name : undefined,
-      avatar_template: String(u.avatar_template || ''),
-      trust_level: typeof u.trust_level === 'number' ? u.trust_level : undefined,
-      admin: Boolean(u.admin),
-      moderator: Boolean(u.moderator),
-      flair_name: typeof u.flair_name === 'string' ? u.flair_name : null,
-    });
-  }
-
-  const tl = (raw.topic_list || {}) as Record<string, unknown>;
-  const rawTopics = Array.isArray(tl.topics) ? (tl.topics as Array<Record<string, unknown>>) : [];
-  const topics: LdTopicListItem[] = [];
-
-  for (const t of rawTopics) {
-    const id = Number(t.id);
-    if (!id) continue;
-    const posters = Array.isArray(t.posters) ? (t.posters as Array<Record<string, unknown>>) : [];
-    const firstPosterId = Number(posters[0]?.user_id || 0);
-    const lastPosterEntry =
-      posters.find((p) => String(p.extras || '').includes('latest')) || posters[posters.length - 1];
-    const lastPosterId = Number(lastPosterEntry?.user_id || firstPosterId);
-
-    topics.push({
-      id,
-      title: String(t.title || ''),
-      slug: String(t.slug || 'topic'),
-      posts_count: Number(t.posts_count || 1),
-      reply_count: Number(t.reply_count || Math.max(0, Number(t.posts_count || 1) - 1)),
-      highest_post_number: Number(t.highest_post_number || t.posts_count || 1),
-      created_at: String(t.created_at || ''),
-      last_posted_at: String(t.last_posted_at || t.bumped_at || t.created_at || ''),
-      bumped_at: String(t.bumped_at || t.last_posted_at || t.created_at || ''),
-      views: Number(t.views || 0),
-      like_count: Number(t.like_count || 0),
-      category_id: Number(t.category_id || 0),
-      tags: normalizeTags(t.tags),
-      pinned: Boolean(t.pinned || t.pinned_globally),
-      closed: Boolean(t.closed),
-      archived: Boolean(t.archived),
-      unseen: typeof t.unseen === 'boolean' ? t.unseen : undefined,
-      unread_posts: typeof t.unread_posts === 'number' ? t.unread_posts : undefined,
-      last_read_post_number:
-        typeof t.last_read_post_number === 'number' ? t.last_read_post_number : undefined,
-      excerpt: typeof t.excerpt === 'string' ? t.excerpt : undefined,
-      has_accepted_answer: Boolean(t.has_accepted_answer),
-      author: userMap.get(firstPosterId) || null,
-      lastPoster: userMap.get(lastPosterId) || null,
-      archetype: typeof t.archetype === 'string' ? t.archetype : undefined,
-    });
-  }
-
-  const moreUrl = typeof tl.more_topics_url === 'string' && tl.more_topics_url ? tl.more_topics_url : null;
-  return { topics, moreUrl };
-}
-
-function normalizeBoost(b: Record<string, unknown>): LdBoostItem | null {
-  const id = b.id;
-  if (id === undefined || id === null) return null;
-  const u = (b.user || {}) as Record<string, unknown>;
-  return {
-    id: typeof id === 'number' ? id : String(id),
-    cooked: String(b.cooked || ''),
-    raw: typeof b.raw === 'string' ? b.raw : undefined,
-    can_delete: typeof b.can_delete === 'boolean' ? b.can_delete : undefined,
-    can_flag: typeof b.can_flag === 'boolean' ? b.can_flag : undefined,
-    user: {
-      id: Number(u.id || 0),
-      username: String(u.username || ''),
-      name: typeof u.name === 'string' ? u.name : undefined,
-      avatar_template: String(u.avatar_template || ''),
-    },
-  };
-}
 
 function normalizePost(p: Record<string, unknown>): LdPostItem {
-  const caps = getSiteCapabilities();
-  const mainReactionId = caps.mainReactionId;
-  const actions = Array.isArray(p.actions_summary) ? (p.actions_summary as Array<Record<string, unknown>>) : [];
-  const likeAction = actions.find((a) => Number(a.id) === 2);
-  const rawReactions = Array.isArray(p.reactions) ? (p.reactions as Array<Record<string, unknown>>) : [];
-  const reactions = rawReactions
-    .map((r) => ({
-      id: String(r.id || ''),
-      type: String(r.type || 'emoji'),
-      count: Number(r.count || 0),
-    }))
-    .filter((r) => r.id && r.count > 0);
-
-  const curReactRaw = p.current_user_reaction as Record<string, unknown> | null | undefined;
-  const current_user_reaction =
-    curReactRaw && curReactRaw.id
-      ? {
-          id: String(curReactRaw.id),
-          type: String(curReactRaw.type || 'emoji'),
-          can_undo: curReactRaw.can_undo !== false,
-        }
-      : null;
-
-  const yours = Boolean(p.yours);
-  const mainReactionEntry = reactions.find((r) => r.id === mainReactionId);
-  const usedMainReaction =
-    Boolean(p.current_user_used_main_reaction) ||
-    current_user_reaction?.id === mainReactionId ||
-    Boolean(likeAction?.acted && !current_user_reaction);
-
-  const like_count = Math.max(
-    Number(likeAction?.count || 0),
-    Number(mainReactionEntry?.count || 0)
-  );
-  const can_undo_like = current_user_reaction
-    ? current_user_reaction.can_undo !== false
-    : likeAction?.acted
-      ? likeAction.can_undo !== false
-      : true;
-  const can_like =
-    !yours &&
-    (likeAction
-      ? Boolean(likeAction.can_act || (likeAction.acted && can_undo_like))
-      : !current_user_reaction || can_undo_like);
-
-  const rawBoosts = Array.isArray(p.boosts) ? (p.boosts as Array<Record<string, unknown>>) : [];
-  const boosts = rawBoosts
-    .map(normalizeBoost)
-    .filter((b): b is LdBoostItem => Boolean(b));
-
-  const replyToUserRaw = p.reply_to_user as Record<string, unknown> | null | undefined;
-
-  return {
-    id: Number(p.id),
-    topic_id: Number(p.topic_id),
-    post_number: Number(p.post_number || 1),
-    post_type: Number(p.post_type || 1),
-    username: String(p.username || ''),
-    name: typeof p.name === 'string' ? p.name : undefined,
-    display_username: typeof p.display_username === 'string' ? p.display_username : undefined,
-    avatar_template: String(p.avatar_template || ''),
-    created_at: String(p.created_at || ''),
-    updated_at: typeof p.updated_at === 'string' ? p.updated_at : undefined,
-    cooked: String(p.cooked || ''),
-    raw: typeof p.raw === 'string' ? p.raw : undefined,
-    reply_count: Number(p.reply_count || 0),
-    reply_to_post_number:
-      typeof p.reply_to_post_number === 'number' ? p.reply_to_post_number : null,
-    reply_to_user: replyToUserRaw?.username
-      ? {
-          username: String(replyToUserRaw.username),
-          name: typeof replyToUserRaw.name === 'string' ? replyToUserRaw.name : undefined,
-          avatar_template:
-            typeof replyToUserRaw.avatar_template === 'string' ? replyToUserRaw.avatar_template : undefined,
-        }
-      : null,
-    yours,
-    can_edit: Boolean(p.can_edit),
-    can_delete: Boolean(p.can_delete),
-    trust_level: typeof p.trust_level === 'number' ? p.trust_level : undefined,
-    admin: Boolean(p.admin),
-    moderator: Boolean(p.moderator),
-    staff: Boolean(p.staff),
-    primary_group_name: typeof p.primary_group_name === 'string' ? p.primary_group_name : null,
-    flair_name: typeof p.flair_name === 'string' ? p.flair_name : null,
-    reactions,
-    current_user_reaction,
-    current_user_used_main_reaction: usedMainReaction,
-    reaction_users_count:
-      typeof p.reaction_users_count === 'number' ? p.reaction_users_count : undefined,
-    like_count,
-    liked: usedMainReaction,
-    can_like,
-    can_undo_like,
-    boosts,
-    can_boost:
-      typeof p.can_boost === 'boolean'
-        ? p.can_boost
-        : caps.boostsEnabled && !yours,
-    bookmarked: Boolean(p.bookmarked),
-    bookmark_id: typeof p.bookmark_id === 'number' ? p.bookmark_id : null,
-    reads: typeof p.reads === 'number' ? p.reads : undefined,
-    accepted_answer: Boolean(p.accepted_answer),
-  };
+  return normalizePostWithCaps(p, getSiteCapabilities());
 }
 
-// ── Public API Methods ───────────────────────────────────────────────────────
+const postsApi = createPostsApi(getSiteCapabilities);
+export const {
+  apiToggleReaction,
+  apiCreateBoost,
+  apiDeleteBoost,
+  apiCreateBookmark,
+  apiDeleteBookmark,
+  apiCreateReply,
+  apiCreateTopic,
+  apiEditPost,
+  apiUploadImage,
+  apiSendTimings,
+  fetchTopicSummary,
+  apiFetchServerDraft,
+  apiSaveServerDraft,
+  apiDeleteServerDraft,
+} = postsApi;
+
+// ── Session & Categories (with Preloaded + localStorage SWR persistence) ─────
 let sessionCache: { user: LdCurrentUser | null; at: number } | null = null;
 
-/** Drops the short-lived session memo (after login/logout or a 401). */
 export function invalidateSessionCache(): void {
   sessionCache = null;
 }
@@ -331,7 +170,9 @@ export async function fetchCurrentSession(opts?: {
       unread_notifications: Number(u.unread_notifications || 0),
       unread_high_priority_notifications: Number(u.unread_high_priority_notifications || 0),
       all_unread_notifications_count: Number(u.all_unread_notifications_count || 0),
-      new_personal_messages_notifications_count: Number(u.new_personal_messages_notifications_count || 0),
+      new_personal_messages_notifications_count: Number(
+        u.new_personal_messages_notifications_count || 0
+      ),
       can_create_topic: u.can_create_topic !== false,
       can_chat: Boolean(u.can_chat),
     };
@@ -342,34 +183,94 @@ export async function fetchCurrentSession(opts?: {
   }
 }
 
+function normalizeCategories(raw: Array<Record<string, unknown>>): LdCategory[] {
+  return raw.map((c) => ({
+    id: Number(c.id),
+    name: String(c.name || ''),
+    slug: String(c.slug || ''),
+    color: String(c.color || '0071e3'),
+    text_color: String(c.text_color || 'ffffff'),
+    parent_category_id: typeof c.parent_category_id === 'number' ? c.parent_category_id : null,
+    description_text: String(c.description_text || ''),
+    topic_count: Number(c.topic_count || 0),
+    read_restricted: Boolean(c.read_restricted),
+    uploaded_logo:
+      c.uploaded_logo && typeof (c.uploaded_logo as Record<string, unknown>).url === 'string'
+        ? String((c.uploaded_logo as Record<string, unknown>).url)
+        : null,
+  }));
+}
+
+function persistCategoriesSwr(cats: LdCategory[]): void {
+  try {
+    if (typeof localStorage !== 'undefined' && cats.length > 0) {
+      localStorage.setItem(CAT_PERSIST_KEY, JSON.stringify({ ts: Date.now(), cats }));
+    }
+  } catch {
+    /* ignore storage quota errors */
+  }
+}
+
+function readPersistedCategoriesSwr(): LdCategory[] {
+  try {
+    if (typeof localStorage === 'undefined') return [];
+    const raw = localStorage.getItem(CAT_PERSIST_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as { ts?: number; cats?: LdCategory[] };
+    if (!parsed?.ts || Date.now() - parsed.ts > CAT_PERSIST_MAX_AGE_MS) return [];
+    return Array.isArray(parsed.cats) ? parsed.cats : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Reads categories synchronously from `#data-preloaded` (or 12h localStorage SWR
+ * fallback on cold non-root entry routes), avoiding an initial `/site.json` wait.
+ */
+export function readPreloadedCategories(): LdCategory[] {
+  const key = 'site:categories';
+  const hit = cacheGet<LdCategory[]>(key);
+  if (hit) return hit;
+  const site = readPreloadedSite();
+  const rawCats = Array.isArray(site?.categories)
+    ? (site.categories as Array<Record<string, unknown>>)
+    : [];
+  if (rawCats.length > 0) {
+    const cats = normalizeCategories(rawCats);
+    cacheSet(key, cats, 5 * 60_000);
+    persistCategoriesSwr(cats);
+    return cats;
+  }
+  return readPersistedCategoriesSwr();
+}
+
 export async function fetchSiteCategories(force = false): Promise<LdCategory[]> {
   const key = 'site:categories';
   if (!force) {
     const hit = cacheGet<LdCategory[]>(key);
     if (hit) return hit;
+    const site = readPreloadedSite();
+    const rawCats = Array.isArray(site?.categories)
+      ? (site.categories as Array<Record<string, unknown>>)
+      : [];
+    if (rawCats.length > 0) {
+      const cats = normalizeCategories(rawCats);
+      cacheSet(key, cats, 5 * 60_000);
+      persistCategoriesSwr(cats);
+      return cats;
+    }
   }
   return dedupe(key, async () => {
     const res = await fetchJson<{ categories?: Array<Record<string, unknown>> }>('/site.json');
-    const cats: LdCategory[] = (res.categories || []).map((c) => ({
-      id: Number(c.id),
-      name: String(c.name || ''),
-      slug: String(c.slug || ''),
-      color: String(c.color || '0071e3'),
-      text_color: String(c.text_color || 'ffffff'),
-      parent_category_id: typeof c.parent_category_id === 'number' ? c.parent_category_id : null,
-      description_text: String(c.description_text || ''),
-      topic_count: Number(c.topic_count || 0),
-      read_restricted: Boolean(c.read_restricted),
-      uploaded_logo:
-        c.uploaded_logo && typeof (c.uploaded_logo as Record<string, unknown>).url === 'string'
-          ? String((c.uploaded_logo as Record<string, unknown>).url)
-          : null,
-    }));
+    const cats = normalizeCategories(res.categories || []);
     cacheSet(key, cats, 5 * 60_000);
+    persistCategoriesSwr(cats);
     return cats;
   });
 }
 
+// ── Topic Feeds & Bookmarks ──────────────────────────────────────────────────
 export interface FeedPageResult {
   topics: LdTopicListItem[];
   moreUrl: string | null;
@@ -388,15 +289,18 @@ function buildTopicListApiUrl(
   }
 ): string {
   if (opts.moreUrl) {
-    const base = opts.moreUrl.includes('.json')
+    return opts.moreUrl.includes('.json')
       ? opts.moreUrl
       : opts.moreUrl.replace(/(\?|$)/, '.json$1');
-    return base;
   }
   const page = opts.page || 0;
   const pageParam = page > 0 ? `page=${page}` : '';
   if (kind === 'new') return pageParam ? `/new.json?${pageParam}` : '/new.json';
   if (kind === 'unread') return pageParam ? `/unread.json?${pageParam}` : '/unread.json';
+  if (kind === 'unseen') return pageParam ? `/unseen.json?${pageParam}` : '/unseen.json';
+  if (kind === 'hot') return pageParam ? `/hot.json?${pageParam}` : '/hot.json';
+  if (kind === 'posted') return pageParam ? `/posted.json?${pageParam}` : '/posted.json';
+  if (kind === 'read') return pageParam ? `/read.json?${pageParam}` : '/read.json';
   if (kind === 'top') {
     const p = opts.topPeriod || 'daily';
     return pageParam ? `/top.json?period=${p}&${pageParam}` : `/top.json?period=${p}`;
@@ -416,6 +320,65 @@ function buildTopicListApiUrl(
 
 export function peekCachedFeed(cacheKey: string): FeedPageResult | null {
   return cacheGet<FeedPageResult>(`feed:${cacheKey}`);
+}
+
+let preloadedFeedConsumed = false;
+
+function matchesPreloadedFilter(
+  filter: string,
+  kind: LdFeedKind,
+  opts: { categoryId?: number | null; tagSlug?: string; topPeriod?: LdTopPeriod }
+): boolean {
+  const f = filter.toLowerCase().trim();
+  if (kind === 'latest') return f === 'latest' || f === '';
+  if (kind === 'new') return f === 'new';
+  if (kind === 'unread') return f === 'unread';
+  if (kind === 'unseen') return f === 'unseen';
+  if (kind === 'hot') return f === 'hot';
+  if (kind === 'posted') return f === 'posted';
+  if (kind === 'read') return f === 'read';
+  if (kind === 'top') {
+    const period = (opts.topPeriod || 'daily').toLowerCase();
+    return f === 'top' || f === `top/${period}` || f.startsWith(`top/${period}`);
+  }
+  if (kind === 'category' && opts.categoryId) {
+    return f.includes(`/${opts.categoryId}/`) || f.endsWith(`/${opts.categoryId}`);
+  }
+  if (kind === 'tag' && opts.tagSlug) {
+    return f.includes(opts.tagSlug.toLowerCase());
+  }
+  return false;
+}
+
+export function peekFeedCache(
+  kind: LdFeedKind,
+  opts: {
+    categoryId?: number | null;
+    categorySlug?: string;
+    tagSlug?: string;
+    topPeriod?: LdTopPeriod;
+    cacheKey?: string;
+  } = {}
+): { value: FeedPageResult; fresh: boolean; source: 'preloaded' | 'cache' } | null {
+  if (kind === 'bookmarks' || kind === 'search') return null;
+  const apiUrl = buildTopicListApiUrl(kind, opts);
+  const key = `feed:${opts.cacheKey || apiUrl}`;
+  const cached = cacheGetStale<FeedPageResult>(key);
+  if (cached) return { ...cached, source: 'cache' };
+
+  if (!preloadedFeedConsumed) {
+    const pre = readPreloaded().topicList;
+    const inner = (pre?.topic_list || {}) as Record<string, unknown>;
+    const rawTopics = Array.isArray(inner.topics) ? inner.topics : [];
+    const filter = typeof inner.filter === 'string' ? inner.filter : '';
+    if (rawTopics.length > 0 && matchesPreloadedFilter(filter, kind, opts)) {
+      preloadedFeedConsumed = true;
+      const parsed = normalizeTopicList(pre as Record<string, unknown>);
+      cacheSet(key, parsed);
+      return { value: parsed, fresh: true, source: 'preloaded' };
+    }
+  }
+  return null;
 }
 
 export async function fetchTopicFeed(
@@ -446,10 +409,13 @@ export async function fetchTopicFeed(
 }
 
 export async function fetchBookmarks(username: string, page = 0): Promise<LdBookmarkItem[]> {
-  const url = page > 0
-    ? `/u/${encodeURIComponent(username)}/bookmarks.json?page=${page}`
-    : `/u/${encodeURIComponent(username)}/bookmarks.json`;
-  const raw = await fetchJson<{ user_bookmark_list?: { bookmarks?: Array<Record<string, unknown>> } }>(url);
+  const url =
+    page > 0
+      ? `/u/${encodeURIComponent(username)}/bookmarks.json?page=${page}`
+      : `/u/${encodeURIComponent(username)}/bookmarks.json`;
+  const raw = await fetchJson<{ user_bookmark_list?: { bookmarks?: Array<Record<string, unknown>> } }>(
+    url
+  );
   const list = raw.user_bookmark_list?.bookmarks || [];
   return list.map((b) => ({
     id: Number(b.id),
@@ -475,6 +441,7 @@ export async function fetchBookmarks(username: string, page = 0): Promise<LdBook
   }));
 }
 
+// ── Topic Detail & Stream Windowing ──────────────────────────────────────────
 export async function fetchTopicDetail(
   topicId: number,
   opts?: { postNumber?: number; force?: boolean; signal?: AbortSignal }
@@ -511,9 +478,11 @@ export async function fetchTopicDetail(
       archived: Boolean(raw.archived),
       pinned: Boolean(raw.pinned),
       archetype: typeof raw.archetype === 'string' ? raw.archetype : undefined,
+      has_summary: Boolean(raw.has_summary || raw.summarizable),
+      summarizable: Boolean(raw.summarizable),
       stream,
       posts: rawPosts.map(normalizePost),
-      can_create_post: details.can_create_post !== false,
+      can_create_post: details.can_create_post !== false && raw.can_create_post !== false,
       bookmarked: Boolean(raw.bookmarked),
       participants: Array.isArray(details.participants)
         ? (details.participants as Array<Record<string, unknown>>).map((u) => ({
@@ -530,17 +499,17 @@ export async function fetchTopicDetail(
     return detail;
   };
 
-  // Deduplicate concurrent requests for the same topic when not force-refreshing
   if (!opts?.force && !opts?.signal) {
     return dedupe(key, run);
   }
   return run();
 }
 
-export function prefetchTopic(topicId: number): void {
-  const key = `topic:${topicId}:1`;
+export function prefetchTopic(topicId: number, postNumber?: number): void {
+  const postNum = postNumber && postNumber > 1 ? postNumber : undefined;
+  const key = `topic:${topicId}:${postNum || 1}`;
   if (cacheGet(key)) return;
-  void fetchTopicDetail(topicId).catch(() => {});
+  void fetchTopicDetail(topicId, { postNumber: postNum }).catch(() => {});
 }
 
 export async function fetchTopicPostsByIds(
@@ -560,399 +529,4 @@ export async function fetchTopicPostsByIds(
 export async function fetchPostRaw(postId: number): Promise<string> {
   const raw = await fetchJson<{ raw?: string }>(`/posts/${postId}.json`);
   return raw.raw || '';
-}
-
-export type LdPostReactionPatch = Pick<
-  LdPostItem,
-  | 'reactions'
-  | 'current_user_reaction'
-  | 'current_user_used_main_reaction'
-  | 'reaction_users_count'
-  | 'like_count'
-  | 'liked'
-  | 'can_like'
-  | 'can_undo_like'
->;
-
-export async function apiToggleReaction(
-  postId: number,
-  reactionId: string,
-  opts?: { currentlyLiked?: boolean; topicId?: number }
-): Promise<LdPostReactionPatch | null> {
-  const caps = getSiteCapabilities();
-  const safeReaction = encodeURIComponent(reactionId).replace(/%2B/gi, '+');
-  try {
-    const raw = await mutateJson<Record<string, unknown>>(
-      `/discourse-reactions/posts/${postId}/custom-reactions/${safeReaction}/toggle.json`,
-      'PUT'
-    );
-    if (opts?.topicId) invalidateCache(`topic:${opts.topicId}:`);
-    if (raw && (Array.isArray(raw.reactions) || Array.isArray(raw.actions_summary) || raw.id)) {
-      const norm = normalizePost(raw);
-      return {
-        reactions: norm.reactions,
-        current_user_reaction: norm.current_user_reaction,
-        current_user_used_main_reaction: norm.current_user_used_main_reaction,
-        reaction_users_count: norm.reaction_users_count,
-        like_count: norm.like_count,
-        liked: norm.liked,
-        can_like: norm.can_like,
-        can_undo_like: norm.can_undo_like,
-      };
-    }
-    return null;
-  } catch (e) {
-    // Only fall back to core Discourse post_actions when reactions plugin endpoint returns 404
-    const status = e instanceof DiscourseApiError ? e.status : 0;
-    if (status === 404 && reactionId === caps.mainReactionId) {
-      if (opts?.currentlyLiked) {
-        await mutateJson(`/post_actions/${postId}.json?post_action_type_id=2`, 'DELETE');
-      } else {
-        await mutateJson('/post_actions.json', 'POST', {
-          id: postId,
-          post_action_type_id: 2,
-          flag_topic: false,
-        });
-      }
-      if (opts?.topicId) invalidateCache(`topic:${opts.topicId}:`);
-      return null;
-    }
-    throw e;
-  }
-}
-
-export async function apiCreateBoost(
-  postId: number,
-  raw: string,
-  topicId?: number
-): Promise<LdBoostItem> {
-  const trimmed = raw.trim();
-  if (!trimmed) throw new DiscourseApiError('Boost 内容不能为空', 400);
-  const res = await mutateJson<Record<string, unknown>>(
-    `/discourse-boosts/posts/${postId}/boosts.json`,
-    'POST',
-    { raw: trimmed }
-  );
-  if (topicId) invalidateCache(`topic:${topicId}:`);
-  const parsed = normalizeBoost(res);
-  if (!parsed) throw new DiscourseApiError('Boost 返回数据异常', 500);
-  return parsed;
-}
-
-export async function apiDeleteBoost(boostId: number | string, topicId?: number): Promise<void> {
-  await mutateJson(`/discourse-boosts/boosts/${boostId}.json`, 'DELETE');
-  if (topicId) invalidateCache(`topic:${topicId}:`);
-}
-
-export async function apiCreateBookmark(postId: number): Promise<{ id?: number }> {
-  return mutateJson('/bookmarks.json', 'POST', {
-    bookmarkable_id: postId,
-    bookmarkable_type: 'Post',
-    auto_delete_preference: 3,
-  });
-}
-
-export async function apiDeleteBookmark(bookmarkId: number): Promise<void> {
-  await mutateJson(`/bookmarks/${bookmarkId}.json`, 'DELETE');
-}
-
-export async function apiCreateReply(opts: {
-  topicId: number;
-  raw: string;
-  replyToPostNumber?: number | null;
-}): Promise<LdPostItem> {
-  const body: Record<string, unknown> = {
-    topic_id: opts.topicId,
-    raw: opts.raw,
-    archetype: 'regular',
-  };
-  if (opts.replyToPostNumber) body.reply_to_post_number = opts.replyToPostNumber;
-  const res = await mutateJson<Record<string, unknown>>('/posts.json', 'POST', body);
-  invalidateCache(`topic:${opts.topicId}:`);
-  return normalizePost(res);
-}
-
-export async function apiCreateTopic(opts: {
-  title: string;
-  raw: string;
-  categoryId: number;
-  tags?: string[];
-  targetRecipients?: string;
-}): Promise<{ topicId: number; postId: number }> {
-  const body: Record<string, unknown> = {
-    title: opts.title,
-    raw: opts.raw,
-    archetype: opts.targetRecipients ? 'private_message' : 'regular',
-  };
-  if (opts.targetRecipients) {
-    body.target_recipients = opts.targetRecipients;
-  } else {
-    body.category = opts.categoryId;
-    if (opts.tags && opts.tags.length > 0) body.tags = opts.tags;
-  }
-  const res = await mutateJson<Record<string, unknown>>('/posts.json', 'POST', body);
-  invalidateCache('feed:');
-  return {
-    topicId: Number(res.topic_id || 0),
-    postId: Number(res.id || 0),
-  };
-}
-
-export async function apiEditPost(postId: number, raw: string, topicId?: number): Promise<LdPostItem> {
-  const res = await mutateJson<{ post?: Record<string, unknown> }>(`/posts/${postId}.json`, 'PUT', {
-    post: { raw },
-  });
-  if (topicId) invalidateCache(`topic:${topicId}:`);
-  return normalizePost((res.post || res) as Record<string, unknown>);
-}
-
-export async function apiUploadImage(file: File): Promise<{
-  id: number;
-  url: string;
-  short_url?: string;
-  markdown: string;
-}> {
-  const form = new FormData();
-  form.append('upload_type', 'composer');
-  form.append('type', 'composer');
-  form.append('synchronous', 'true');
-  form.append('files[]', file, file.name || `image-${Date.now()}.png`);
-  const clientId = encodeURIComponent(getThemeRuntime().uploadClientId);
-  const res = await mutateJson<Record<string, unknown>>(
-    `/uploads.json?client_id=${clientId}`,
-    'POST',
-    form
-  );
-  const id = Number(res.id || 0);
-  const url = String(res.url || res.short_url || '');
-  const shortUrl = typeof res.short_url === 'string' ? res.short_url : url;
-  const w = Number(res.width || 0);
-  const h = Number(res.height || 0);
-  const alt = (file.name || 'image').replace(/\.[^.]+$/, '');
-  const dims = w > 0 && h > 0 ? `|${w}x${h}` : '';
-  return {
-    id,
-    url,
-    short_url: shortUrl,
-    markdown: `![${alt}${dims}](${shortUrl})`,
-  };
-}
-
-export async function apiSendTimings(topicId: number, postNumbers: number[], ms = 2500): Promise<void> {
-  if (postNumbers.length === 0) return;
-  const timings: Record<string, number> = {};
-  for (const pn of postNumbers.slice(0, 12)) {
-    timings[String(pn)] = ms;
-  }
-  try {
-    await mutateJson('/topics/timings', 'POST', {
-      topic_id: topicId,
-      topic_time: ms,
-      timings,
-    });
-  } catch {
-    // non-critical reading-time telemetry
-  }
-}
-
-export async function fetchNotifications(limit = 40): Promise<LdNotificationItem[]> {
-  const res = await fetchJson<{ notifications?: Array<Record<string, unknown>> }>(
-    `/notifications.json?limit=${limit}`
-  );
-  return (res.notifications || []).map((n) => ({
-    id: Number(n.id),
-    notification_type: Number(n.notification_type || 0),
-    read: Boolean(n.read),
-    high_priority: Boolean(n.high_priority),
-    created_at: String(n.created_at || ''),
-    post_number: typeof n.post_number === 'number' ? n.post_number : undefined,
-    topic_id: typeof n.topic_id === 'number' ? n.topic_id : undefined,
-    slug: typeof n.slug === 'string' ? n.slug : undefined,
-    fancy_title: typeof n.fancy_title === 'string' ? n.fancy_title : undefined,
-    acting_user_avatar_template:
-      typeof n.acting_user_avatar_template === 'string' ? n.acting_user_avatar_template : undefined,
-    acting_user_name: typeof n.acting_user_name === 'string' ? n.acting_user_name : undefined,
-    data: (n.data || {}) as LdNotificationItem['data'],
-  }));
-}
-
-export async function apiMarkNotificationsRead(notificationId?: number): Promise<void> {
-  const body = notificationId ? { id: notificationId } : {};
-  await mutateJson('/notifications/mark-read.json', 'PUT', body);
-}
-
-export async function fetchPrivateMessages(username: string): Promise<LdTopicListItem[]> {
-  const raw = await fetchJson<Record<string, unknown>>(
-    `/topics/private-messages/${encodeURIComponent(username)}.json`
-  );
-  return normalizeTopicList(raw).topics;
-}
-
-export async function fetchSearch(query: string, signal?: AbortSignal): Promise<LdSearchResult> {
-  const raw = await fetchJson<Record<string, unknown>>(
-    `/search.json?q=${encodeURIComponent(query)}`,
-    { signal }
-  );
-  const topics = (Array.isArray(raw.topics) ? (raw.topics as Array<Record<string, unknown>>) : []).map((t) => ({
-    id: Number(t.id),
-    title: String(t.title || ''),
-    slug: String(t.slug || 'topic'),
-    posts_count: Number(t.posts_count || 1),
-    reply_count: Number(t.reply_count || 0),
-    views: typeof t.views === 'number' ? t.views : undefined,
-    like_count: typeof t.like_count === 'number' ? t.like_count : undefined,
-    category_id: Number(t.category_id || 0),
-    tags: normalizeTags(t.tags),
-    created_at: String(t.created_at || ''),
-    last_posted_at: typeof t.last_posted_at === 'string' ? t.last_posted_at : undefined,
-    closed: Boolean(t.closed),
-    archived: Boolean(t.archived),
-  }));
-
-  const posts = (Array.isArray(raw.posts) ? (raw.posts as Array<Record<string, unknown>>) : []).map((p) => ({
-    id: Number(p.id),
-    username: String(p.username || ''),
-    avatar_template: String(p.avatar_template || ''),
-    created_at: String(p.created_at || ''),
-    like_count: Number(p.like_count || 0),
-    blurb: String(p.blurb || ''),
-    post_number: Number(p.post_number || 1),
-    topic_id: Number(p.topic_id || 0),
-  }));
-
-  const users = (Array.isArray(raw.users) ? (raw.users as Array<Record<string, unknown>>) : []).map((u) => ({
-    id: Number(u.id || 0),
-    username: String(u.username || ''),
-    name: typeof u.name === 'string' ? u.name : undefined,
-    avatar_template: String(u.avatar_template || ''),
-    trust_level: typeof u.trust_level === 'number' ? u.trust_level : undefined,
-  }));
-
-  const categories = (
-    Array.isArray(raw.categories) ? (raw.categories as Array<Record<string, unknown>>) : []
-  ).map((c) => ({
-    id: Number(c.id),
-    name: String(c.name || ''),
-    slug: String(c.slug || ''),
-    color: String(c.color || '0071e3'),
-    text_color: String(c.text_color || 'ffffff'),
-    parent_category_id: typeof c.parent_category_id === 'number' ? c.parent_category_id : null,
-    description_text: String(c.description_text || ''),
-    topic_count: Number(c.topic_count || 0),
-    read_restricted: Boolean(c.read_restricted),
-  }));
-
-  return {
-    topics,
-    posts,
-    users,
-    categories,
-    tags: normalizeTags(raw.tags),
-  };
-}
-
-export async function fetchUserProfile(username: string): Promise<LdUserProfile> {
-  const key = `user:${username.toLowerCase()}`;
-  const hit = cacheGet<LdUserProfile>(key);
-  if (hit) return hit;
-
-  const [uRes, sRes] = await Promise.all([
-    fetchJson<{ user?: Record<string, unknown> }>(`/u/${encodeURIComponent(username)}.json`),
-    fetchJson<{ user_summary?: Record<string, unknown> }>(`/u/${encodeURIComponent(username)}/summary.json`).catch(
-      () => ({ user_summary: undefined })
-    ),
-  ]);
-
-  const u = uRes.user || {};
-  const s = sRes.user_summary;
-  const profile: LdUserProfile = {
-    id: Number(u.id || 0),
-    username: String(u.username || username),
-    name: typeof u.name === 'string' ? u.name : undefined,
-    avatar_template: String(u.avatar_template || ''),
-    trust_level: Number(u.trust_level ?? 0),
-    admin: Boolean(u.admin),
-    moderator: Boolean(u.moderator),
-    title: typeof u.title === 'string' ? u.title : null,
-    bio_cooked: typeof u.bio_cooked === 'string' ? u.bio_cooked : undefined,
-    bio_raw: typeof u.bio_raw === 'string' ? u.bio_raw : undefined,
-    location: typeof u.location === 'string' ? u.location : undefined,
-    website_name: typeof u.website_name === 'string' ? u.website_name : undefined,
-    website: typeof u.website === 'string' ? u.website : undefined,
-    created_at: typeof u.created_at === 'string' ? u.created_at : undefined,
-    last_seen_at: typeof u.last_seen_at === 'string' ? u.last_seen_at : undefined,
-    badge_count: typeof u.badge_count === 'number' ? u.badge_count : undefined,
-    profile_view_count: typeof u.profile_view_count === 'number' ? u.profile_view_count : undefined,
-    gamification_score: typeof u.gamification_score === 'number' ? u.gamification_score : undefined,
-    summary: s
-      ? {
-          likes_given: Number(s.likes_given || 0),
-          likes_received: Number(s.likes_received || 0),
-          days_visited: Number(s.days_visited || 0),
-          posts_read_count: Number(s.posts_read_count || 0),
-          topics_entered: Number(s.topics_entered || 0),
-          topic_count: Number(s.topic_count || 0),
-          post_count: Number(s.post_count || 0),
-          time_read: Number(s.time_read || 0),
-        }
-      : undefined,
-  };
-  cacheSet(key, profile, 60_000);
-  return profile;
-}
-
-export async function fetchUserActions(
-  username: string,
-  filter: 4 | 5
-): Promise<LdUserActionItem[]> {
-  const res = await fetchJson<{ user_actions?: Array<Record<string, unknown>> }>(
-    `/user_actions.json?username=${encodeURIComponent(username)}&filter=${filter}&offset=0`
-  );
-  return (res.user_actions || []).map((a) => ({
-    action_type: Number(a.action_type || filter),
-    created_at: String(a.created_at || ''),
-    excerpt: String(a.excerpt || ''),
-    post_number: Number(a.post_number || 1),
-    topic_id: Number(a.topic_id || 0),
-    slug: String(a.slug || 'topic'),
-    title: String(a.title || ''),
-    category_id: Number(a.category_id || 0),
-    username: String(a.username || username),
-    avatar_template: String(a.avatar_template || ''),
-  }));
-}
-
-export async function searchTags(
-  query: string,
-  opts?: { categoryId?: number | null; limit?: number; selectedTags?: string[]; signal?: AbortSignal }
-): Promise<LdTagSuggestion[]> {
-  const params = new URLSearchParams();
-  params.set('q', query.trim());
-  params.set('limit', String(Math.min(8, opts?.limit ?? 8)));
-  if (opts?.categoryId && opts.categoryId > 0) {
-    params.set('categoryId', String(opts.categoryId));
-  }
-  if (opts?.selectedTags && opts.selectedTags.length > 0) {
-    for (const t of opts.selectedTags) {
-      params.append('selected_tags[]', t);
-    }
-  }
-  const res = await fetchJson<{ results?: Array<Record<string, unknown>> }>(
-    `/tags/filter/search.json?${params.toString()}`,
-    { signal: opts?.signal }
-  );
-  return (res.results || [])
-    .map((r) => {
-      const targetTag = r.target_tag as Record<string, unknown> | null | undefined;
-      const name = String(r.name || r.text || '').trim();
-      const slug = String(r.slug || name).trim();
-      return {
-        id: typeof r.id === 'number' ? r.id : undefined,
-        name,
-        slug,
-        count: Number(r.count || 0),
-        targetTagName: targetTag && typeof targetTag.name === 'string' ? targetTag.name : undefined,
-      };
-    })
-    .filter((t) => Boolean(t.name));
 }

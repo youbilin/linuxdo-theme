@@ -4,10 +4,29 @@
    - `configureThemeRuntime()` runs once in each theme entry before bootstrapping
    ========================================================================== */
 
+import type {
+  LdAccentPreset,
+  LdDensity,
+  LdFontScale,
+  LdLayoutMode,
+  LdMotionProfile,
+  LdReaderMode,
+  LdSiteEntry,
+} from '../types/discourse';
+
 export interface LdThemeBrand {
   name: string;
   logoSmall: string;
   logoFull: string;
+}
+
+export interface LdThemeDefaults {
+  density?: LdDensity;
+  layoutMode?: LdLayoutMode;
+  readerMode?: LdReaderMode;
+  motionProfile?: LdMotionProfile;
+  accentPreset?: LdAccentPreset;
+  fontScale?: LdFontScale;
 }
 
 export interface LdThemeRuntime {
@@ -28,6 +47,20 @@ export interface LdThemeRuntime {
   brand: LdThemeBrand;
   colors: { light: string; dark: string };
   menu: { toggleLabel: string };
+  /** Style preset id declared at scaffold time (e.g. `glass`, `minimal`, `editorial`, `terminal`). */
+  preset?: string;
+  /** Enabled scaffold feature modules (`sites`, `search`, `reactions`, `composer`, `stickers`, `ecosystem`). */
+  features?: string[];
+  /** Theme-declared initial multi-dimensional defaults (density, layout, reader, motion, accent, fontScale). */
+  defaults?: LdThemeDefaults;
+  /** Optional extra sub-sites bundled by this theme in addition to the official LINUX DO catalog. */
+  extraSites?: LdSiteEntry[];
+  /** Built-in sticker pack ids enabled by this theme (from `assets/stickers/<id>`). */
+  stickerPacks?: string[];
+  /** Primary CDN base URL for built-in sticker assets (no trailing slash). */
+  stickerCdnBase?: string;
+  /** Fallback base URL when the primary CDN fails to load. */
+  stickerFallbackBase?: string;
 }
 
 export const DEFAULT_LOGO_SMALL =
@@ -65,11 +98,22 @@ const BASE_RUNTIME: LdThemeRuntime = {
 
 let current: LdThemeRuntime = { ...BASE_RUNTIME };
 
-export type ThemeRuntimeInput = Partial<Omit<LdThemeRuntime, 'brand' | 'colors' | 'menu'>> & {
+export type ThemeRuntimeInput = Partial<
+  Omit<LdThemeRuntime, 'brand' | 'colors' | 'menu' | 'defaults'>
+> & {
   id: string;
   brand?: Partial<LdThemeBrand>;
   colors?: Partial<LdThemeRuntime['colors']>;
   menu?: Partial<LdThemeRuntime['menu']>;
+  /** Accepts widened strings from JSON imports (`import manifest from '../theme.json'`). */
+  defaults?: {
+    density?: string;
+    layoutMode?: string;
+    readerMode?: string;
+    motionProfile?: string;
+    accentPreset?: string;
+    fontScale?: string;
+  };
 };
 
 /**
@@ -79,7 +123,7 @@ export type ThemeRuntimeInput = Partial<Omit<LdThemeRuntime, 'brand' | 'colors' 
 export function configureThemeRuntime(input: ThemeRuntimeInput): LdThemeRuntime {
   current = {
     ...BASE_RUNTIME,
-    ...input,
+    ...(input as Partial<LdThemeRuntime>),
     id: input.id,
     brand: { ...BASE_RUNTIME.brand, ...(input.brand || {}) },
     colors: { ...BASE_RUNTIME.colors, ...(input.colors || {}) },

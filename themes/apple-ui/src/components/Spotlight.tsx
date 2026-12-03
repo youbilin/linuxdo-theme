@@ -3,11 +3,19 @@ import { useFocusTrap } from '@ld-shared/hooks/useFocusTrap';
 import type {
   LdCategory,
   LdSearchResult,
+  LdSitePreferences,
   LdTopicListItem,
   ReadingHistoryItem,
 } from '@ld-shared/types/discourse';
 import { fuzzyScore } from '@ld-shared/utils/fuzzy';
 import { fetchSearch, isAbortError } from '@ld-shared/services/discourse-api';
+import {
+  filterSiteCatalog,
+  formatSiteDomain,
+  resolveSiteCatalog,
+  resolveSiteHref,
+} from '@ld-shared/sites/catalog';
+import { getThemeRuntime } from '@ld-shared/theme/runtime';
 import { formatRelativeTime, resolveAvatarUrl } from '@ld-shared/utils/format';
 import { IconClose, IconSearch, IconSparkles } from './Icons';
 
@@ -16,6 +24,8 @@ interface SpotlightProps {
   categories: LdCategory[];
   loadedTopics: LdTopicListItem[];
   history: ReadingHistoryItem[];
+  sitePrefs?: LdSitePreferences;
+  onNavigateRoute?: (path: string) => boolean;
   onClose: () => void;
   onOpenTopic: (topicId: number, postNumber?: number) => void;
   onSelectCategory: (catId: number) => void;
@@ -39,6 +49,8 @@ export function Spotlight({
   categories,
   loadedTopics,
   history,
+  sitePrefs,
+  onNavigateRoute,
   onClose,
   onOpenTopic,
   onSelectCategory,
@@ -129,6 +141,29 @@ export function Spotlight({
       return out;
     }
 
+    // Matching official sub-sites & custom jumps
+    if (sitePrefs) {
+      const visibleSites = resolveSiteCatalog(sitePrefs, getThemeRuntime().extraSites).filter(
+        (s) => !s.hidden
+      );
+      for (const s of filterSiteCatalog(visibleSites, q).slice(0, 5)) {
+        out.push({
+          key: `site:${s.id}`,
+          group: '生态子站与跳转',
+          title: `${s.icon ? `${s.icon} ` : ''}${s.name}`,
+          subtitle: s.desc || formatSiteDomain(s.url),
+          action: () => {
+            onClose();
+            if (onNavigateRoute && s.url.startsWith('/') && onNavigateRoute(s.url)) return;
+            const href = resolveSiteHref(s.url);
+            if (!href) return;
+            if (s.openInNewTab === false) window.location.assign(href);
+            else window.open(href, '_blank', 'noopener,noreferrer');
+          },
+        });
+      }
+    }
+
     // Matching categories
     for (const c of categories) {
       if (fuzzyScore(`${c.name} ${c.slug}`, q).matched) {
@@ -144,7 +179,7 @@ export function Spotlight({
           },
         });
       }
-      if (out.length >= 5) break;
+      if (out.length >= 9) break;
     }
 
     // Local loaded topics match
@@ -212,7 +247,7 @@ export function Spotlight({
     }
 
     return out;
-  }, [query, history, categories, loadedTopics, remote, catMap, onClose, onOpenTopic, onSelectCategory, onOpenProfile, onSelectTag]);
+  }, [query, history, categories, loadedTopics, remote, catMap, sitePrefs, onNavigateRoute, onClose, onOpenTopic, onSelectCategory, onOpenProfile, onSelectTag]);
 
   useEffect(() => {
     setActiveIdx(0);
@@ -239,13 +274,14 @@ export function Spotlight({
   const cardRef = useFocusTrap<HTMLDivElement>(true);
 
   return (
-    <div class="ld-modal-layer" onClick={onClose}>
-      <div ref={cardRef} class="ld-modal-card" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-        <div class="ld-spotlight-input-row">
+    <div class="ld-apple-modal-layer" onClick={onClose}>
+      <div ref={cardRef} class="ld-apple-modal-card" role="dialog" aria-modal="true" aria-label="站内搜索" data-ld-part="dialog-card" onClick={(e) => e.stopPropagation()}>
+        <div class="ld-apple-spotlight-input-row">
           <IconSearch size={18} />
           <input
             ref={inputRef}
-            class="ld-spotlight-input"
+            class="ld-apple-spotlight-input"
+            data-ld-part="spotlight-input"
             placeholder="搜索 LINUX DO 全站话题、版块、用户或标签…"
             value={query}
             onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
@@ -254,17 +290,17 @@ export function Spotlight({
           {searching && (
             <span style={{ fontSize: '12px', color: 'var(--ld-text-tertiary)' }}>搜索中…</span>
           )}
-          <button type="button" class="ld-icon-btn" onClick={onClose} aria-label="关闭搜索">
+          <button type="button" class="ld-apple-icon-btn" onClick={onClose} aria-label="关闭搜索">
             <IconClose size={16} />
           </button>
         </div>
 
-        <div class="ld-spotlight-body">
+        <div class="ld-apple-spotlight-body">
           {!query && history.length > 0 && (
             <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '0 8px' }}>
               <button
                 type="button"
-                class="ld-btn ld-btn-ghost ld-btn-sm"
+                class="ld-apple-btn ld-apple-btn-ghost ld-apple-btn-sm"
                 onClick={onClearHistory}
               >
                 清空阅读历史
@@ -273,7 +309,7 @@ export function Spotlight({
           )}
 
           {items.length === 0 ? (
-            <div class="ld-empty" style={{ padding: '32px 16px' }}>
+            <div class="ld-apple-empty" style={{ padding: '32px 16px' }}>
               <IconSparkles size={22} />
               <div>{searching ? '正在向 LINUX DO 检索结果…' : '没有找到匹配的结果'}</div>
             </div>
@@ -283,10 +319,10 @@ export function Spotlight({
               lastGroup = item.group;
               return (
                 <div key={item.key}>
-                  {showGroup && <div class="ld-group-label">{item.group}</div>}
+                  {showGroup && <div class="ld-apple-group-label">{item.group}</div>}
                   <button
                     type="button"
-                    class={`ld-menu-item ${idx === activeIdx ? 'is-active' : ''}`}
+                    class={`ld-apple-menu-item ${idx === activeIdx ? 'is-active' : ''}`}
                     onMouseEnter={() => setActiveIdx(idx)}
                     onClick={item.action}
                   >
@@ -301,14 +337,14 @@ export function Spotlight({
                     >
                       {item.avatar ? (
                         <img
-                          class="ld-avatar"
+                          class="ld-apple-avatar"
                           src={item.avatar}
                           alt=""
                           width={24}
                           height={24}
                         />
                       ) : item.color ? (
-                        <span class="ld-cat-dot" style={{ backgroundColor: `#${item.color}` }} />
+                        <span class="ld-apple-cat-dot" style={{ backgroundColor: `#${item.color}` }} />
                       ) : null}
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <div

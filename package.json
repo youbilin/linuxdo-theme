@@ -32,12 +32,22 @@
     "typecheck:apple-ui": "node scripts/run-theme.mjs typecheck apple-ui",
     "theme:list": "node scripts/themes.mjs list",
     "theme:create": "node scripts/create-theme.mjs",
+    "stickers:import": "node scripts/import-stickers.mjs",
+    "stickers:sync": "node scripts/import-stickers.mjs --sync",
+    "stickers:upload": "node scripts/upload-stickers.mjs",
     "check": "node scripts/check-architecture.mjs",
     "check:scaffold": "node scripts/check-scaffold.mjs",
+    "check:harness": "node scripts/check-harness.mjs",
+    "test": "node scripts/run-tests.mjs",
+    "probe": "node scripts/probe-api.mjs",
+    "probe:deep": "node scripts/probe-deep.mjs",
+    "inspect:display": "node scripts/inspect-display.mjs",
     "dev:inject": "node scripts/dev-inject.mjs",
     "dev:smoke": "node scripts/dev-smoke.mjs",
     "dev:a11y": "node scripts/dev-a11y.mjs",
-    "verify": "node scripts/check-architecture.mjs && node scripts/check-scaffold.mjs && node scripts/typecheck-all.mjs && node scripts/build-all.mjs"
+    "verify:browser": "node scripts/verify-browser.mjs",
+    "verify": "node scripts/check-architecture.mjs && node scripts/run-tests.mjs && node scripts/check-harness.mjs && node scripts/check-scaffold.mjs && node scripts/typecheck-all.mjs && node scripts/build-all.mjs",
+    "probe:reader": "node scripts/probe-reader.mjs"
   },
   "dependencies": {
     "preact": "^10.25.4"

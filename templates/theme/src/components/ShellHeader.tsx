@@ -1,19 +1,38 @@
 import { memo } from 'preact/compat';
-import type { LdCategory, LdCurrentUser, LdFeedKind, LdTopPeriod } from '@ld-shared/types/discourse';
+import { useRef } from 'preact/hooks';
+import type {
+  LdCategory,
+  LdCurrentUser,
+  LdFeedKind,
+  LdSettings,
+  LdTopPeriod,
+} from '@ld-shared/types/discourse';
 import { getThemeRuntime } from '@ld-shared/theme/runtime';
+import { formatTrustLevel } from '@ld-shared/utils/format';
 
 interface ShellHeaderProps {
   user: LdCurrentUser | null;
   categories: LdCategory[];
+  settings: LdSettings;
   feedKind: LdFeedKind;
   activeCategoryId: number | null;
   activeTagSlug?: string;
   topPeriod: LdTopPeriod;
   unreadTotal: number;
   resolvedTheme: 'light' | 'dark';
-  onSelectFeed: (kind: LdFeedKind, categoryId?: number | null, tagSlug?: string, period?: LdTopPeriod) => void;
+  refreshing?: boolean;
+  hasSites?: boolean;
+  hasSearch?: boolean;
+  onSelectFeed: (
+    kind: LdFeedKind,
+    categoryId?: number | null,
+    tagSlug?: string,
+    period?: LdTopPeriod
+  ) => void;
+  onOpenSearch?: () => void;
+  onOpenSites?: (anchorRect?: DOMRect) => void;
   onToggleTheme: () => void;
-  onSettings: () => void;
+  onOpenSettings: () => void;
 }
 
 const PRIMARY_TABS: Array<{ kind: LdFeedKind; label: string }> = [
@@ -31,30 +50,39 @@ const TOP_PERIODS: Array<{ value: LdTopPeriod; label: string }> = [
 ];
 
 /**
- * Deliberately plain: this is the seam where a new theme puts its own brand
- * treatment. Only the data flow (session, unread badge, feed tabs) is fixed.
+ * Modular shell header: brand, primary tabs, pinned categories, quick search,
+ * LINUX DO sub-site & custom jump launcher, theme switch, and settings trigger.
  */
 export const ShellHeader = memo(function ShellHeader({
   user,
   categories,
+  settings,
   feedKind,
   activeCategoryId,
   activeTagSlug,
   topPeriod,
   unreadTotal,
   resolvedTheme,
+  hasSites = true,
+  hasSearch = true,
   onSelectFeed,
+  onOpenSearch,
+  onOpenSites,
   onToggleTheme,
-  onSettings,
+  onOpenSettings,
 }: ShellHeaderProps) {
   const runtime = getThemeRuntime();
   const prefix = runtime.classPrefix;
+  const sitesBtnRef = useRef<HTMLButtonElement>(null);
+
+  const pinnedIds = new Set(settings.pinnedCategoryIds);
   const pinned = categories
-    .filter((c) => c.parent_category_id === null && c.topic_count > 0)
-    .slice(0, 4);
+    .filter((c) => c.parent_category_id === null && pinnedIds.has(c.id))
+    .slice(0, 6);
+  const trust = user ? formatTrustLevel(user.trust_level) : null;
 
   return (
-    <header class={`${prefix}-header`}>
+    <header class={`${prefix}-header`} data-ld-part="topbar">
       <button
         type="button"
         class={`${prefix}-brand`}
@@ -70,24 +98,25 @@ export const ShellHeader = memo(function ShellHeader({
           <button
             key={tab.kind}
             type="button"
-            class={`${prefix}-tab ${feedKind === tab.kind ? 'is-active' : ''}`}
+            class={`${prefix}-tab${feedKind === tab.kind ? ' is-active' : ''}`}
             aria-current={feedKind === tab.kind ? 'page' : undefined}
             onClick={() => onSelectFeed(tab.kind, null)}
           >
             {tab.label}
           </button>
         ))}
-        {pinned.map((cat) => (
-          <button
-            key={cat.id}
-            type="button"
-            class={`${prefix}-tab ${activeCategoryId === cat.id ? 'is-active' : ''}`}
-            aria-current={activeCategoryId === cat.id ? 'page' : undefined}
-            onClick={() => onSelectFeed('category', cat.id)}
-          >
-            {cat.name}
-          </button>
-        ))}
+        {settings.layoutMode !== 'sidebar' &&
+          pinned.map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              class={`${prefix}-tab${activeCategoryId === cat.id ? ' is-active' : ''}`}
+              aria-current={activeCategoryId === cat.id ? 'page' : undefined}
+              onClick={() => onSelectFeed('category', cat.id)}
+            >
+              {cat.name}
+            </button>
+          ))}
         {activeTagSlug && (
           <span class={`${prefix}-tab is-active`} aria-current="page">
             #{activeTagSlug}
@@ -101,7 +130,7 @@ export const ShellHeader = memo(function ShellHeader({
             <button
               key={item.value}
               type="button"
-              class={`${prefix}-period ${topPeriod === item.value ? 'is-active' : ''}`}
+              class={`${prefix}-period${topPeriod === item.value ? ' is-active' : ''}`}
               aria-pressed={topPeriod === item.value}
               onClick={() => onSelectFeed('top', null, undefined, item.value)}
             >
@@ -112,6 +141,39 @@ export const ShellHeader = memo(function ShellHeader({
       )}
 
       <div class={`${prefix}-actions`}>
+        {hasSearch && onOpenSearch && (
+          <button
+            type="button"
+            class={`${prefix}-pill-btn`}
+            data-ld-part="spotlight-trigger"
+            onClick={onOpenSearch}
+            title="全局搜索 (⌘K 或 /)"
+            aria-label="全局搜索"
+          >
+            <span>搜索</span>
+            <kbd class={`${prefix}-kbd`}>⌘K</kbd>
+          </button>
+        )}
+
+        {hasSites && onOpenSites && (
+          <button
+            ref={sitesBtnRef}
+            type="button"
+            class={`${prefix}-pill-btn`}
+            data-ld-part="site-launcher-trigger"
+            onClick={() => onOpenSites(sitesBtnRef.current?.getBoundingClientRect())}
+            title="LINUX DO 生态子站与自定义跳转"
+            aria-label="生态子站与自定义跳转"
+          >
+            <span>子站</span>
+          </button>
+        )}
+
+        {user && settings.showTopBarTrustLevel && trust && (
+          <span class={`${prefix}-trust`} title={trust.label}>
+            {trust.short}
+          </span>
+        )}
         <button
           type="button"
           class={`${prefix}-icon-btn`}
@@ -126,11 +188,20 @@ export const ShellHeader = memo(function ShellHeader({
             {unreadTotal > 99 ? '99+' : unreadTotal}
           </span>
         )}
-        <button type="button" class={`${prefix}-icon-btn`} onClick={onSettings} aria-label="设置">
+        <button
+          type="button"
+          class={`${prefix}-icon-btn`}
+          onClick={onOpenSettings}
+          aria-label="偏好设置"
+          title="偏好设置"
+          data-ld-part="settings-trigger"
+        >
           ⚙
         </button>
         {user ? (
-          <span class={`${prefix}-user`}>{user.username}</span>
+          <span class={`${prefix}-user`} data-ld-part="account-button">
+            {user.username}
+          </span>
         ) : (
           <a class={`${prefix}-login`} href="/login">
             登录

@@ -1,0 +1,157 @@
+/* ==========================================================================
+   Shared Multi-Dimensional Experience Tokens & Motion Curves
+   Applies orthogonal runtime dimensions (`data-density`, `data-motion`,
+   `data-font-scale`, `data-accent`) purely via CSS cascade under
+   `[data-ld-theme-root]`, so flipping `data-theme="dark"` always resolves
+   WCAG AA (>= 4.5:1) accent ink/fill tokens with zero inline-style drift.
+   ========================================================================== */
+
+[data-ld-theme-root] {
+  --ld-dim-row-py: 14px;
+  --ld-dim-row-px: 16px;
+  --ld-dim-row-gap: 13px;
+  --ld-dim-prose-size: 15px;
+  --ld-dim-prose-lh: 1.72;
+  --ld-dim-dur-in: 260ms;
+  --ld-dim-dur-out: 180ms;
+  --ld-dim-dur-fast: 130ms;
+  --ld-dim-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-ld-theme-root][data-density='compact'] {
+  --ld-dim-row-py: 9px;
+  --ld-dim-row-px: 13px;
+  --ld-dim-row-gap: 10px;
+  --ld-row-pad-y: 9px;
+  --ld-row-pad-x: 13px;
+  --ld-row-gap: 10px;
+}
+
+[data-ld-theme-root][data-density='spacious'] {
+  --ld-dim-row-py: 18px;
+  --ld-dim-row-px: 20px;
+  --ld-dim-row-gap: 16px;
+  --ld-row-pad-y: 18px;
+  --ld-row-pad-x: 20px;
+  --ld-row-gap: 16px;
+}
+
+[data-ld-theme-root][data-font-scale='sm'] {
+  --ld-dim-prose-size: 14px;
+  --ld-dim-prose-lh: 1.65;
+}
+
+[data-ld-theme-root][data-font-scale='lg'] {
+  --ld-dim-prose-size: 16.5px;
+  --ld-dim-prose-lh: 1.8;
+}
+
+[data-ld-theme-root][data-motion='snappy'] {
+  --ld-dim-dur-in: 130ms;
+  --ld-dim-dur-out: 100ms;
+  --ld-dim-dur-fast: 80ms;
+  --ld-dur-sheet-in: 140ms;
+  --ld-dur-sheet-out: 100ms;
+  --ld-dur-fast: 80ms;
+}
+
+[data-ld-theme-root][data-motion='reduced'],
+[data-ld-theme-root][data-motion='reduced'] * {
+  --ld-dim-dur-in: 0.01ms;
+  --ld-dim-dur-out: 0.01ms;
+  --ld-dim-dur-fast: 0.01ms;
+  --ld-dur-sheet-in: 0.01ms;
+  --ld-dur-sheet-out: 0.01ms;
+  --ld-dur-fast: 0.01ms;
+  transition-duration: 0.01ms !important;
+  animation-duration: 0.01ms !important;
+}
+
+/* ── WCAG AA Accent Palettes (Light + Dark) ─────────────────────────────── */
+[data-ld-theme-root][data-accent='ocean'] {
+  --ld-dim-accent: #0071e3;
+  --ld-dim-accent-hover: #0077ed;
+  --ld-dim-accent-ink: #0055ad;
+  --ld-dim-accent-soft: rgba(0, 113, 227, 0.11);
+  --ld-dim-accent-fill: #0066cc;
+}
+[data-ld-theme-root][data-theme='dark'][data-accent='ocean'] {
+  --ld-dim-accent: #409cff;
+  --ld-dim-accent-hover: #60aeff;
+  --ld-dim-accent-ink: #7cc0ff;
+  --ld-dim-accent-soft: rgba(64, 156, 255, 0.18);
+  --ld-dim-accent-fill: #0a6ed1;
+}
+
+[data-ld-theme-root][data-accent='emerald'] {
+  --ld-dim-accent: #137a3b;
+  --ld-dim-accent-hover: #168c44;
+  --ld-dim-accent-ink: #0e602e;
+  --ld-dim-accent-soft: rgba(19, 122, 59, 0.11);
+  --ld-dim-accent-fill: #137a3b;
+}
+[data-ld-theme-root][data-theme='dark'][data-accent='emerald'] {
+  --ld-dim-accent: #34d399;
+  --ld-dim-accent-hover: #4ee0ac;
+  --ld-dim-accent-ink: #6ee7b7;
+  --ld-dim-accent-soft: rgba(52, 211, 153, 0.16);
+  --ld-dim-accent-fill: #0f7a44;
+}
+
+[data-ld-theme-root][data-accent='violet'] {
+  --ld-dim-accent: #6d28d9;
+  --ld-dim-accent-hover: #7c3aed;
+  --ld-dim-accent-ink: #5b21b6;
+  --ld-dim-accent-soft: rgba(109, 40, 217, 0.11);
+  --ld-dim-accent-fill: #6d28d9;
+}
+[data-ld-theme-root][data-theme='dark'][data-accent='violet'] {
+  --ld-dim-accent: #a78bfa;
+  --ld-dim-accent-hover: #c4b5fd;
+  --ld-dim-accent-ink: #c4b5fd;
+  --ld-dim-accent-soft: rgba(167, 139, 250, 0.18);
+  --ld-dim-accent-fill: #6d28d9;
+}
+
+[data-ld-theme-root][data-accent='amber'] {
+  --ld-dim-accent: #a85500;
+  --ld-dim-accent-hover: #bf6200;
+  --ld-dim-accent-ink: #8c4400;
+  --ld-dim-accent-soft: rgba(180, 95, 0, 0.11);
+  --ld-dim-accent-fill: #9c4b00;
+}
+[data-ld-theme-root][data-theme='dark'][data-accent='amber'] {
+  --ld-dim-accent: #fbbf24;
+  --ld-dim-accent-hover: #fcd34d;
+  --ld-dim-accent-ink: #fcd34d;
+  --ld-dim-accent-soft: rgba(251, 191, 36, 0.17);
+  --ld-dim-accent-fill: #a15000;
+}
+
+[data-ld-theme-root][data-accent='rose'] {
+  --ld-dim-accent: #c81e4a;
+  --ld-dim-accent-hover: #de2455;
+  --ld-dim-accent-ink: #a5143b;
+  --ld-dim-accent-soft: rgba(200, 30, 74, 0.11);
+  --ld-dim-accent-fill: #c21b46;
+}
+[data-ld-theme-root][data-theme='dark'][data-accent='rose'] {
+  --ld-dim-accent: #fb7185;
+  --ld-dim-accent-hover: #fda4af;
+  --ld-dim-accent-ink: #fda4af;
+  --ld-dim-accent-soft: rgba(251, 113, 133, 0.18);
+  --ld-dim-accent-fill: #be1844;
+}
+
+[data-ld-theme-root][data-font-scale='sm'] [data-ld-part='prose'],
+[data-ld-theme-root][data-font-scale='lg'] [data-ld-part='prose'] {
+  font-size: var(--ld-dim-prose-size);
+  line-height: var(--ld-dim-prose-lh);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-ld-theme-root]:not([data-motion='reduced']) [data-ld-scroller],
+  [data-ld-theme-root]:not([data-motion='reduced']) [data-ld-part='sheet-scroll'] {
+    scroll-behavior: smooth;
+  }
+}

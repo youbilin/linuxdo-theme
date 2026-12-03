@@ -9,7 +9,8 @@ import {
 } from '@ld-shared/services/discourse-api';
 import { formatCompactCount } from '@ld-shared/utils/format';
 import { flushDraft, loadDraft, saveDraftDebounced } from '@ld-shared/services/storage';
-import { IconClose, IconImage, IconSend } from './Icons';
+import { EmojiBar } from '@ld-shared/ui/EmojiBar';
+import { IconClose, IconImage, IconSend, IconSmile } from './Icons';
 
 interface ComposerModalProps {
   categories: LdCategory[];
@@ -30,6 +31,7 @@ export function ComposerModal({
 }: ComposerModalProps) {
   const isPm = Boolean(targetRecipient);
   const draftKey = isPm ? `pm:${targetRecipient}` : 'new-topic';
+  const titleDraftKey = `${draftKey}:title`;
 
   const preferredCategoryId = () => {
     if (defaultCategoryId && categories.some((c) => c.id === defaultCategoryId)) {
@@ -42,7 +44,7 @@ export function ComposerModal({
     );
   };
 
-  const [title, setTitle] = useState('');
+  const [title, setTitle] = useState(() => loadDraft(titleDraftKey));
   const [categoryId, setCategoryId] = useState<number>(preferredCategoryId);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [tagQuery, setTagQuery] = useState('');
@@ -55,16 +57,24 @@ export function ComposerModal({
   const [body, setBody] = useState(() => loadDraft(draftKey));
   const [submitting, setSubmitting] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [emojiOpen, setEmojiOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const tagBoxRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef(title);
+  titleRef.current = title;
   const bodyRef = useRef(body);
   bodyRef.current = body;
+  const submittingRef = useRef(false);
+  const openedAtRef = useRef(Date.now());
+  const firstTypedAtRef = useRef<number | null>(body.trim() ? Date.now() : null);
 
   useEffect(() => {
     return () => {
       flushDraft(draftKey, bodyRef.current);
+      flushDraft(titleDraftKey, titleRef.current);
     };
-  }, [draftKey]);
+  }, [draftKey, titleDraftKey]);
 
   // Categories arrive after mount; never keep a hardcoded id that the site no
   // longer exposes (posting would fail with a 404).
@@ -156,13 +166,44 @@ export function ComposerModal({
     setSelectedTags((prev) => prev.filter((t) => t !== tag));
   };
 
+  const updateBody = (next: string) => {
+    if (firstTypedAtRef.current === null && next.trim().length > 0) {
+      firstTypedAtRef.current = Date.now();
+    }
+    bodyRef.current = next;
+    setBody(next);
+    saveDraftDebounced(draftKey, next);
+  };
+
+  const insertBodyAtCursor = (snippet: string, wrapNewlines = false) => {
+    const current = bodyRef.current;
+    const el = textareaRef.current;
+    const start = el && typeof el.selectionStart === 'number' ? el.selectionStart : current.length;
+    const end = el && typeof el.selectionEnd === 'number' ? el.selectionEnd : current.length;
+    const before = current.slice(0, start);
+    const after = current.slice(end);
+    const prefix = wrapNewlines && before.length > 0 && !before.endsWith('\n') ? '\n' : '';
+    const suffix = wrapNewlines && after.length > 0 && !after.startsWith('\n') ? '\n' : wrapNewlines ? '\n' : '';
+    const insertion = `${prefix}${snippet}${suffix}`;
+    updateBody(`${before}${insertion}${after}`);
+    const nextPos = start + insertion.length;
+    window.requestAnimationFrame(() => {
+      const box = textareaRef.current;
+      if (!box) return;
+      box.focus();
+      try {
+        box.setSelectionRange(nextPos, nextPos);
+      } catch {
+        // ignore
+      }
+    });
+  };
+
   const uploadFile = async (file: File) => {
     setUploading(true);
     try {
       const res = await apiUploadImage(file);
-      const next = body ? `${body}\n${res.markdown}\n` : `${res.markdown}\n`;
-      setBody(next);
-      saveDraftDebounced(draftKey, next);
+      insertBodyAtCursor(res.markdown, true);
       onToast('图片已上传并插入', 'success');
     } catch (err) {
       onToast(err instanceof Error ? err.message : '图片上传失败', 'error');
@@ -172,7 +213,8 @@ export function ComposerModal({
   };
 
   const handleSubmit = async () => {
-    if (!title.trim() || !body.trim() || submitting) return;
+    const trimmedBody = bodyRef.current.trim();
+    if (!title.trim() || !trimmedBody || submittingRef.current) return;
     if (isPm && !recipient.trim()) {
       onToast('请填写收件人用户名', 'warning');
       return;
@@ -181,6 +223,12 @@ export function ComposerModal({
       onToast('请选择发布版块', 'warning');
       return;
     }
+    const now = Date.now();
+    const typingDurationMs =
+      firstTypedAtRef.current !== null ? Math.max(1000, now - firstTypedAtRef.current) : 2000;
+    const composerOpenMs = Math.max(typingDurationMs + 500, now - openedAtRef.current);
+
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       const finalTags = [...selectedTags];
@@ -189,18 +237,28 @@ export function ComposerModal({
 
       const res = await apiCreateTopic({
         title: title.trim(),
-        raw: body.trim(),
+        raw: trimmedBody,
         categoryId,
         tags: finalTags,
         targetRecipients: isPm ? recipient.trim() : undefined,
+        typingDurationMs,
+        composerOpenMs,
       });
       bodyRef.current = '';
+      titleRef.current = '';
       flushDraft(draftKey, '');
+      flushDraft(titleDraftKey, '');
+      if (res.enqueued) {
+        onToast(res.message || '话题已提交审核，通过后将自动发布', 'warning');
+        onClose();
+        return;
+      }
       onToast(isPm ? '私信已发送' : '话题发布成功', 'success');
       onCreated(res.topicId);
     } catch (err) {
       onToast(err instanceof Error ? err.message : '发布失败', 'error');
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -208,28 +266,40 @@ export function ComposerModal({
   const cardRef = useFocusTrap<HTMLDivElement>(true);
 
   return (
-    <div class="ld-modal-layer" onClick={onClose}>
-      <div ref={cardRef} class="ld-modal-card is-wide" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-        <div class="ld-sheet-header">
+    <div class="ld-apple-modal-layer" onClick={onClose}>
+      <div
+        ref={cardRef}
+        class="ld-apple-modal-card is-wide"
+        role="dialog"
+        aria-modal="true"
+        aria-label={isPm ? `发送私信给 @${recipient}` : '发布新话题'}
+        data-ld-part="dialog-card"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div class="ld-apple-sheet-header">
           <strong style={{ fontSize: '15px' }}>{isPm ? `发送私信给 @${recipient}` : '发布新话题'}</strong>
-          <button type="button" class="ld-icon-btn" onClick={onClose} aria-label="关闭">
+          <button type="button" class="ld-apple-icon-btn" onClick={onClose} aria-label="关闭">
             <IconClose size={17} />
           </button>
         </div>
 
-        <div class="ld-settings-body" style={{ gap: '12px', overflow: 'visible' }}>
+        <div class="ld-apple-settings-body" style={{ gap: '12px', overflow: 'visible' }}>
           <input
-            class="ld-input"
+            class="ld-apple-input"
             style={{ width: '100%', height: '42px', fontSize: '15px', fontWeight: 600 }}
             placeholder={isPm ? '私信标题…' : '输入清晰简洁的话题标题…'}
             value={title}
-            onInput={(e) => setTitle((e.target as HTMLInputElement).value)}
+            onInput={(e) => {
+              const v = (e.target as HTMLInputElement).value;
+              setTitle(v);
+              saveDraftDebounced(titleDraftKey, v);
+            }}
             autoFocus
           />
 
           {isPm ? (
             <input
-              class="ld-input"
+              class="ld-apple-input"
               style={{ width: '100%' }}
               placeholder="收件人用户名（多个用英文逗号分隔）"
               value={recipient}
@@ -238,7 +308,7 @@ export function ComposerModal({
           ) : (
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'flex-start' }}>
               <select
-                class="ld-select"
+                class="ld-apple-select"
                 style={{ minWidth: '210px', height: '38px', flex: '0 0 auto' }}
                 value={categoryId}
                 onChange={(e) => setCategoryId(Number((e.target as HTMLSelectElement).value))}
@@ -251,13 +321,13 @@ export function ComposerModal({
               </select>
 
               {/* Real-time Discourse Tag Picker */}
-              <div ref={tagBoxRef} class="ld-tag-picker">
+              <div ref={tagBoxRef} class="ld-apple-tag-picker">
                 <div
-                  class="ld-tag-picker-field"
+                  class="ld-apple-tag-picker-field"
                   onClick={() => setTagMenuOpen(true)}
                 >
                   {selectedTags.map((tag) => (
-                    <span key={tag} class="ld-tag-selected">
+                    <span key={tag} class="ld-apple-tag-selected">
                       #{tag}
                       <button
                         type="button"
@@ -272,7 +342,7 @@ export function ComposerModal({
                     </span>
                   ))}
                   <input
-                    class="ld-tag-picker-input"
+                    class="ld-apple-tag-picker-input"
                     placeholder={selectedTags.length === 0 ? '搜索并选择标签（如 人工智能、开源）…' : '继续添加标签…'}
                     value={tagQuery}
                     onFocus={() => setTagMenuOpen(true)}
@@ -305,11 +375,11 @@ export function ComposerModal({
                 </div>
 
                 {tagMenuOpen && (
-                  <div class="ld-tag-dropdown" role="listbox" aria-label="匹配标签">
+                  <div class="ld-apple-tag-dropdown" role="listbox" aria-label="匹配标签">
                     {tagLoading && tagSuggestions.length === 0 ? (
-                      <div class="ld-tag-dropdown-empty">正在搜索匹配标签…</div>
+                      <div class="ld-apple-tag-dropdown-empty">正在搜索匹配标签…</div>
                     ) : tagSuggestions.length === 0 ? (
-                      <div class="ld-tag-dropdown-empty">
+                      <div class="ld-apple-tag-dropdown-empty">
                         {tagQuery.trim() ? '未找到匹配的已有标签' : '暂无推荐标签'}
                       </div>
                     ) : (
@@ -321,7 +391,7 @@ export function ComposerModal({
                             type="button"
                             role="option"
                             aria-selected={idx === tagActiveIdx}
-                            class={`ld-tag-option ${idx === tagActiveIdx ? 'is-active' : ''}`}
+                            class={`ld-apple-tag-option ${idx === tagActiveIdx ? 'is-active' : ''}`}
                             onMouseEnter={() => setTagActiveIdx(idx)}
                             onMouseDown={(e) => {
                               e.preventDefault();
@@ -336,7 +406,7 @@ export function ComposerModal({
                                 </span>
                               )}
                             </span>
-                            <span class="ld-num" style={{ fontSize: '11.5px', color: 'var(--ld-text-tertiary)' }}>
+                            <span class="ld-apple-num" style={{ fontSize: '11.5px', color: 'var(--ld-text-tertiary)' }}>
                               {formatCompactCount(item.count)}
                             </span>
                           </button>
@@ -349,16 +419,15 @@ export function ComposerModal({
             </div>
           )}
 
-          <div class="ld-composer-box">
+          <div class="ld-apple-composer-box">
             <textarea
-              class="ld-composer-textarea"
+              ref={textareaRef}
+              class="ld-apple-composer-textarea"
               style={{ minHeight: '220px', maxHeight: '42vh' }}
               placeholder="支持完整 Discourse Markdown 语法，可直接 Ctrl+V 粘贴截图上传…"
               value={body}
               onInput={(e) => {
-                const v = (e.target as HTMLTextAreaElement).value;
-                setBody(v);
-                saveDraftDebounced(draftKey, v);
+                updateBody((e.target as HTMLTextAreaElement).value);
               }}
               onPaste={(e) => {
                 const files = Array.from(e.clipboardData?.files || []).filter((f) =>
@@ -370,6 +439,7 @@ export function ComposerModal({
                 }
               }}
               onKeyDown={(e) => {
+                if (e.isComposing || e.keyCode === 229) return;
                 if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
                   e.preventDefault();
                   void handleSubmit();
@@ -377,7 +447,7 @@ export function ComposerModal({
               }}
             />
 
-            <div class="ld-composer-bar">
+            <div class="ld-apple-composer-bar">
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <input
                   ref={fileRef}
@@ -390,9 +460,33 @@ export function ComposerModal({
                     (e.target as HTMLInputElement).value = '';
                   }}
                 />
+                <div class="ld-apple-emoji-anchor">
+                  <button
+                    type="button"
+                    class={`ld-apple-btn ld-apple-btn-ghost ld-apple-btn-sm${emojiOpen ? ' is-active' : ''}`}
+                    data-ld-emoji-trigger=""
+                    aria-expanded={emojiOpen}
+                    aria-label="打开表情与贴纸栏"
+                    onClick={() => setEmojiOpen((v) => !v)}
+                  >
+                    <IconSmile size={14} />
+                    表情
+                  </button>
+                  {emojiOpen && (
+                    <EmojiBar
+                      placement="above"
+                      onSelect={(entry) => {
+                        insertBodyAtCursor(entry.insertText, entry.kind === 'sticker');
+                        if (entry.kind === 'sticker') setEmojiOpen(false);
+                      }}
+                      onClose={() => setEmojiOpen(false)}
+                      onToast={onToast}
+                    />
+                  )}
+                </div>
                 <button
                   type="button"
-                  class="ld-btn ld-btn-ghost ld-btn-sm"
+                  class="ld-apple-btn ld-apple-btn-ghost ld-apple-btn-sm"
                   disabled={uploading}
                   onClick={() => fileRef.current?.click()}
                 >
@@ -405,12 +499,12 @@ export function ComposerModal({
               </div>
 
               <div style={{ display: 'flex', gap: '8px' }}>
-                <button type="button" class="ld-btn ld-btn-ghost" onClick={onClose}>
+                <button type="button" class="ld-apple-btn ld-apple-btn-ghost" onClick={onClose}>
                   取消
                 </button>
                 <button
                   type="button"
-                  class="ld-btn ld-btn-primary"
+                  class="ld-apple-btn ld-apple-btn-primary"
                   disabled={submitting || !title.trim() || !body.trim()}
                   onClick={() => void handleSubmit()}
                 >

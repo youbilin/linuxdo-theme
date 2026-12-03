@@ -7,51 +7,87 @@ import {
   saveSettings,
 } from '@ld-shared/services/storage';
 import { configureThemeRuntime } from '@ld-shared/theme/runtime';
+import { injectThemeStyles, joinCss } from '@ld-shared/theme/styles';
+import { resolveStickerBases } from '@ld-shared/stickers/registry';
+import communityPagesCss from '@ld-shared/ui/community-pages.css?inline';
+import dimensionsCss from '@ld-shared/ui/dimensions.css?inline';
+import emojiBarCss from '@ld-shared/ui/emoji-bar.css?inline';
+import siteLauncherCss from '@ld-shared/ui/site-launcher.css?inline';
 import manifest from '../theme.json';
 import tokensCss from './styles/tokens.css?inline';
 import shellCss from './styles/shell.css?inline';
 import { App } from './App';
 
-declare function GM_addStyle(css: string): void;
+const stickerBases = resolveStickerBases(manifest.userscript.rawBase);
+const devStickerBase = import.meta.env.DEV
+  ? `${new URL(import.meta.url).origin}/__ld_stickers`
+  : undefined;
 
 const runtime = {
   id: manifest.id,
   displayName: manifest.displayName,
   version: manifest.version,
+  ...stickerBases,
+  ...(devStickerBase ? { stickerCdnBase: devStickerBase } : {}),
   ...manifest.runtime,
 };
 
 configureThemeRuntime(runtime);
 configureStorageNamespace(runtime.storagePrefix);
 
-const STYLE_MARKER_ID = `${runtime.classPrefix}-ui-styles`;
-
-function injectStyles(): void {
-  const fullCss = `${tokensCss}\n${shellCss}`;
-  if (document.getElementById(STYLE_MARKER_ID)) return;
-  try {
-    if (typeof GM_addStyle === 'function') {
-      GM_addStyle(fullCss);
-      const marker = document.createElement('meta');
-      marker.id = STYLE_MARKER_ID;
-      (document.head || document.documentElement)?.appendChild(marker);
-      return;
-    }
-  } catch {
-    // fall through to <style>
-  }
-  const style = document.createElement('style');
-  style.id = STYLE_MARKER_ID;
-  style.textContent = fullCss;
-  (document.head || document.documentElement)?.appendChild(style);
-}
+let currentTokensCss = tokensCss;
+let currentDimensionsCss = dimensionsCss;
+let currentEmojiBarCss = emojiBarCss;
+let currentSiteLauncherCss = siteLauncherCss;
+let currentCommunityPagesCss = communityPagesCss;
+let currentShellCss = shellCss;
 
 bootstrapLinuxDoTheme({
   loadSettings,
   saveSettings,
   flushStorage,
   mountApp: (host) => {
-    injectStyles();
+    injectThemeStyles(
+      joinCss(
+        currentTokensCss,
+        currentDimensionsCss,
+        currentEmojiBarCss,
+        currentSiteLauncherCss,
+        currentCommunityPagesCss,
+        currentShellCss
+      )
+    );
     render(<App />, host);
   },
 });
+
+if (import.meta.hot) {
+  import.meta.hot.accept(
+    [
+      './styles/tokens.css?inline',
+      '@ld-shared/ui/dimensions.css?inline',
+      '@ld-shared/ui/emoji-bar.css?inline',
+      '@ld-shared/ui/site-launcher.css?inline',
+      '@ld-shared/ui/community-pages.css?inline',
+      './styles/shell.css?inline',
+    ],
+    ([nextTokens, nextDims, nextEmoji, nextSites, nextPages, nextShell]) => {
+      if (nextTokens && typeof nextTokens.default === 'string') currentTokensCss = nextTokens.default;
+      if (nextDims && typeof nextDims.default === 'string') currentDimensionsCss = nextDims.default;
+      if (nextEmoji && typeof nextEmoji.default === 'string') currentEmojiBarCss = nextEmoji.default;
+      if (nextSites && typeof nextSites.default === 'string') currentSiteLauncherCss = nextSites.default;
+      if (nextPages && typeof nextPages.default === 'string') currentCommunityPagesCss = nextPages.default;
+      if (nextShell && typeof nextShell.default === 'string') currentShellCss = nextShell.default;
+      injectThemeStyles(
+        joinCss(
+          currentTokensCss,
+          currentDimensionsCss,
+          currentEmojiBarCss,
+          currentSiteLauncherCss,
+          currentCommunityPagesCss,
+          currentShellCss
+        )
+      );
+    }
+  );
+}

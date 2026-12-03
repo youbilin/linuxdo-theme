@@ -1,9 +1,14 @@
+import { getThemeRuntime } from '../theme/runtime';
+
 /**
- * Polishes Discourse `cooked` HTML inside our Apple UI reading canvas:
+ * Polishes Discourse `cooked` HTML inside any theme's reading canvas:
  * - Adds Copy & Fold buttons to long code blocks
  * - Normalizes lazy images & marks lightbox-clickable images (skipping emojis/avatars)
  * - Enables click-to-reveal on Discourse `.spoiled` / `.spoiler` elements
  * - Strips Discourse lightbox meta overlays that duplicate filenames
+ *
+ * All generated classes use the active theme's `classPrefix`, so multiple themes
+ * stay isolated and CSS rules match `.${prefix}-prose` / `.${prefix}-code-toolbar`.
  */
 export function enhanceDiscourseProse(
   root: HTMLElement,
@@ -12,86 +17,110 @@ export function enhanceDiscourseProse(
     onToast?: (msg: string, tone?: 'default' | 'success' | 'error' | 'warning') => void;
   }
 ): void {
-  // 1. Code blocks: copy + fold for long snippets
-  root.querySelectorAll<HTMLPreElement>('pre').forEach((pre) => {
-    if (pre.dataset.ldEnhanced === '1') return;
-    if (!pre.closest('.ld-prose')) return;
-    pre.dataset.ldEnhanced = '1';
+  const prefix = getThemeRuntime().classPrefix;
+  const proseSelector = `.${prefix}-prose, [data-ld-part="prose"]`;
 
-    const codeEl = pre.querySelector('code');
-    const text = codeEl?.textContent || pre.textContent || '';
-    const lineCount = text.split('\n').length;
+  // Incremental fast-path: when called on an article container after `loadMore`,
+  // process only newly added prose blocks instead of re-querying all prior floors.
+  const isProseSelf = root.matches(proseSelector);
+  const targets: HTMLElement[] = isProseSelf
+    ? [root]
+    : Array.from(root.querySelectorAll<HTMLElement>(proseSelector));
+  const foldTag = opts.autoFoldLongCode ? '1' : '0';
 
-    const toolbar = document.createElement('div');
-    toolbar.className = 'ld-code-toolbar';
+  for (const container of targets) {
+    if (container.dataset.ldProseDone === foldTag) continue;
+    container.dataset.ldProseDone = foldTag;
 
-    const copyBtn = document.createElement('button');
-    copyBtn.type = 'button';
-    copyBtn.className = 'ld-code-btn';
-    copyBtn.textContent = '复制代码';
-    copyBtn.onclick = async (ev) => {
-      ev.stopPropagation();
-      try {
-        await navigator.clipboard.writeText(text);
-        copyBtn.textContent = '已复制';
-        opts.onToast?.('代码已复制到剪贴板', 'success');
-        window.setTimeout(() => {
-          copyBtn.textContent = '复制代码';
-        }, 1600);
-      } catch {
-        opts.onToast?.('复制失败', 'error');
-      }
-    };
-    toolbar.appendChild(copyBtn);
+    // 1. Code blocks: copy + fold for long snippets
+    container.querySelectorAll<HTMLPreElement>('pre').forEach((pre) => {
+      if (pre.dataset.ldEnhanced === '1') return;
+      pre.dataset.ldEnhanced = '1';
 
-    if (opts.autoFoldLongCode && lineCount >= 18) {
-      pre.classList.add('is-folded');
-      const foldBtn = document.createElement('button');
-      foldBtn.type = 'button';
-      foldBtn.className = 'ld-code-btn';
-      foldBtn.textContent = `展开 (${lineCount} 行)`;
-      foldBtn.onclick = (ev) => {
+      const codeEl = pre.querySelector('code');
+      const text = codeEl?.textContent || pre.textContent || '';
+      const lineCount = text.split('\n').length;
+
+      const toolbar = document.createElement('div');
+      toolbar.className = `${prefix}-code-toolbar`;
+
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = `${prefix}-code-btn`;
+      copyBtn.textContent = '复制代码';
+      copyBtn.onclick = async (ev) => {
         ev.stopPropagation();
-        const folded = pre.classList.toggle('is-folded');
-        foldBtn.textContent = folded ? `展开 (${lineCount} 行)` : '收起代码';
+        try {
+          await navigator.clipboard.writeText(text);
+          copyBtn.textContent = '已复制';
+          opts.onToast?.('代码已复制到剪贴板', 'success');
+          window.setTimeout(() => {
+            copyBtn.textContent = '复制代码';
+          }, 1600);
+        } catch {
+          opts.onToast?.('复制失败', 'error');
+        }
       };
-      toolbar.appendChild(foldBtn);
-    }
+      toolbar.appendChild(copyBtn);
 
-    pre.insertAdjacentElement('afterend', toolbar);
-  });
+      if (opts.autoFoldLongCode && lineCount >= 18) {
+        pre.classList.add('is-folded');
+        const foldBtn = document.createElement('button');
+        foldBtn.type = 'button';
+        foldBtn.className = `${prefix}-code-btn`;
+        foldBtn.textContent = `展开 (${lineCount} 行)`;
+        foldBtn.onclick = (ev) => {
+          ev.stopPropagation();
+          const folded = pre.classList.toggle('is-folded');
+          foldBtn.textContent = folded ? `展开 (${lineCount} 行)` : '收起代码';
+        };
+        toolbar.appendChild(foldBtn);
+      }
 
-  // 2. Spoilers
-  root.querySelectorAll<HTMLElement>('.spoiler, .spoiled').forEach((sp) => {
-    if (sp.dataset.ldSpoiler === '1') return;
-    if (!sp.closest('.ld-prose')) return;
-    sp.dataset.ldSpoiler = '1';
-    sp.classList.add('ld-spoiler-blur');
-    sp.title = '点击显示隐藏内容';
-    sp.onclick = () => sp.classList.toggle('is-revealed');
-  });
+      pre.insertAdjacentElement('afterend', toolbar);
+    });
 
-  // 3. Optimize images & remove Discourse lightbox meta footer clutter
-  root.querySelectorAll<HTMLElement>('.lightbox-wrapper .meta').forEach((el) => {
-    el.remove();
-  });
+    // 2. Spoilers
+    container.querySelectorAll<HTMLElement>('.spoiler, .spoiled').forEach((sp) => {
+      if (sp.dataset.ldSpoiler === '1') return;
+      sp.dataset.ldSpoiler = '1';
+      sp.classList.add(`${prefix}-spoiler-blur`);
+      sp.title = '点击显示隐藏内容';
+      sp.onclick = () => sp.classList.toggle('is-revealed');
+    });
 
-  root.querySelectorAll<HTMLImageElement>('img').forEach((img) => {
-    if (img.dataset.ldImg === '1') return;
-    if (!img.closest('.ld-prose')) return;
-    img.dataset.ldImg = '1';
-    if (!img.loading) img.loading = 'lazy';
-    img.decoding = 'async';
-    const isEmoji =
-      img.classList.contains('emoji') ||
-      img.classList.contains('avatar') ||
-      img.classList.contains('site-icon') ||
-      img.src.includes('/images/emoji/') ||
-      img.src.includes('emoji');
-    if (isEmoji) {
-      img.classList.add('ld-emoji');
-    } else {
-      img.classList.add('ld-content-img');
-    }
-  });
+    // 3. Optimize images & remove Discourse lightbox meta footer clutter
+    container.querySelectorAll<HTMLElement>('.lightbox-wrapper .meta').forEach((el) => {
+      el.remove();
+    });
+
+    container.querySelectorAll<HTMLImageElement>('img').forEach((img) => {
+      if (img.dataset.ldImg === '1') return;
+      // Reaction artwork lives inside the prose block but is a 15px inline glyph,
+      // not a content image. Classifying it as `<prefix>-content-img` gives it
+      // `display: block`, which breaks the reaction pill layout.
+      if (/-reaction-img\b/.test(img.className)) return;
+      img.dataset.ldImg = '1';
+      if (!img.loading) img.loading = 'lazy';
+      img.decoding = 'async';
+      const isEmoji =
+        img.classList.contains('emoji') ||
+        img.classList.contains('avatar') ||
+        img.classList.contains('site-icon') ||
+        img.src.includes('/images/emoji/') ||
+        img.src.includes('emoji');
+      if (isEmoji) {
+        img.classList.add(`${prefix}-emoji`);
+      } else {
+        img.classList.add(`${prefix}-content-img`);
+        // Reserve intrinsic aspect ratio from Discourse's cooked width/height
+        // attributes to prevent scroll jump (CLS) while lazy images decode.
+        const w = Number(img.getAttribute('width') || 0);
+        const h = Number(img.getAttribute('height') || 0);
+        if (w > 20 && h > 20 && !img.style.aspectRatio) {
+          img.style.aspectRatio = `${w} / ${h}`;
+        }
+      }
+    });
+  }
 }

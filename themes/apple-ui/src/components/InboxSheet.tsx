@@ -104,23 +104,23 @@ export function InboxSheet({
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
-  const panelRef = useFocusTrap<HTMLDivElement>(true, { initialFocus: '.ld-icon-btn' });
+  const panelRef = useFocusTrap<HTMLDivElement>(true, { initialFocus: '.ld-apple-icon-btn' });
 
   return (
-    <div class="ld-sheet-layer is-open">
-      <div class="ld-sheet-scrim" onClick={onClose} />
-      <div ref={panelRef} class="ld-sheet-panel is-medium" role="dialog" aria-modal="true" aria-label="通知与私信">
-        <div class="ld-sheet-header">
-          <div class="ld-sheet-header-left">
-            <button type="button" class="ld-icon-btn" onClick={onClose} aria-label="关闭">
+    <div class="ld-apple-sheet-layer is-open">
+      <div class="ld-apple-sheet-scrim" onClick={onClose} />
+      <div ref={panelRef} class="ld-apple-sheet-panel is-medium" role="dialog" aria-modal="true" aria-label="通知与私信">
+        <div class="ld-apple-sheet-header">
+          <div class="ld-apple-sheet-header-left">
+            <button type="button" class="ld-apple-icon-btn" onClick={onClose} aria-label="关闭">
               <IconClose size={17} />
             </button>
             <strong style={{ fontSize: '15px' }}>收件箱</strong>
           </div>
 
-          <div class="ld-sheet-header-right">
+          <div class="ld-apple-sheet-header-right">
             {unreadCount > 0 && (
-              <button type="button" class="ld-btn ld-btn-secondary ld-btn-sm" onClick={() => void handleMarkAll()}>
+              <button type="button" class="ld-apple-btn ld-apple-btn-secondary ld-apple-btn-sm" onClick={() => void handleMarkAll()}>
                 <IconCheck size={13} />
                 全部已读
               </button>
@@ -148,7 +148,7 @@ export function InboxSheet({
             <button
               key={t.id}
               type="button"
-              class={`ld-chip-btn ${tab === t.id ? 'is-active' : ''}`}
+              class={`ld-apple-chip-btn ${tab === t.id ? 'is-active' : ''}`}
               onClick={() => setTab(t.id)}
             >
               {t.label}
@@ -156,17 +156,17 @@ export function InboxSheet({
           ))}
         </div>
 
-        <div class="ld-sheet-scroll" style={{ padding: '14px 18px 28px' }}>
+        <div class="ld-apple-sheet-scroll" style={{ padding: '14px 18px 28px' }}>
           {loading ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {Array.from({ length: 7 }).map((_, i) => (
-                <div key={i} class="ld-skel" style={{ height: '62px', borderRadius: '12px' }} />
+                <div key={i} class="ld-apple-skel" style={{ height: '62px', borderRadius: '12px' }} />
               ))}
             </div>
           ) : tab === 'messages' ? (
-            <div class="ld-grouped-list">
+            <div class="ld-apple-grouped-list">
               {messages.length === 0 ? (
-                <div class="ld-empty">
+                <div class="ld-apple-empty">
                   <IconMessage size={24} />
                   <div>暂无私信会话</div>
                 </div>
@@ -174,26 +174,26 @@ export function InboxSheet({
                 messages.map((pm) => (
                   <div
                     key={pm.id}
-                    class="ld-topic-row"
+                    class="ld-apple-topic-row"
                     onClick={() => {
                       onClose();
                       onOpenTopic(pm.id, pm.last_read_post_number || undefined);
                     }}
                   >
                     <img
-                      class="ld-avatar"
+                      class="ld-apple-avatar"
                       src={resolveAvatarUrl(pm.author?.avatar_template, 72)}
                       alt=""
                       width={34}
                       height={34}
                     />
-                    <div class="ld-topic-body">
-                      <div class="ld-topic-title-row">
-                        <span class="ld-topic-title" style={{ fontSize: '14px' }}>
+                    <div class="ld-apple-topic-body">
+                      <div class="ld-apple-topic-title-row">
+                        <span class="ld-apple-topic-title" style={{ fontSize: '14px' }}>
                           {pm.title}
                         </span>
                       </div>
-                      <div class="ld-topic-meta">
+                      <div class="ld-apple-topic-meta">
                         {pm.author && <span>@{pm.author.username}</span>}
                         <span>· {formatRelativeTime(pm.last_posted_at || pm.created_at)}</span>
                         <span>· {pm.posts_count} 条消息</span>
@@ -204,9 +204,9 @@ export function InboxSheet({
               )}
             </div>
           ) : (
-            <div class="ld-grouped-list">
+            <div class="ld-apple-grouped-list">
               {filteredNotifs.length === 0 ? (
-                <div class="ld-empty">
+                <div class="ld-apple-empty">
                   <IconBell size={24} />
                   <div>暂时没有相关通知</div>
                 </div>
@@ -218,18 +218,18 @@ export function InboxSheet({
                   return (
                     <div
                       key={n.id}
-                      class={`ld-topic-row ${n.read ? 'is-read' : ''}`}
+                      class={`ld-apple-topic-row ${n.read ? 'is-read' : ''}`}
                       style={{ alignItems: 'flex-start', padding: '12px 14px' }}
                       onClick={() => handleClickNotif(n)}
                     >
                       <img
-                        class="ld-avatar"
+                        class="ld-apple-avatar"
                         src={resolveAvatarUrl(n.acting_user_avatar_template, 72)}
                         alt={actor}
                         width={34}
                         height={34}
                       />
-                      <div class="ld-topic-body">
+                      <div class="ld-apple-topic-body">
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '3px' }}>
                           {!n.read && (
                             <span

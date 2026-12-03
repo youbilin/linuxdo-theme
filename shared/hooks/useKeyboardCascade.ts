@@ -127,7 +127,15 @@ export function useKeyboardCascade(handlers: KeyboardCommandHandlers): void {
       }
     };
 
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    // Capture phase on `window`, not bubble.
+    //
+    // Discourse's own shell binds document-level shortcut handlers and calls
+    // `stopPropagation()` on keys it owns. A bubble-phase listener on `window`
+    // therefore never runs for real key presses — the shortcut looks dead — while
+    // a synthetic `dispatchEvent` (which skips that path) still works, so the bug
+    // hides from naive tests. Capture runs before any document handler and cannot
+    // be cancelled by them.
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
   }, []);
 }

@@ -1,14 +1,14 @@
 /* ── Apple Messages-Style Split-Pane Chat Sheet ───────────────────────────── */
-.ld-sheet-panel.is-chat {
+.ld-apple-sheet-panel.is-chat {
   width: min(1040px, calc(100vw - 24px));
 }
-.ld-chat-shell {
+.ld-apple-chat-shell {
   display: flex;
   flex: 1;
   min-height: 0;
   overflow: hidden;
 }
-.ld-chat-sidebar {
+.ld-apple-chat-sidebar {
   width: 284px;
   flex-shrink: 0;
   display: flex;
@@ -17,7 +17,7 @@
   background: var(--ld-bg-elevated);
   border-right: 0.5px solid var(--ld-border-hairline);
 }
-.ld-chat-side-head {
+.ld-apple-chat-side-head {
   height: 54px;
   flex-shrink: 0;
   display: flex;
@@ -26,7 +26,7 @@
   padding: 0 10px 0 12px;
   border-bottom: 0.5px solid var(--ld-border-hairline);
 }
-.ld-chat-newdm {
+.ld-apple-chat-newdm {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -34,30 +34,30 @@
   border-bottom: 0.5px solid var(--ld-border-hairline);
   background: var(--ld-bg-surface);
 }
-.ld-chat-side-tabs {
+.ld-apple-chat-side-tabs {
   padding: 8px 10px;
   flex-shrink: 0;
 }
-.ld-chat-side-list {
+.ld-apple-chat-side-list {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0 8px 14px;
 }
-.ld-chat-section-label {
+.ld-apple-chat-section-label {
   padding: 6px 8px 4px;
   font-size: 11px;
   font-weight: 600;
   color: var(--ld-text-tertiary);
 }
-.ld-chat-side-empty {
+.ld-apple-chat-side-empty {
   padding: 12px 10px;
   font-size: 12px;
   color: var(--ld-text-tertiary);
   line-height: 1.5;
 }
-.ld-chat-item {
+.ld-apple-chat-item {
   width: 100%;
   display: flex;
   align-items: center;
@@ -67,21 +67,21 @@
   text-align: left;
   transition: background var(--ld-dur-fast) ease;
 }
-.ld-chat-item:hover { background: var(--ld-bg-hover); }
-.ld-chat-item.is-active {
+.ld-apple-chat-item:hover { background: var(--ld-bg-hover); }
+.ld-apple-chat-item.is-active {
   background: var(--ld-accent-soft);
 }
-.ld-chat-item-body {
+.ld-apple-chat-item-body {
   flex: 1;
   min-width: 0;
 }
-.ld-chat-item-top {
+.ld-apple-chat-item-top {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 6px;
 }
-.ld-chat-item-name {
+.ld-apple-chat-item-name {
   font-size: 13.5px;
   font-weight: 600;
   color: var(--ld-text-primary);
@@ -89,27 +89,27 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ld-chat-item.is-active .ld-chat-item-name { color: var(--ld-accent-ink); }
-.ld-chat-item-time {
+.ld-apple-chat-item.is-active .ld-apple-chat-item-name { color: var(--ld-accent-ink); }
+.ld-apple-chat-item-time {
   font-size: 11px;
   color: var(--ld-text-tertiary);
   flex-shrink: 0;
 }
-.ld-chat-item-sub {
+.ld-apple-chat-item-sub {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
   margin-top: 2px;
 }
-.ld-chat-item-preview {
+.ld-apple-chat-item-preview {
   font-size: 12px;
   color: var(--ld-text-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ld-chat-unread-pill {
+.ld-apple-chat-unread-pill {
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
@@ -122,7 +122,7 @@
   text-align: center;
   flex-shrink: 0;
 }
-.ld-chat-ch-badge {
+.ld-apple-chat-ch-badge {
   width: 36px;
   height: 36px;
   border-radius: 11px;
@@ -133,13 +133,13 @@
   font-weight: 700;
   flex-shrink: 0;
 }
-.ld-chat-ch-badge.is-sm {
+.ld-apple-chat-ch-badge.is-sm {
   width: 28px;
   height: 28px;
   border-radius: 8px;
   font-size: 13.5px;
 }
-.ld-chat-browse-card {
+.ld-apple-chat-browse-card {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -150,7 +150,7 @@
   margin-bottom: 8px;
 }
 
-.ld-chat-stage {
+.ld-apple-chat-stage {
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -158,18 +158,18 @@
   flex-direction: column;
   background: var(--ld-bg-surface);
 }
-.ld-chat-mobile-back {
+.ld-apple-chat-mobile-back {
   display: none;
   transform: rotate(-90deg);
 }
-.ld-chat-stage-title-btn {
+.ld-apple-chat-stage-title-btn {
   display: inline-flex;
   align-items: center;
   gap: 9px;
   text-align: left;
   min-width: 0;
 }
-.ld-chat-stage-name {
+.ld-apple-chat-stage-name {
   font-size: 14px;
   font-weight: 650;
   color: var(--ld-text-primary);
@@ -177,14 +177,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ld-chat-stage-sub {
+.ld-apple-chat-stage-sub {
   font-size: 11.5px;
   color: var(--ld-text-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ld-chat-empty-stage {
+.ld-apple-chat-empty-stage {
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -195,7 +195,7 @@
   color: var(--ld-text-tertiary);
   text-align: center;
 }
-.ld-chat-scroll {
+.ld-apple-chat-scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -205,7 +205,7 @@
   flex-direction: column;
   gap: 10px;
 }
-.ld-chat-msg {
+.ld-apple-chat-msg {
   display: flex;
   align-items: flex-end;
   gap: 9px;
@@ -213,26 +213,26 @@
   content-visibility: auto;
   contain-intrinsic-size: auto 60px;
 }
-.ld-chat-msg.is-grouped {
+.ld-apple-chat-msg.is-grouped {
   margin-top: -6px;
 }
-.ld-chat-msg.is-mine {
+.ld-apple-chat-msg.is-mine {
   justify-content: flex-end;
 }
-.ld-chat-msg-avatar-col {
+.ld-apple-chat-msg-avatar-col {
   width: 30px;
   flex-shrink: 0;
 }
-.ld-chat-msg-main {
+.ld-apple-chat-msg-main {
   display: flex;
   flex-direction: column;
   max-width: min(76%, 560px);
   min-width: 0;
 }
-.ld-chat-msg.is-mine .ld-chat-msg-main {
+.ld-apple-chat-msg.is-mine .ld-apple-chat-msg-main {
   align-items: flex-end;
 }
-.ld-chat-msg-meta {
+.ld-apple-chat-msg-meta {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -240,22 +240,22 @@
   color: var(--ld-text-tertiary);
   margin: 0 4px 3px;
 }
-.ld-chat-msg-author {
+.ld-apple-chat-msg-author {
   font-weight: 600;
   color: var(--ld-text-secondary);
 }
-.ld-chat-msg-author:hover { color: var(--ld-accent); }
-.ld-chat-bubble-wrap {
+.ld-apple-chat-msg-author:hover { color: var(--ld-accent); }
+.ld-apple-chat-bubble-wrap {
   position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
   max-width: 100%;
 }
-.ld-chat-msg.is-mine .ld-chat-bubble-wrap {
+.ld-apple-chat-msg.is-mine .ld-apple-chat-bubble-wrap {
   flex-direction: row-reverse;
 }
-.ld-chat-bubble {
+.ld-apple-chat-bubble {
   padding: 9px 13px;
   border-radius: 17px 17px 17px 6px;
   background: var(--ld-bg-elevated);
@@ -265,25 +265,25 @@
   word-break: break-word;
   max-width: 100%;
 }
-.ld-chat-bubble.is-mine {
+.ld-apple-chat-bubble.is-mine {
   border-radius: 17px 17px 6px 17px;
   background: var(--ld-accent);
   color: var(--ld-accent-text);
 }
-.ld-chat-bubble.is-mine a {
+.ld-apple-chat-bubble.is-mine a {
   color: #ffffff !important;
   text-decoration: underline;
 }
-.ld-chat-cooked p { margin: 0 0 6px; }
-.ld-chat-cooked p:last-child { margin-bottom: 0; }
-.ld-chat-cooked a { color: var(--ld-accent) !important; text-underline-offset: 2px; }
-.ld-chat-cooked img.emoji {
+.ld-apple-chat-cooked p { margin: 0 0 6px; }
+.ld-apple-chat-cooked p:last-child { margin-bottom: 0; }
+.ld-apple-chat-cooked a { color: var(--ld-accent) !important; text-underline-offset: 2px; }
+.ld-apple-chat-cooked img.emoji {
   width: 20px;
   height: 20px;
   vertical-align: -4px;
   display: inline-block;
 }
-.ld-chat-cooked img:not(.emoji) {
+.ld-apple-chat-cooked img:not(.emoji) {
   display: block;
   max-width: 260px;
   max-height: 220px;
@@ -291,7 +291,7 @@
   margin-top: 6px;
   cursor: zoom-in;
 }
-.ld-chat-cooked pre {
+.ld-apple-chat-cooked pre {
   margin: 6px 0;
   padding: 8px 10px;
   border-radius: 8px;
@@ -300,7 +300,7 @@
   font-family: var(--ld-font-mono);
   font-size: 12px;
 }
-.ld-chat-quote {
+.ld-apple-chat-quote {
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -312,20 +312,20 @@
   font-size: 11.5px;
   opacity: 0.9;
 }
-.ld-chat-uploads {
+.ld-apple-chat-uploads {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 6px;
 }
-.ld-chat-upload-img {
+.ld-apple-chat-upload-img {
   max-width: 240px;
   max-height: 200px;
   border-radius: 10px;
   object-fit: cover;
   cursor: zoom-in;
 }
-.ld-chat-hover-actions {
+.ld-apple-chat-hover-actions {
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -338,12 +338,12 @@
   transition: opacity var(--ld-dur-fast) ease;
   flex-shrink: 0;
 }
-.ld-chat-msg:hover .ld-chat-hover-actions,
-.ld-chat-msg:focus-within .ld-chat-hover-actions {
+.ld-apple-chat-msg:hover .ld-apple-chat-hover-actions,
+.ld-apple-chat-msg:focus-within .ld-apple-chat-hover-actions {
   opacity: 1;
   pointer-events: auto;
 }
-.ld-chat-act-btn {
+.ld-apple-chat-act-btn {
   width: 24px;
   height: 24px;
   border-radius: 50%;
@@ -353,17 +353,17 @@
   font-size: 12.5px;
   color: var(--ld-text-secondary);
 }
-.ld-chat-act-btn:hover { background: var(--ld-bg-hover); color: var(--ld-text-primary); }
-.ld-chat-act-btn.is-danger:hover { background: var(--ld-danger-soft); color: var(--ld-danger); }
+.ld-apple-chat-act-btn:hover { background: var(--ld-bg-hover); color: var(--ld-text-primary); }
+.ld-apple-chat-act-btn.is-danger:hover { background: var(--ld-danger-soft); color: var(--ld-danger); }
 
-.ld-chat-reactions {
+.ld-apple-chat-reactions {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
   margin-top: 4px;
 }
-.ld-chat-reactions.is-mine { justify-content: flex-end; }
-.ld-chat-react-chip {
+.ld-apple-chat-reactions.is-mine { justify-content: flex-end; }
+.ld-apple-chat-react-chip {
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -375,18 +375,18 @@
   font-size: 11.5px;
   color: var(--ld-text-secondary);
 }
-.ld-chat-react-chip.is-reacted {
+.ld-apple-chat-react-chip.is-reacted {
   background: var(--ld-accent-soft);
   color: var(--ld-accent-ink);
   font-weight: 600;
 }
-.ld-chat-pending-uploads {
+.ld-apple-chat-pending-uploads {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 8px;
 }
-.ld-chat-pending-thumb {
+.ld-apple-chat-pending-thumb {
   position: relative;
   width: 56px;
   height: 56px;
@@ -394,12 +394,12 @@
   overflow: hidden;
   box-shadow: 0 0 0 0.5px var(--ld-border-subtle);
 }
-.ld-chat-pending-thumb img {
+.ld-apple-chat-pending-thumb img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
-.ld-chat-pending-thumb button {
+.ld-apple-chat-pending-thumb button {
   position: absolute;
   top: 2px;
   right: 2px;

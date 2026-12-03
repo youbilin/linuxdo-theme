@@ -74,37 +74,40 @@
 }
 
 /* Field wrappers own the focus ring so the caret never sits inside a box. */
-#ld-apple-root .ld-composer-box:focus-within,
-#ld-apple-root .ld-tag-picker-field:focus-within {
+#ld-apple-root .ld-apple-composer-box:focus-within,
+#ld-apple-root .ld-apple-tag-picker-field:focus-within {
   border-color: var(--ld-accent) !important;
   box-shadow: 0 0 0 3px var(--ld-accent-soft) !important;
 }
 
 /* Defeat leaked Discourse global :focus/:focus-visible outlines on inner borderless inputs */
-#ld-apple-root .ld-composer-textarea,
-#ld-apple-root .ld-composer-textarea:focus,
-#ld-apple-root .ld-composer-textarea:focus-visible,
-#ld-apple-root .ld-spotlight-input,
-#ld-apple-root .ld-spotlight-input:focus,
-#ld-apple-root .ld-spotlight-input:focus-visible,
-#ld-apple-root .ld-tag-picker-input,
-#ld-apple-root .ld-tag-picker-input:focus,
-#ld-apple-root .ld-tag-picker-input:focus-visible,
-#ld-apple-root .ld-boost-input,
-#ld-apple-root .ld-boost-input:focus,
-#ld-apple-root .ld-boost-input:focus-visible {
+#ld-apple-root .ld-apple-composer-textarea,
+#ld-apple-root .ld-apple-composer-textarea:focus,
+#ld-apple-root .ld-apple-composer-textarea:focus-visible,
+#ld-apple-root .ld-apple-spotlight-input,
+#ld-apple-root .ld-apple-spotlight-input:focus,
+#ld-apple-root .ld-apple-spotlight-input:focus-visible,
+#ld-apple-root .ld-apple-tag-picker-input,
+#ld-apple-root .ld-apple-tag-picker-input:focus,
+#ld-apple-root .ld-apple-tag-picker-input:focus-visible,
+#ld-apple-root .ld-apple-boost-input,
+#ld-apple-root .ld-apple-boost-input:focus,
+#ld-apple-root .ld-apple-boost-input:focus-visible,
+#ld-apple-root .ld-apple-jump-input,
+#ld-apple-root .ld-apple-jump-input:focus,
+#ld-apple-root .ld-apple-jump-input:focus-visible {
   border: none !important;
   outline: none !important;
   box-shadow: none !important;
   background: transparent !important;
 }
 
-.ld-num {
+.ld-apple-num {
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum' 1;
 }
 
-.ld-sr-only {
+.ld-apple-sr-only {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -117,7 +120,7 @@
 }
 
 /* The feed scrolls under the glass bar; the hairline alone is too weak. */
-#ld-apple-root[data-scrolled="true"] .ld-topbar {
+#ld-apple-root[data-scrolled="true"] .ld-apple-topbar {
   box-shadow: 0 0.5px 0 var(--ld-border-hairline), 0 10px 30px -18px rgba(0, 0, 0, 0.45);
 }
 
@@ -139,15 +142,15 @@
   background-clip: content-box;
 }
 
-#ld-apple-root.is-low-memory .ld-topbar,
-#ld-apple-root.is-low-memory .ld-popover,
-#ld-apple-root.is-low-memory .ld-react-picker,
-#ld-apple-root.is-low-memory .ld-boost-popover,
-#ld-apple-root.is-low-memory .ld-tag-dropdown,
-#ld-apple-root.is-low-memory .ld-sheet-header,
-#ld-apple-root.is-low-memory .ld-composer-dock,
-#ld-apple-root.is-low-memory .ld-modal-layer,
-#ld-apple-root.is-low-memory .ld-modal-card {
+#ld-apple-root.is-low-memory .ld-apple-topbar,
+#ld-apple-root.is-low-memory .ld-apple-popover,
+#ld-apple-root.is-low-memory .ld-apple-react-picker,
+#ld-apple-root.is-low-memory .ld-apple-boost-popover,
+#ld-apple-root.is-low-memory .ld-apple-tag-dropdown,
+#ld-apple-root.is-low-memory .ld-apple-sheet-header,
+#ld-apple-root.is-low-memory .ld-apple-composer-dock,
+#ld-apple-root.is-low-memory .ld-apple-modal-layer,
+#ld-apple-root.is-low-memory .ld-apple-modal-card {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   background: var(--ld-bg-surface) !important;

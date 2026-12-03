@@ -1,231 +1,267 @@
 #!/usr/bin/env node
 /**
- * Live smoke-test harness for theme bundles.
- *
- * Connects to an already running, logged-in Chrome started with
- *   --remote-debugging-port=9222 --user-data-dir=.playwright-cli/profile
- * injects the freshly built userscript, then reports shell state, DOM metrics,
- * console errors and optional screenshots.
+ * Pre-flight check for a built theme: does it mount, paint, and stay quiet?
  *
  *   node scripts/dev-inject.mjs --theme=apple-ui
- *   node scripts/dev-inject.mjs --theme=apple-ui --shot=topic --shot=dark
- *   node scripts/dev-inject.mjs --theme=aurora --url=https://linux.do/latest
+ *   node scripts/dev-inject.mjs --theme=apple-ui --shot=feed --shot=dark
+ *   node scripts/dev-inject.mjs --theme=apple-ui --url=https://linux.do/latest
+ *
+ * This is the *first* gate to run and the only one that captures screenshots.
+ * It answers three questions and exits non-zero if any answer is "no":
+ *   1. did the bundle evaluate and mount inside a real page?
+ *   2. did the shell paint real rows, with sane geometry and no overflow?
+ *   3. did mounting produce zero theme console errors?
  *
  * Flags
- *   --theme=<id>   theme folder under themes/ (default: apple-ui)
- *   --shot=<name>  feed | dark | topic | more | account | spotlight | w=1280x800
- *   --url=<url>    navigate before injecting
- *   --wait=<ms>    settle time after injection (default: 2600)
- *   --out=<dir>    screenshot dir (default: docs/tmp)
- *   --cdp=<url>    CDP endpoint (default: http://localhost:9222)
- *   --json         print only the JSON report
- *
- * The bundle only probes `typeof GM_*`, so inside the page it transparently
- * falls back to localStorage + fetch — no userscript manager required.
+ *   --theme=<id>        theme folder under themes/ (default: apple-ui)
+ *   --url=<url>         navigate before injecting
+ *   --cdp=<url>         CDP endpoint (default: http://127.0.0.1:9222)
+ *   --shot=<name>       feed | dark | topic | more | account | spotlight | w=1280x800
+ *   --out=<dir>         screenshot directory (default: docs/tmp)
+ *   --json              print only the JSON report
+ *   --no-shot           skip screenshots entirely
  */
-import { mkdirSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { boot, box, createRecorder, repoRoot, settle } from './lib/harness.mjs';
 
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const globalModules = join(process.env.APPDATA || '', 'npm', 'node_modules', '/');
-const require = createRequire(globalModules);
-const { chromium } = require('@playwright/cli/node_modules/playwright');
+const ctx = await boot();
+const { args, theme, page, detach, focus, shell, targets, console: logs } = ctx;
+const rec = createRecorder({ name: 'dev-inject', theme });
 
-const args = process.argv.slice(2);
-const flag = (name, fallback) => {
-  const hit = args.find((a) => a.startsWith(`--${name}=`));
-  return hit ? hit.slice(name.length + 3) : fallback;
-};
-const shots = args.filter((a) => a.startsWith('--shot=')).map((a) => a.slice(7));
+/* ── 1. injection & mount ────────────────────────────────────────────────── */
 
-const themeId = flag('theme', 'apple-ui');
-const outDir = resolve(repoRoot, flag('out', 'docs/tmp'));
-const cdp = flag('cdp', 'http://localhost:9222');
-const waitMs = Number(flag('wait', '2600'));
-const targetUrl = flag('url', '');
-const quiet = args.includes('--json');
-
-const manifest = JSON.parse(readFileSync(join(repoRoot, 'themes', themeId, 'theme.json'), 'utf8'));
-const bundle = readFileSync(join(repoRoot, 'themes', themeId, manifest.dist), 'utf8');
-const { classPrefix, mountId } = manifest.runtime;
-
-const browser = await chromium.connectOverCDP(cdp);
-const context = browser.contexts()[0];
-const page =
-  context.pages().find((p) => /linux\.do/.test(p.url())) || context.pages()[0];
-if (!page) throw new Error('CDP 会话里没有可用页面');
-
-/**
- * Console noise that never comes from the theme:
- *   - Turnstile/Cloudflare challenge frames (CSP, postMessage, WebGPU adapter)
- *   - its `%c`-formatted debug dumps, which arrive as "font-size:0" / "NaN"
- */
-const NOISE = /challenges\.cloudflare\.com|cloudflarecaptcha|data:,|Turnstile|powerPreference|No available adapters|OTS parsing|postMessage|font-size:0|%c%[do]|^\s*NaN$|^\s*Object$/;
-
-const logs = [];
-page.on('console', (msg) => {
-  const type = msg.type();
-  if (type !== 'error' && type !== 'warning') return;
-  const text = msg.text();
-  // Cloudflare Turnstile / WebGPU noise is unrelated to the theme.
-  if (NOISE.test(text)) return;
-  logs.push(`[${type}] ${text}`);
-});
-page.on('pageerror', (err) => logs.push(`[pageerror] ${err.message}`));
-
-// Headless/background tabs throttle rAF to ~1fps, which freezes CSS
-// transitions mid-flight. Reduced motion makes every layer measurable.
-await page.emulateMedia({ reducedMotion: 'reduce' });
-if (targetUrl) await page.goto(targetUrl, { waitUntil: 'domcontentloaded' });
-const viewport = flag('viewport', '');
-if (viewport) {
-  const [w, h] = viewport.split('x').map(Number);
-  await page.setViewportSize({ width: w, height: h });
-}
-await page.waitForTimeout(500);
-
-const injected = await page.evaluate(
-  ({ code, mountId, classPrefix }) => {
-    // Clear any previously injected theme, not only this one.
-    for (const el of document.querySelectorAll('[id^="ld-"][id$="-host"]')) el.remove();
-    for (const el of document.querySelectorAll('[id^="ld-"][id$="-ui-styles"]')) el.remove();
-    for (const el of document.querySelectorAll('[id^="ld-"][id$="-prepaint-css"]')) el.remove();
-    const html = document.documentElement;
-    for (const cls of [...html.classList]) {
-      if (/^ld-[a-z0-9-]+-(active|prepaint)$/.test(cls)) html.classList.remove(cls);
-    }
-    html.removeAttribute('data-scrolled');
-    try {
-      new Function(`${code}\n//# sourceURL=ld-${classPrefix}-dev-inject.js`)();
-      return { ok: true };
-    } catch (err) {
-      return { ok: false, error: String(err && err.message ? err.message : err) };
-    }
-  },
-  { code: bundle, mountId, classPrefix }
-);
-
-await page.waitForTimeout(waitMs);
-
-const report = await page.evaluate(
-  ({ mountId, classPrefix }) => {
-    const host = document.getElementById(mountId);
-    const root = host?.firstElementChild || document.getElementById(`${classPrefix}-root`);
-    const rect = (el) => {
-      if (!el) return null;
-      const r = el.getBoundingClientRect();
-      return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
-    };
-    const rows = [...(root?.querySelectorAll('[class*="-row"]') || [])].filter(
-      (el) => !el.className.toString().includes('skeleton')
-    );
-    const scroller = root?.querySelector('[class*="-scroll"], .ld-main-scroll');
-    const tinyTargets = [...(root?.querySelectorAll('button, a[href]') || [])]
-      .map((el) => ({ el, r: el.getBoundingClientRect() }))
-      .filter(({ r }) => r.width > 0 && (r.height < 24 || r.width < 24))
-      .slice(0, 8)
-      .map(({ el, r }) => ({
-        cls: el.className?.toString().slice(0, 40),
-        w: Math.round(r.width),
-        h: Math.round(r.height),
-        label: (el.textContent || '').trim().slice(0, 14),
-      }));
-
-    return {
-      viewport: { w: innerWidth, h: innerHeight },
-      mounted: Boolean(host),
-      themeAttr: root?.getAttribute('data-theme') ?? null,
-      htmlTheme: document.documentElement.getAttribute('data-ld-theme'),
-      activeClass: document.documentElement.classList.contains(`${classPrefix}-active`),
-      title: document.title,
-      url: location.href,
-      rootRect: rect(root),
-      scrollerRect: rect(scroller),
-      rowCount: rows.length,
-      firstRow: rect(rows[0]),
-      rowHeights: rows.slice(0, 6).map((r) => Math.round(r.getBoundingClientRect().height)),
-      textTertiary: root
-        ? getComputedStyle(root).getPropertyValue('--ld-text-tertiary').trim() ||
-          getComputedStyle(root).getPropertyValue(`--${classPrefix}-text-dim`).trim()
-        : null,
-      tinyTargets,
-      hasHorizontalOverflow: document.documentElement.scrollWidth > innerWidth,
-      bodyText: (root?.textContent || '').trim().slice(0, 120),
-    };
-  },
-  { mountId, classPrefix }
-);
-
-mkdirSync(outDir, { recursive: true });
-const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-const captured = [];
-
-async function shot(name) {
-  const file = join(outDir, `${themeId}-${name}-${stamp}.png`);
-  try {
-    await page.screenshot({
-      path: file,
-      animations: 'disabled',
-      caret: 'hide',
-      timeout: 15_000,
-    });
-    captured.push(file);
-  } catch (err) {
-    logs.push(`[shot:${name}] ${err instanceof Error ? err.message : String(err)}`);
-  }
-}
-
-if (!args.includes('--no-shot')) await shot('feed');
-
-for (const spec of shots) {
-  try {
-    if (spec.startsWith('w=')) {
-      const [w, h] = spec.slice(2).split('x').map(Number);
-      await page.setViewportSize({ width: w, height: h });
-      await page.waitForTimeout(700);
-      await shot(`${w}x${h}`);
-      continue;
-    }
-    if (spec === 'dark') {
-      await page.evaluate((prefix) => {
-        const root = document.getElementById(`${prefix}-root`) || document.querySelector('[data-theme]');
-        root?.setAttribute('data-theme', 'dark');
-        document.documentElement.setAttribute('data-ld-theme', 'dark');
-      }, classPrefix);
-      await page.waitForTimeout(450);
-      await shot('dark');
-    } else if (spec === 'topic') {
-      await page.evaluate(() => {
-        const row = document.querySelectorAll('[class*="-row"]')[2];
-        row?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      });
-      await page.waitForTimeout(2200);
-      await shot('topic');
-    } else if (spec === 'more' || spec === 'account') {
-      const selector = spec === 'more' ? '.ld-more-btn' : '.ld-user-pill';
-      await page.evaluate((sel) => {
-        document.querySelector(sel)?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      }, selector);
-      await page.waitForTimeout(700);
-      await shot(spec);
-    } else if (spec === 'spotlight') {
-      await page.keyboard.press('Control+K');
-      await page.waitForTimeout(900);
-      await shot('spotlight');
-      await page.keyboard.press('Escape');
-    }
-  } catch (err) {
-    logs.push(`[shot:${spec}] ${err instanceof Error ? err.message : String(err)}`);
-  }
-}
-
-const final = { injected, report, screenshots: captured, logs: logs.slice(-20) };
-if (quiet) {
-  console.log(JSON.stringify(final, null, 2));
+if (!ctx.injected.ok) {
+  rec.fail('inject:evaluate', `产物求值抛错: ${ctx.injected.error}`);
 } else {
-  console.log(JSON.stringify(final, null, 2));
+  rec.pass('inject:evaluate', `${Math.round(theme.bundle.length / 1024)} kB`);
 }
 
-await browser.close();
+if (!shell.ready) {
+  rec.fail('mount:shell', `未渲染出话题行 (reason=${shell.reason}, host=${shell.host}, rows=${shell.rows})`);
+  rec.finish({ environment: { shell, focus } });
+  await detach();
+  process.exit(process.exitCode ?? 0);
+}
+rec.pass('mount:shell', `${shell.rows} 行`);
+
+const root = await page.evaluate(({ prefix, mountId }) => {
+  const host = document.getElementById(mountId);
+  const el = document.querySelector('[data-ld-theme-root]') || document.getElementById(`${prefix}-root`);
+  if (!el) return null;
+  const cs = getComputedStyle(el);
+  const r = el.getBoundingClientRect();
+  return {
+    mountedInHost: Boolean(host && host.contains(el)),
+    scrollContainer: Boolean(el.querySelector('[data-ld-scroller]')),
+    display: cs.display,
+    position: cs.position,
+    size: { w: Math.round(r.width), h: Math.round(r.height) },
+    bg: cs.backgroundColor,
+    fontFamily: cs.fontFamily.split(',')[0],
+  };
+}, { prefix: theme.classPrefix, mountId: theme.mountId });
+
+if (!root) {
+  rec.fail('mount:root', '找到了行但没有找到 data-ld-theme-root');
+} else {
+  rec.equal('mount:root', root.mountedInHost, true, `(${root.size.w}×${root.size.h})`);
+  rec.equal('mount:scroller', root.scrollContainer, true, 'data-ld-scroller 契约');
+  rec.equal('mount:positioned', ['fixed', 'absolute'].includes(root.position), true, `(position=${root.position})`);
+  rec.equal('mount:display', root.display, 'flex', `(display=${root.display})`);
+}
+
+/* ── 2. layout sanity ────────────────────────────────────────────────────── */
+
+const layout = await page.evaluate(() => ({
+  overflowX: document.documentElement.scrollWidth > innerWidth + 1,
+  /**
+   * Discourse's own shell is collapsed, not removed: it keeps `display:block`
+   * with zero box size while the theme owns the viewport. Testing `display` alone
+   * reported a "double UI" that does not exist, so the check is "takes no space
+   * and paints nothing visible".
+   */
+  nativeCollapsed: (() => {
+    const nodes = ['#main-outlet', '.d-header', '#topic-list'].map((s) => document.querySelector(s));
+    return nodes
+      .filter(Boolean)
+      .every((el) => {
+        const cs = getComputedStyle(el);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return true;
+        const r = el.getBoundingClientRect();
+        return r.width <= 1 || r.height <= 1;
+      });
+  })(),
+  scrollable: (() => {
+    const el = document.querySelector('[data-ld-scroller]');
+    return el ? el.scrollHeight > el.clientHeight : false;
+  })(),
+}));
+
+rec.equal('layout:no-h-overflow', layout.overflowX, false);
+rec.equal('layout:scroll-container', layout.scrollable, true, '内容超出时滚动条交给主题容器');
+if (layout.nativeCollapsed) rec.pass('layout:native-collapsed', '原生 Discourse 壳层已让出视口');
+else rec.fail('layout:native-collapsed', '原生 Discourse 内容仍占位（会出现双层界面）');
+
+/* ── 3. row geometry ─────────────────────────────────────────────────────── */
+
+const rowSelector = await targets.resolve(page, 'topic-row');
+if (!rowSelector) {
+  rec.fail('rows:target', '主题没有渲染话题行');
+} else {
+  const rows = await page.evaluate((sel) => {
+    const list = [...document.querySelectorAll(sel)].slice(0, 8);
+    return list.map((el) => {
+      const r = el.getBoundingClientRect();
+      return { h: Math.round(r.height), w: Math.round(r.width), y: Math.round(r.y) };
+    });
+  }, rowSelector);
+
+  rec.atLeast('rows:count', rows.length, 3, ' 行');
+  const heights = rows.map((r) => r.h);
+  const minH = Math.min(...heights);
+  const maxH = Math.max(...heights);
+  rec.atLeast('rows:min-height', minH, 40, 'px');
+  // A row taller than 200px means the feed has collapsed into cards, which
+  // breaks scanning; a 3x spread means the layout is unstable.
+  rec.atMost('rows:max-height', maxH, 200, 'px');
+  rec.atMost('rows:height-spread', maxH - minH, 120, 'px');
+
+  const clipped = await page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    if (!el) return null;
+    return el.scrollWidth > el.clientWidth + 2;
+  }, rowSelector);
+  rec.equal('rows:no-clip', clipped, false);
+}
+
+/* ── 4. console ──────────────────────────────────────────────────────────── */
+
+const errors = logs.errors();
+const transient = logs.transient();
+if (errors.length === 0) {
+  rec.pass(
+    'console:clean',
+    transient.length === 0 ? '挂载过程无错误' : `无主题错误（${transient.length} 条瞬时网络错误已忽略）`
+  );
+} else {
+  rec.fail('console:clean', `${errors.length} 个错误: ${JSON.stringify(errors.slice(0, 4))}`);
+}
+
+/* ── 5. screenshots ──────────────────────────────────────────────────────── */
+
+const outDir = join(repoRoot, args.one('out', 'docs/tmp'));
+const captured = [];
+const shots = args.many('shot');
+
+if (!args.flag('no-shot')) {
+  mkdirSync(outDir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+
+  const shot = async (name) => {
+    const file = join(outDir, `${theme.id}-${name}-${stamp}.png`);
+    try {
+      await page.screenshot({ path: file, animations: 'disabled', caret: 'hide', timeout: 20_000 });
+      captured.push({ name, file });
+      return true;
+    } catch (error) {
+      rec.fail(`shot:${name}`, String(error?.message || error));
+      return false;
+    }
+  };
+
+  const shotsTaken = [];
+  if (shots.length === 0) {
+    shotsTaken.push(await shot('feed'));
+  } else {
+    for (const spec of shots) {
+      if (spec.startsWith('w=')) {
+        const [w, h] = spec.slice(2).split('x').map(Number);
+        await page.setViewportSize({ width: w, height: h });
+        await page.waitForTimeout(700);
+        await settle(page);
+        shotsTaken.push(await shot(`${w}x${h}`));
+        continue;
+      }
+
+      const actions = {
+        dark: async () => {
+          await page.evaluate((prefix) => {
+            document.getElementById(`${prefix}-root`)?.setAttribute('data-theme', 'dark');
+            document.documentElement.setAttribute('data-ld-theme', 'dark');
+          }, theme.classPrefix);
+          await page.waitForTimeout(450);
+        },
+        topic: async () => {
+          const row = await targets.resolve(page, 'topic-row');
+          await page.evaluate((sel) => {
+            document.querySelectorAll(sel)[2]?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+          }, row);
+          const deadline = Date.now() + 7_000;
+          while (Date.now() < deadline) {
+            const postSel = await targets.resolve(page, 'post-block');
+            if (postSel && (await page.locator(postSel).count()) > 0) break;
+            await page.waitForTimeout(250);
+          }
+          await page.waitForTimeout(300);
+          await settle(page);
+        },
+        more: async () => {
+          const trigger = await targets.resolve(page, 'more-button');
+          if (!trigger) throw new Error('该主题没有 more-button');
+          await page.evaluate((sel) => {
+            document.querySelector(sel)?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+          }, trigger);
+          await page.waitForTimeout(700);
+        },
+        account: async () => {
+          const trigger = await targets.resolve(page, 'account-button');
+          if (!trigger) throw new Error('该主题没有 account-button（未登录？）');
+          await page.evaluate((sel) => {
+            document.querySelector(sel)?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+          }, trigger);
+          await page.waitForTimeout(700);
+        },
+        spotlight: async () => {
+          await page.keyboard.press('Control+k');
+          await page.waitForTimeout(900);
+        },
+      };
+
+      const action = actions[spec];
+      if (!action) {
+        rec.fail(`shot:${spec}`, `未知的截图场景: ${spec}`);
+        continue;
+      }
+      try {
+        await action();
+        shotsTaken.push(await shot(spec));
+      } catch (error) {
+        rec.fail(`shot:${spec}`, String(error?.message || error));
+      }
+    }
+  }
+
+  if (shotsTaken.some((ok) => ok === false)) rec.fail('shots', '有截图未能生成');
+  else if (shotsTaken.length > 0) rec.pass('shots', captured.map((c) => c.name).join(', '));
+}
+
+/* ── report ──────────────────────────────────────────────────────────────── */
+
+const report = rec.finish({
+  environment: {
+    shell,
+    focus,
+    viewport: await page.evaluate(() => ({ w: innerWidth, h: innerHeight })),
+    url: page.url(),
+  },
+  theme: theme.id,
+  bundleKb: Math.round(theme.bundle.length / 1024),
+  screenshots: captured,
+  console: logs.entries.slice(-10),
+  topbar: await box(page, await targets.resolve(page, 'topbar')),
+  firstRow: await box(page, rowSelector),
+});
+
+void report;
+await detach();

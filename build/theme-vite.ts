@@ -11,12 +11,48 @@
    drift between package.json / theme.json / vite.config.ts.
    ========================================================================== */
 
-import { existsSync, readFileSync } from 'node:fs';
-import { basename, resolve } from 'node:path';
-import type { UserConfig } from 'vite';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { basename, dirname, extname, resolve } from 'node:path';
+import type { Plugin, UserConfig } from 'vite';
 import preact from '@preact/preset-vite';
 import monkey from 'vite-plugin-monkey';
 import { buildUserscriptExclude } from '../shared/router/routes';
+
+const STICKER_MIME: Record<string, string> = {
+  '.gif': 'image/gif',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+};
+
+/** Serves `assets/stickers/*` under `/__ld_stickers/*` during local `vite dev`. */
+function ldStickerAssetsPlugin(repoRoot: string): Plugin {
+  const stickersDir = resolve(repoRoot, 'assets', 'stickers');
+  return {
+    name: 'ld-sticker-assets',
+    configureServer(server) {
+      server.middlewares.use('/__ld_stickers', (req, res, next) => {
+        const rawPath = (req.url || '').split('?')[0].replace(/^\/+/, '');
+        const decoded = decodeURIComponent(rawPath);
+        if (!decoded || decoded.includes('..') || decoded.includes('\\')) {
+          next();
+          return;
+        }
+        const target = resolve(stickersDir, decoded);
+        if (!target.startsWith(stickersDir) || !existsSync(target) || !statSync(target).isFile()) {
+          next();
+          return;
+        }
+        const ext = extname(target).toLowerCase();
+        res.setHeader('Content-Type', STICKER_MIME[ext] || 'application/octet-stream');
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Cache-Control', 'public, max-age=3600');
+        res.end(readFileSync(target));
+      });
+    },
+  };
+}
 
 export interface ThemeRuntimeManifest {
   classPrefix: string;
@@ -27,6 +63,28 @@ export interface ThemeRuntimeManifest {
   brand: { name: string; logoSmall: string; logoFull: string };
   colors: { light: string; dark: string };
   menu: { toggleLabel: string };
+  preset?: string;
+  features?: string[];
+  defaults?: {
+    density?: 'compact' | 'comfortable' | 'spacious';
+    layoutMode?: 'topbar' | 'sidebar' | 'split';
+    readerMode?: 'sheet' | 'centered' | 'split';
+    motionProfile?: 'silky' | 'snappy' | 'reduced';
+    accentPreset?: 'theme' | 'ocean' | 'emerald' | 'violet' | 'amber' | 'rose';
+    fontScale?: 'sm' | 'md' | 'lg';
+  };
+  extraSites?: Array<{
+    id: string;
+    name: string;
+    url: string;
+    desc?: string;
+    icon?: string;
+    group: 'subsystem' | 'metaverse' | 'community' | 'social' | 'custom';
+    openInNewTab?: boolean;
+  }>;
+  stickerPacks?: string[];
+  stickerCdnBase?: string;
+  stickerFallbackBase?: string;
 }
 
 export interface ThemeManifest {
@@ -39,6 +97,12 @@ export interface ThemeManifest {
   description: string;
   entry: string;
   dist: string;
+  build?: {
+    budget?: {
+      raw?: number;
+      gzip?: number;
+    };
+  };
   tags?: string[];
   runtime: ThemeRuntimeManifest;
   userscript: {
@@ -48,8 +112,19 @@ export interface ThemeManifest {
     rawBase: string;
     origins?: string[];
     connect?: string[];
+    grant?: string[];
   };
 }
+
+const DEFAULT_GRANTS = [
+  'unsafeWindow',
+  'GM_getValue',
+  'GM_setValue',
+  'GM_deleteValue',
+  'GM_registerMenuCommand',
+  'GM_addStyle',
+  'GM_xmlhttpRequest',
+];
 
 export function readThemeManifest(themeRoot: string): ThemeManifest {
   const manifestPath = resolve(themeRoot, 'theme.json');
@@ -70,6 +145,17 @@ export function readThemeManifest(themeRoot: string): ThemeManifest {
   for (const key of required) {
     if (!manifest[key]) throw new Error(`[theme-vite] theme.json 缺少字段 "${String(key)}"`);
   }
+  for (const key of ['classPrefix', 'mountId', 'storagePrefix'] as const) {
+    if (!manifest.runtime[key]) {
+      throw new Error(`[theme-vite] theme.json 缺少字段 "runtime.${key}"`);
+    }
+  }
+  if (!manifest.runtime.brand?.logoSmall) {
+    throw new Error('[theme-vite] theme.json 缺少字段 "runtime.brand.logoSmall"');
+  }
+  if (!manifest.userscript.rawBase) {
+    throw new Error('[theme-vite] theme.json 缺少字段 "userscript.rawBase"');
+  }
   if (!existsSync(resolve(themeRoot, manifest.entry))) {
     throw new Error(`[theme-vite] entry 不存在: ${resolve(themeRoot, manifest.entry)}`);
   }
@@ -84,19 +170,33 @@ export function createThemeViteConfig(themeRoot: string): UserConfig {
     : ['https://linux.do', 'https://www.linux.do'];
   const rawBase = manifest.userscript.rawBase.replace(/\/+$/, '');
   const distRel = manifest.dist.replace(/^\.?\//, '');
+  const distAbs = resolve(themeRoot, manifest.dist);
   const scriptUrl = `${rawBase}/themes/${manifest.id}/${distRel}`;
+  const grants = manifest.userscript.grant?.length ? manifest.userscript.grant : DEFAULT_GRANTS;
 
   return {
     root: themeRoot,
+    server: {
+      fs: {
+        // Allow Vite dev server to read `@ld-shared/*` outside `themes/<id>`.
+        allow: [repoRoot],
+      },
+    },
     resolve: {
       alias: {
         '@ld-shared': resolve(repoRoot, 'shared'),
       },
     },
     plugins: [
+      ldStickerAssetsPlugin(repoRoot),
       preact(),
       monkey({
         entry: resolve(themeRoot, manifest.entry),
+        server: {
+          // Expose GM_* globals on window during `vite` dev mode so shared
+          // storage, GM_addStyle and GM_xmlhttpRequest work under HMR too.
+          mountGmApi: true,
+        },
         userscript: {
           name: manifest.name,
           namespace: manifest.userscript.namespace,
@@ -113,18 +213,10 @@ export function createThemeViteConfig(themeRoot: string): UserConfig {
           icon: manifest.runtime.brand.logoSmall,
           'run-at': 'document-start',
           connect: manifest.userscript.connect || [],
-          grant: [
-            'unsafeWindow',
-            'GM_getValue',
-            'GM_setValue',
-            'GM_deleteValue',
-            'GM_registerMenuCommand',
-            'GM_addStyle',
-            'GM_xmlhttpRequest',
-          ],
+          grant: grants,
         },
         build: {
-          fileName: basename(manifest.dist),
+          fileName: basename(distAbs),
           cssSideEffects: () => {
             return (css: string) => {
               if (typeof GM_addStyle === 'function') {
@@ -150,11 +242,16 @@ export function createThemeViteConfig(themeRoot: string): UserConfig {
         },
       }),
     ],
+    esbuild: {
+      legalComments: 'none',
+      drop: ['debugger'],
+    },
     build: {
-      outDir: resolve(themeRoot, 'dist'),
+      outDir: dirname(distAbs),
       emptyOutDir: true,
       target: 'es2022',
       minify: 'esbuild',
+      cssMinify: 'esbuild',
       reportCompressedSize: true,
     },
   };

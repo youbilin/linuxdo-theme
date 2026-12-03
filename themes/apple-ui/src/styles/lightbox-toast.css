@@ -1,5 +1,5 @@
 /* Lightbox & Toast */
-.ld-lightbox {
+.ld-apple-lightbox {
   position: fixed;
   inset: 0;
   z-index: 200;
@@ -7,7 +7,7 @@
   display: flex;
   flex-direction: column;
 }
-.ld-lightbox-bar {
+.ld-apple-lightbox-bar {
   position: fixed;
   top: 14px;
   right: 20px;
@@ -15,7 +15,7 @@
   display: flex;
   gap: 8px;
 }
-.ld-lightbox-pill {
+.ld-apple-lightbox-pill {
   height: 32px;
   padding: 0 12px;
   border-radius: 999px;
@@ -25,7 +25,7 @@
   display: inline-flex;
   align-items: center;
 }
-.ld-lightbox-stage {
+.ld-apple-lightbox-stage {
   flex: 1;
   display: flex;
   align-items: center;
@@ -33,14 +33,14 @@
   padding: 60px 28px 28px;
   overflow: auto;
 }
-.ld-lightbox-img {
+.ld-apple-lightbox-img {
   max-width: 92vw;
   max-height: 84vh;
   border-radius: 10px;
   cursor: zoom-out;
 }
 
-.ld-toast-stack {
+.ld-apple-toast-stack {
   position: fixed;
   left: 50%;
   bottom: 24px;
@@ -51,7 +51,7 @@
   gap: 8px;
   pointer-events: none;
 }
-.ld-toast {
+.ld-apple-toast {
   padding: 9px 16px;
   border-radius: var(--ld-radius-pill);
   background: var(--ld-bg-glass-strong);
@@ -60,6 +60,6 @@
   font-weight: 500;
   color: var(--ld-text-primary);
 }
-.ld-toast.is-success { color: var(--ld-green); }
-.ld-toast.is-error { color: var(--ld-danger); }
-.ld-toast.is-warning { color: var(--ld-amber); }
+.ld-apple-toast.is-success { color: var(--ld-green); }
+.ld-apple-toast.is-error { color: var(--ld-danger); }
+.ld-apple-toast.is-warning { color: var(--ld-amber); }

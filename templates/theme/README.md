@@ -11,23 +11,29 @@
 ## 开发
 
 ```bash
-npm run dev:theme -- {{THEME_ID}}          # 热更新开发服务器
-npm run typecheck -- --theme={{THEME_ID}}
+npm run dev:theme -- {{THEME_ID}}          # 热更新开发服务器（支持 CSS 热替换与 GM_* API）
+npm run typecheck -- --theme={{THEME_ID}}  # 也支持直接传位置参数 {{THEME_ID}}
 npm run build -- --theme={{THEME_ID}}      # 产物在 dist/
-npm run check                              # 架构契约
+npm run check -- --theme={{THEME_ID}}      # 架构契约（单主题快速检查）
+npm run verify:browser -- --theme={{THEME_ID}}  # 浏览器实机验收（需调试 Chrome）
 ```
 
 ## 与 `shared/` 的分工
 
-界面与样式在本目录；数据流、路由、请求、焦点、快捷键、轮询一律复用 `shared/`，不要在主题里重写。
+界面与样式在本目录；数据流、路由、请求、焦点、快捷键、轮询、正文增强一律复用 `shared/`，不要在主题里重写。
 
 | 能力 | 来源 |
 | --- | --- |
 | 列表加载 / 取消 / 分页 / 书签 | `useFeedController` |
-| 深链解析与 URL 生成 | `parseCurrentRoute` / `buildFeedRouteUrl` / `buildTopicUrl` |
+| 列表过滤（置顶 / 关闭 / 已读 / 静默版块 / 关键词） | `filterTopicList` |
+| 长话题分页 / 楼层跳转 / 到底部 | `useTopicReader` |
+| 正文代码复制折叠 / 剧透点击 / 图片分类 | `enhanceDiscourseProse` |
+| 深链解析、URL 生成与浏览器前进/后退 | `parseCurrentRoute` / `buildFeedRouteUrl` / `buildTopicUrl` |
+| 站点能力与当前会话（共享单例 store） | `useSiteCapabilities` |
 | auto/light/dark + 低内存 | `useThemeMode` |
-| 单例键盘监听与分层 Esc | `useKeyboardCascade` |
+| 单例键盘监听与分层 Esc / `[` `]` / `W` | `useKeyboardCascade` |
 | 弹层焦点（入焦 / Tab 循环 / 归位） | `useFocusTrap` |
+| schema 驱动设置与面板 | `useSettings` / `SettingsPanel` |
 | toast 队列 | `useToasts` |
 | 通知未读 | `useUnreadCounts` |
 | 文档标题、顶栏滚动态 | `useDocumentChrome` |

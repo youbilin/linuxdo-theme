@@ -2,3 +2,7 @@ node_modules/
 .playwright-cli/
 *.log
 .DS_Store
+
+# Verification artefacts & local scratch scripts
+docs/tmp/
+scripts/tmp/

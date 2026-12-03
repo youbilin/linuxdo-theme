@@ -11,11 +11,13 @@ import {
   formatExactTime,
   formatRelativeTime,
   formatTrustLevel,
-  getReactionEmoji,
   getReactionLabel,
   resolveAvatarUrl,
 } from '@ld-shared/utils/format';
 import { enhanceDiscourseProse } from '@ld-shared/utils/rich-render';
+import { escapeHtml } from '@ld-shared/utils/html';
+import { topicUrl } from '@ld-shared/theme/runtime';
+import { ReactionGlyph } from './ReactionGlyph';
 import {
   IconBookmark,
   IconClose,
@@ -27,7 +29,29 @@ import {
 } from './Icons';
 
 const BOOST_MAX_LEN = 16;
+const BOOST_MAX_EMOJIS = 5;
 const BOOST_QUICK_CHIPS = ['+1', '感谢分享', '学到了', '太强了', '👍', '🔥'];
+const SHORTCODE_RE = /:([a-z0-9_+-]+):/gi;
+
+function countGraphemes(text: string): number {
+  const Seg = (Intl as unknown as { Segmenter?: new (l?: string, o?: { granularity: string }) => { segment: (s: string) => Iterable<unknown> } }).Segmenter;
+  if (typeof Seg === 'function') {
+    let count = 0;
+    for (const _ of new Seg(undefined, { granularity: 'grapheme' }).segment(text)) count += 1;
+    return count;
+  }
+  return Array.from(text).length;
+}
+
+/** Matches Discourse's boost-editor counting: each `:shortcode:` counts as 1 unit. */
+function countBoostMetrics(text: string): { length: number; emojiCount: number } {
+  let emojiCount = 0;
+  const normalized = text.replace(SHORTCODE_RE, () => {
+    emojiCount += 1;
+    return 'X';
+  });
+  return { length: countGraphemes(normalized), emojiCount };
+}
 
 export interface TopicPostCardProps {
   post: LdPostItem;
@@ -60,10 +84,6 @@ export interface TopicPostCardProps {
   onSaveEdit: (post: LdPostItem) => void;
   onReplyToPost: (postNumber: number, username: string) => void;
   onToast: (text: string, tone?: 'default' | 'success' | 'error' | 'warning') => void;
-}
-
-function countBoostLength(text: string): number {
-  return Array.from(text).length;
 }
 
 export const TopicPostCard = memo(function TopicPostCard({
@@ -99,8 +119,11 @@ export const TopicPostCard = memo(function TopicPostCard({
   onToast,
 }: TopicPostCardProps) {
   const proseRef = useRef<HTMLDivElement>(null);
+  const actionsRowRef = useRef<HTMLDivElement>(null);
   const boostInputRef = useRef<HTMLInputElement>(null);
+  const boostComposingRef = useRef(false);
   const [boostText, setBoostText] = useState('');
+  const [popoverBelow, setPopoverBelow] = useState(false);
 
   // Enhance only THIS post's cooked HTML when its content or fold preference changes
   useEffect(() => {
@@ -112,10 +135,26 @@ export const TopicPostCard = memo(function TopicPostCard({
     });
   }, [post.cooked, isEditing, autoFoldLongCode, onToast]);
 
+  // Flip reaction/boost popovers downward when the row sits near the top of the
+  // reading scroll viewport so the popover is never clipped by the sticky header.
+  useEffect(() => {
+    if (!isBoostOpen && !isPickerOpen) {
+      setPopoverBelow(false);
+      return;
+    }
+    const row = actionsRowRef.current;
+    if (!row) return;
+    const scroller = row.closest('[data-ld-part="sheet-scroll"]');
+    const rowTop = row.getBoundingClientRect().top;
+    const containerTop = scroller ? scroller.getBoundingClientRect().top : 56;
+    setPopoverBelow(rowTop - containerTop < 170);
+  }, [isBoostOpen, isPickerOpen]);
+
   useEffect(() => {
     if (isBoostOpen) {
       window.setTimeout(() => boostInputRef.current?.focus(), 20);
     } else {
+      boostComposingRef.current = false;
       setBoostText('');
     }
   }, [isBoostOpen]);
@@ -143,16 +182,23 @@ export const TopicPostCard = memo(function TopicPostCard({
         : '赞这条帖子';
 
   const pickerOptions = buildReactionPickerOptions(capabilities.enabledReactions, mainId);
-  const boostLen = countBoostLength(boostText.trim());
+  const boostMetrics = countBoostMetrics(boostText.trim());
+  const boostLen = boostMetrics.length;
+  const boostOverLimit = boostLen > BOOST_MAX_LEN || boostMetrics.emojiCount > BOOST_MAX_EMOJIS;
   const showBoostBtn = Boolean(
-    user && capabilities.boostsEnabled && post.can_boost && !post.yours && !topicArchived
+    user && capabilities.boostsEnabled && post.can_boost && !topicArchived
   );
 
   const submitBoost = async (rawVal?: string) => {
     const text = (rawVal ?? boostText).trim();
     if (!text || isBoosting) return;
-    if (countBoostLength(text) > BOOST_MAX_LEN) {
+    const metrics = countBoostMetrics(text);
+    if (metrics.length > BOOST_MAX_LEN) {
       onToast(`Boost 最多 ${BOOST_MAX_LEN} 个字符`, 'warning');
+      return;
+    }
+    if (metrics.emojiCount > BOOST_MAX_EMOJIS) {
+      onToast(`Boost 最多包含 ${BOOST_MAX_EMOJIS} 个表情`, 'warning');
       return;
     }
     const ok = await onCreateBoost(post, text);
@@ -164,32 +210,35 @@ export const TopicPostCard = memo(function TopicPostCard({
   return (
     <article
       data-post-number={post.post_number}
-      class={`ld-post-block ${isOp ? 'is-op' : ''} ${isHighlighted ? 'is-highlighted' : ''} ${isPickerOpen || isBoostOpen ? 'is-popover-open' : ''}`}
+      data-post-username={post.username}
+      class={`ld-apple-post-block ${isOp ? 'is-op' : ''} ${isHighlighted ? 'is-highlighted' : ''} ${isPickerOpen || isBoostOpen ? 'is-popover-open' : ''}`}
+      data-ld-part="post-block"
     >
-      <div class="ld-post-head">
+      <div class="ld-apple-post-head">
         <button
           type="button"
-          class="ld-author-line"
+          class="ld-apple-author-line"
           onClick={() => onOpenProfile(post.username)}
         >
           <img
-            class="ld-avatar"
+            class="ld-apple-avatar"
             src={resolveAvatarUrl(post.avatar_template, 80)}
             alt={post.username}
             width={36}
             height={36}
             loading="lazy"
+            decoding="async"
           />
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-              <span class="ld-author-name">{post.name || post.username}</span>
-              {isOpAuthor && <span class="ld-micro-badge is-pin">楼主</span>}
-              {tl && <span class={`ld-tl-badge is-${tl.tone}`}>{tl.short}</span>}
+              <span class="ld-apple-author-name">{post.name || post.username}</span>
+              {isOpAuthor && <span class="ld-apple-micro-badge is-pin">楼主</span>}
+              {tl && <span class={`ld-apple-tl-badge is-${tl.tone}`}>{tl.short}</span>}
               {(post.admin || post.moderator) && (
-                <span class="ld-micro-badge is-solved">管理</span>
+                <span class="ld-apple-micro-badge is-solved">管理</span>
               )}
             </div>
-            <div class="ld-author-sub">
+            <div class="ld-apple-author-sub">
               <span>@{post.username}</span>
               <span title={formatExactTime(post.created_at)}>
                 · {formatRelativeTime(post.created_at)}
@@ -198,13 +247,28 @@ export const TopicPostCard = memo(function TopicPostCard({
           </div>
         </button>
 
-        <span class="ld-floor-num ld-num">#{post.post_number}</span>
+        <button
+          type="button"
+          class="ld-apple-floor-num ld-apple-num"
+          title={`复制 #${post.post_number} 楼直链`}
+          onClick={async () => {
+            const link = `${topicUrl(null, post.topic_id)}/${post.post_number}`;
+            try {
+              await navigator.clipboard.writeText(link);
+              onToast(`已复制 #${post.post_number} 楼链接`, 'success');
+            } catch {
+              onToast('复制链接失败', 'error');
+            }
+          }}
+        >
+          #{post.post_number}
+        </button>
       </div>
 
       {post.reply_to_post_number && (
         <button
           type="button"
-          class="ld-reply-ref"
+          class="ld-apple-reply-ref"
           onClick={() => onJumpToFloor(post.reply_to_post_number || 0)}
         >
           <IconReply size={12} />
@@ -216,28 +280,28 @@ export const TopicPostCard = memo(function TopicPostCard({
       )}
 
       {isEditing ? (
-        <div class="ld-composer-box" style={{ marginBottom: '10px' }}>
+        <div class="ld-apple-composer-box" style={{ marginBottom: '10px' }}>
           <textarea
-            class="ld-composer-textarea"
+            class="ld-apple-composer-textarea"
             rows={6}
             value={editingRaw}
             onInput={(e) => onChangeEditingRaw((e.target as HTMLTextAreaElement).value)}
           />
-          <div class="ld-composer-bar">
+          <div class="ld-apple-composer-bar">
             <span style={{ fontSize: '12px', color: 'var(--ld-text-tertiary)' }}>
               编辑 #{post.post_number}
             </span>
             <div style={{ display: 'flex', gap: '6px' }}>
               <button
                 type="button"
-                class="ld-btn ld-btn-ghost ld-btn-sm"
+                class="ld-apple-btn ld-apple-btn-ghost ld-apple-btn-sm"
                 onClick={onCancelEdit}
               >
                 取消
               </button>
               <button
                 type="button"
-                class="ld-btn ld-btn-primary ld-btn-sm"
+                class="ld-apple-btn ld-apple-btn-primary ld-apple-btn-sm"
                 disabled={savingEdit}
                 onClick={() => onSaveEdit(post)}
               >
@@ -249,64 +313,80 @@ export const TopicPostCard = memo(function TopicPostCard({
       ) : (
         <div
           ref={proseRef}
-          class="ld-prose"
+          class="ld-apple-prose"
+          data-ld-part="prose"
           dangerouslySetInnerHTML={{ __html: post.cooked }}
         />
       )}
 
       {/* Discourse Boosts (micro quick-replies attached to post) */}
       {post.boosts.length > 0 && (
-        <div class="ld-boosts-row" aria-label="Boost 快捷回复">
-          {post.boosts.map((b) => (
-            <div key={String(b.id)} class="ld-boost-bubble">
-              <button
-                type="button"
-                class="ld-boost-user"
-                title={`@${b.user.username}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (b.user.username) onOpenProfile(b.user.username);
-                }}
-              >
-                <img
-                  class="ld-boost-avatar"
-                  src={resolveAvatarUrl(b.user.avatar_template, 48)}
-                  alt={b.user.username}
-                  width={18}
-                  height={18}
-                  loading="lazy"
-                />
-              </button>
-              <span
-                class="ld-boost-content"
-                dangerouslySetInnerHTML={{ __html: b.cooked || b.raw || '' }}
-              />
-              {b.can_delete && (
+        <div class="ld-apple-boosts-row" aria-label="Boost 快捷回复">
+          {post.boosts.map((b) => {
+            // Discourse returns `can_delete: null` on topic load until lazily fetched;
+            // allow the boost author (or staff) to withdraw their own boost directly.
+            const canDeleteBoost =
+              b.can_delete === true ||
+              (b.can_delete === undefined &&
+                Boolean(
+                  user &&
+                    (b.user.id === user.id ||
+                      (b.user.username && b.user.username === user.username) ||
+                      user.admin ||
+                      user.moderator)
+                ));
+            const safeBoostHtml = b.cooked || (b.raw ? `<p>${escapeHtml(b.raw)}</p>` : '');
+            return (
+              <div key={String(b.id)} class="ld-apple-boost-bubble">
                 <button
                   type="button"
-                  class="ld-boost-del"
-                  title="删除这条 Boost"
-                  aria-label="删除 Boost"
+                  class="ld-apple-boost-user"
+                  title={`@${b.user.username}`}
                   onClick={(e) => {
                     e.stopPropagation();
-                    onDeleteBoost(post, b);
+                    if (b.user.username) onOpenProfile(b.user.username);
                   }}
                 >
-                  <IconClose size={11} />
+                  <img
+                    class="ld-apple-boost-avatar"
+                    src={resolveAvatarUrl(b.user.avatar_template, 48)}
+                    alt={b.user.username}
+                    width={18}
+                    height={18}
+                    loading="lazy"
+                  />
                 </button>
-              )}
-            </div>
-          ))}
+                <span
+                  class="ld-apple-boost-content"
+                  dangerouslySetInnerHTML={{ __html: safeBoostHtml }}
+                />
+                {canDeleteBoost && (
+                  <button
+                    type="button"
+                    class="ld-apple-boost-del"
+                    title="删除这条 Boost"
+                    aria-label="删除 Boost"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDeleteBoost(post, b);
+                    }}
+                  >
+                    <IconClose size={11} />
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
 
       {/* Reactions, Boost Trigger & Post Actions */}
-      <div class="ld-post-actions">
-        <div class="ld-reactions-row">
+      <div class="ld-apple-post-actions">
+        <div ref={actionsRowRef} class="ld-apple-reactions-row">
           {/* Primary Like (Heart) Button — ALWAYS visible */}
           <button
             type="button"
-            class={`ld-react-pill ${isMainMine ? 'is-mine' : ''} ${reactionDisabled ? 'is-disabled' : ''} ${isReacting ? 'is-pending' : ''}`}
+            class={`ld-apple-react-pill ${isMainMine ? 'is-mine' : ''} ${reactionDisabled ? 'is-disabled' : ''} ${isReacting ? 'is-pending' : ''}`}
             disabled={reactionDisabled}
             onClick={(e) => {
               e.stopPropagation();
@@ -314,8 +394,8 @@ export const TopicPostCard = memo(function TopicPostCard({
             }}
             title={mainTitle}
           >
-            <span>{getReactionEmoji(mainId)}</span>
-            {mainCount > 0 && <span class="ld-num">{mainCount}</span>}
+            <ReactionGlyph id={mainId} />
+            {mainCount > 0 && <span class="ld-apple-num">{mainCount}</span>}
           </button>
 
           {/* Other non-heart reaction pills */}
@@ -325,7 +405,7 @@ export const TopicPostCard = memo(function TopicPostCard({
               <button
                 key={r.id}
                 type="button"
-                class={`ld-react-pill ${mine ? 'is-mine' : ''} ${reactionDisabled ? 'is-disabled' : ''} ${isReacting ? 'is-pending' : ''}`}
+                class={`ld-apple-react-pill ${mine ? 'is-mine' : ''} ${reactionDisabled ? 'is-disabled' : ''} ${isReacting ? 'is-pending' : ''}`}
                 disabled={reactionDisabled}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -333,8 +413,8 @@ export const TopicPostCard = memo(function TopicPostCard({
                 }}
                 title={post.yours ? '不能回应自己的帖子' : getReactionLabel(r.id)}
               >
-                <span>{getReactionEmoji(r.id)}</span>
-                <span class="ld-num">{r.count}</span>
+                <ReactionGlyph id={r.id} />
+                <span class="ld-apple-num">{r.count}</span>
               </button>
             );
           })}
@@ -343,7 +423,8 @@ export const TopicPostCard = memo(function TopicPostCard({
           {capabilities.reactionsEnabled && !post.yours && !topicArchived && (
             <button
               type="button"
-              class={`ld-react-pill ${isPickerOpen ? 'is-mine' : ''}`}
+              class={`ld-apple-react-pill ${isPickerOpen ? 'is-mine' : ''}`}
+              data-ld-keep-popover=""
               onClick={(e) => {
                 e.stopPropagation();
                 onTogglePicker(post.id);
@@ -359,7 +440,8 @@ export const TopicPostCard = memo(function TopicPostCard({
           {showBoostBtn && (
             <button
               type="button"
-              class={`ld-react-pill ld-boost-trigger ${isBoostOpen ? 'is-mine' : ''}`}
+              class={`ld-apple-react-pill ld-apple-boost-trigger ${isBoostOpen ? 'is-mine' : ''}`}
+              data-ld-keep-popover=""
               disabled={isBoosting}
               onClick={(e) => {
                 e.stopPropagation();
@@ -374,7 +456,10 @@ export const TopicPostCard = memo(function TopicPostCard({
 
           {/* Reaction Picker Popover */}
           {isPickerOpen && (
-            <div class="ld-react-picker" onClick={(e) => e.stopPropagation()}>
+            <div
+              class={`ld-apple-react-picker${popoverBelow ? ' is-below' : ''}`}
+              onClick={(e) => e.stopPropagation()}
+            >
               {pickerOptions.map((item) => {
                 const mine =
                   (item.id === mainId && isMainMine) ||
@@ -383,11 +468,11 @@ export const TopicPostCard = memo(function TopicPostCard({
                   <button
                     key={item.id}
                     type="button"
-                    class={`ld-react-opt ${mine ? 'is-mine' : ''}`}
+                    class={`ld-apple-react-opt ${mine ? 'is-mine' : ''}`}
                     title={item.label}
                     onClick={() => onToggleReaction(post, item.id)}
                   >
-                    {item.emoji}
+                    <ReactionGlyph id={item.id} />
                   </button>
                 );
               })}
@@ -396,17 +481,27 @@ export const TopicPostCard = memo(function TopicPostCard({
 
           {/* Boost Quick-Reply Popover */}
           {isBoostOpen && (
-            <div class="ld-boost-popover" onClick={(e) => e.stopPropagation()}>
-              <div class="ld-boost-input-row">
-                <IconRocket size={14} class="ld-boost-icon" />
+            <div
+              class={`ld-apple-boost-popover${popoverBelow ? ' is-below' : ''}`}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div class="ld-apple-boost-input-row">
+                <IconRocket size={14} class="ld-apple-boost-icon" />
                 <input
                   ref={boostInputRef}
-                  class="ld-boost-input"
-                  maxLength={32}
+                  class="ld-apple-boost-input"
+                  maxLength={96}
                   placeholder="说点什么…（最多 16 字，回车发送）"
                   value={boostText}
+                  onCompositionStart={() => {
+                    boostComposingRef.current = true;
+                  }}
+                  onCompositionEnd={() => {
+                    boostComposingRef.current = false;
+                  }}
                   onInput={(e) => setBoostText((e.target as HTMLInputElement).value)}
                   onKeyDown={(e) => {
+                    if (e.isComposing || boostComposingRef.current || e.keyCode === 229) return;
                     if (e.key === 'Enter') {
                       e.preventDefault();
                       void submitBoost();
@@ -417,24 +512,24 @@ export const TopicPostCard = memo(function TopicPostCard({
                     }
                   }}
                 />
-                <span class={`ld-boost-counter ld-num ${boostLen > BOOST_MAX_LEN ? 'is-over' : ''}`}>
+                <span class={`ld-apple-boost-counter ld-apple-num ${boostOverLimit ? 'is-over' : ''}`}>
                   {boostLen}/{BOOST_MAX_LEN}
                 </span>
                 <button
                   type="button"
-                  class="ld-btn ld-btn-primary ld-btn-sm"
-                  disabled={isBoosting || boostLen === 0 || boostLen > BOOST_MAX_LEN}
+                  class="ld-apple-btn ld-apple-btn-primary ld-apple-btn-sm"
+                  disabled={isBoosting || boostLen === 0 || boostOverLimit}
                   onClick={() => void submitBoost()}
                 >
                   <IconSend size={12} />
                 </button>
               </div>
-              <div class="ld-boost-quick-chips">
+              <div class="ld-apple-boost-quick-chips">
                 {BOOST_QUICK_CHIPS.map((chip) => (
                   <button
                     key={chip}
                     type="button"
-                    class="ld-boost-chip"
+                    class="ld-apple-boost-chip"
                     disabled={isBoosting}
                     onClick={() => void submitBoost(chip)}
                   >
@@ -450,7 +545,7 @@ export const TopicPostCard = memo(function TopicPostCard({
           {post.can_edit && !isEditing && (
             <button
               type="button"
-              class="ld-btn ld-btn-ghost ld-btn-sm"
+              class="ld-apple-btn ld-apple-btn-ghost ld-apple-btn-sm"
               onClick={() => onStartEdit(post)}
             >
               <IconEdit size={13} />
@@ -459,7 +554,7 @@ export const TopicPostCard = memo(function TopicPostCard({
           )}
           <button
             type="button"
-            class={`ld-btn ld-btn-ghost ld-btn-sm ${post.bookmarked ? 'is-active' : ''}`}
+            class={`ld-apple-btn ld-apple-btn-ghost ld-apple-btn-sm ${post.bookmarked ? 'is-active' : ''}`}
             onClick={() => onToggleBookmark(post)}
           >
             <IconBookmark size={13} filled={post.bookmarked} />
@@ -468,7 +563,7 @@ export const TopicPostCard = memo(function TopicPostCard({
           {canReply && (
             <button
               type="button"
-              class="ld-btn ld-btn-ghost ld-btn-sm"
+              class="ld-apple-btn ld-apple-btn-ghost ld-apple-btn-sm"
               onClick={() => onReplyToPost(post.post_number, post.username)}
             >
               <IconReply size={13} />

@@ -1,26 +1,25 @@
 #!/usr/bin/env node
 /**
- * Build every discovered theme (or a subset via --theme=<id>), then enforce a
- * per-theme bundle budget so the shared layer cannot silently bloat.
+ * Build every discovered theme (or a subset via --theme=<id> or positional <id>),
+ * then enforce a per-theme bundle budget so the shared layer cannot silently bloat.
  *
  *   npm run build
  *   npm run build -- --theme=apple-ui
+ *   npm run build -- apple-ui
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { fileURLToPath } from 'node:url';
-import { findTheme, formatBytes, listThemes, repoRoot } from './themes.mjs';
+import { formatBytes, parseThemeSelector, repoRoot, resolveSelectedThemes } from './themes.mjs';
 
 const DEFAULT_BUDGET = { raw: 320 * 1024, gzip: 96 * 1024 };
 const runTheme = join(repoRoot, 'scripts', 'run-theme.mjs');
 
-const args = process.argv.slice(2);
-const only = args.find((arg) => arg.startsWith('--theme='))?.slice('--theme='.length);
-const skipTypecheck = args.includes('--skip-typecheck');
+const { ids, rest } = parseThemeSelector(process.argv.slice(2));
+const skipTypecheck = rest.includes('--skip-typecheck');
 
-const themes = only ? [findTheme(only)] : listThemes();
+const themes = resolveSelectedThemes(ids);
 if (themes.length === 0) {
   console.error('[build-all] 没有发现任何主题。');
   process.exit(1);
@@ -74,7 +73,7 @@ for (const theme of themes) {
 
 console.log('\n[build-all] 构建汇总');
 for (const item of results) {
-  if (item.raw) {
+  if (typeof item.raw === 'number') {
     console.log(
       `  ${item.theme.padEnd(18)} ${item.status.padEnd(12)} raw ${formatBytes(item.raw).padStart(9)} / ${formatBytes(item.budget.raw)}   gzip ${formatBytes(item.gzip).padStart(8)} / ${formatBytes(item.budget.gzip)}`,
     );

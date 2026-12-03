@@ -8,6 +8,7 @@
    ========================================================================== */
 
 import { abortError, isAbortError, withDedupe } from '../utils/async';
+import type {} from '../types/gm';
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
@@ -168,11 +169,15 @@ export async function getCsrfToken(forceRefresh = false): Promise<string> {
 }
 
 function baseHeaders(): Record<string, string> {
-  return {
+  const headers: Record<string, string> = {
     Accept: 'application/json',
     'X-Requested-With': 'XMLHttpRequest',
     'Discourse-Present': 'true',
   };
+  if (typeof document !== 'undefined' && document.body?.classList.contains('logged-in')) {
+    headers['Discourse-Logged-In'] = 'true';
+  }
+  return headers;
 }
 
 // ── JSON requests ────────────────────────────────────────────────────────────
@@ -204,6 +209,24 @@ function parseJsonText(text: string): Record<string, unknown> {
 function looksLikeHtml(text: string): boolean {
   const head = text.trimStart().slice(0, 200).toLowerCase();
   return head.startsWith('<!doctype') || head.startsWith('<html') || head.startsWith('<');
+}
+
+/**
+ * Cloudflare's managed challenge answers API calls with an HTML page titled
+ * `Just a moment...` using 403 / 429 / 503. Detecting it by title keeps the
+ * error message honest without importing the challenge DOM ids the bootstrap
+ * guard already owns.
+ */
+export function isChallengePage(text: string): boolean {
+  if (!looksLikeHtml(text)) return false;
+  const head = text.slice(0, 4000).toLowerCase();
+  return (
+    head.includes('just a moment') ||
+    head.includes('challenge-platform') ||
+    head.includes('cf-chl') ||
+    head.includes('__cf_chl') ||
+    head.includes('请稍候')
+  );
 }
 
 /** Internal signal: the request must be replayed with a fresh CSRF token. */
@@ -242,8 +265,24 @@ async function performJson<T>(url: string, opts: JsonRequestOptions): Promise<T>
     const parsed = parseJsonText(text);
 
     if (!res.ok) {
-      const errors = Array.isArray(parsed.errors) ? parsed.errors.join('；') : '';
-      const errText = errors || (typeof parsed.error === 'string' ? parsed.error : '') || text;
+      const errors = Array.isArray(parsed.errors)
+        ? parsed.errors.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).join('；')
+        : Array.isArray(parsed)
+          ? (parsed as unknown[]).filter((x): x is string => typeof x === 'string' && x.trim().length > 0).join('；')
+          : '';
+      const errText =
+        errors ||
+        (typeof parsed.error === 'string' ? parsed.error : '') ||
+        (typeof parsed.message === 'string' ? parsed.message : '') ||
+        text;
+
+      // Cloudflare interposes an HTML challenge with a 403/429/503 status and a
+      // `Just a moment...` title. Reporting that as "请求过于频繁" hides the real
+      // cause and sends the user retrying instead of solving the challenge, so
+      // this case gets its own message.
+      if (isChallengePage(text)) {
+        throw new DiscourseApiError('被 Cloudflare 人机验证拦截，请在标签页完成验证后重试', 0);
+      }
 
       if (
         (opts.retryCsrf ?? true) &&
@@ -270,6 +309,11 @@ async function performJson<T>(url: string, opts: JsonRequestOptions): Promise<T>
     // Discourse returns the HTML login page with 200 when the session expires.
     if (!text.trim()) return {} as T;
     if (looksLikeHtml(text) && Object.keys(parsed).length === 0) {
+      // A challenge served with 200 is not an expired session; saying so sends
+      // the user to /login for no reason.
+      if (isChallengePage(text)) {
+        throw new DiscourseApiError('被 Cloudflare 人机验证拦截，请在标签页完成验证后重试', 0);
+      }
       throw new DiscourseApiError('登录状态已失效，请刷新页面重新登录', 401);
     }
     return parsed as T;
@@ -307,9 +351,18 @@ export async function requestJson<T>(url: string, opts: JsonRequestOptions = {})
 export async function requestMutation<T>(
   url: string,
   method: 'POST' | 'PUT' | 'DELETE',
-  body?: Record<string, unknown> | FormData
+  body?: Record<string, unknown> | FormData,
+  opts?: { timeoutMs?: number }
 ): Promise<T> {
-  return requestJson<T>(url, { method, body, csrf: true, retryCsrf: true, dedupe: false });
+  const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
+  return requestJson<T>(url, {
+    method,
+    body,
+    csrf: true,
+    retryCsrf: true,
+    dedupe: false,
+    timeoutMs: opts?.timeoutMs ?? (isForm ? 45_000 : undefined),
+  });
 }
 
 // ── Text requests (HTML scraping / cross-domain via GM) ──────────────────────
@@ -328,19 +381,6 @@ export interface TextResponse {
   text: string;
   finalUrl?: string;
 }
-
-declare function GM_xmlhttpRequest(details: {
-  method: HttpMethod;
-  url: string;
-  headers?: Record<string, string>;
-  data?: string;
-  timeout?: number;
-  withCredentials?: boolean;
-  anonymous?: boolean;
-  onload?: (res: { status: number; responseText: string; finalUrl?: string }) => void;
-  onerror?: () => void;
-  ontimeout?: () => void;
-}): void;
 
 function gmRequest(url: string, opts: TextRequestOptions): Promise<TextResponse> {
   const timeoutMs = opts.timeoutMs ?? defaultTimeoutMs;

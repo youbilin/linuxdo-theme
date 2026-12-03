@@ -41,12 +41,12 @@
   --ld-text-tertiary: #6e6e73;
   --ld-text-read: #74747a;
 
-  --ld-accent: #0071e3;
-  --ld-accent-hover: #0077ed;
-  --ld-accent-soft: rgba(0, 113, 227, 0.11);
+  --ld-accent: var(--ld-dim-accent, #0071e3);
+  --ld-accent-hover: var(--ld-dim-accent-hover, #0077ed);
+  --ld-accent-soft: var(--ld-dim-accent-soft, rgba(0, 113, 227, 0.11));
   /* Text drawn ON accent-soft. #0071e3 on its own 11% tint is only 4.03:1,
      so tinted surfaces use this deeper ink while fills keep --ld-accent. */
-  --ld-accent-ink: #005bb8;
+  --ld-accent-ink: var(--ld-dim-accent-ink, #005bb8);
   --ld-accent-text: #ffffff;
 
   --ld-amber: #a35a00;
@@ -55,6 +55,16 @@
   --ld-green-soft: rgba(52, 199, 89, 0.14);
   --ld-danger: #c9261a;
   --ld-danger-soft: rgba(255, 59, 48, 0.12);
+
+  /* ── Fill colours that carry white text ──────────────────────────────────
+     `--ld-accent` / `--ld-danger` hold the *ink* value on light surfaces
+     (used for links and text). Painting white on them fails AA once they
+     lighten for dark mode, so surfaces that invert their text use these
+     dedicated fills instead. */
+  --ld-accent-fill: var(--ld-dim-accent-fill, #0071e3);
+  --ld-accent-fill-text: #ffffff;
+  --ld-danger-fill: #c9261a;
+  --ld-danger-fill-text: #ffffff;
 
   --ld-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.035), 0 0 0 0.5px rgba(0, 0, 0, 0.065);
   --ld-shadow-sheet: 0 24px 64px rgba(0, 0, 0, 0.18), 0 4px 16px rgba(0, 0, 0, 0.06), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
@@ -111,10 +121,10 @@
   --ld-text-tertiary: #8e8e93;
   --ld-text-read: #9a9aa0;
 
-  --ld-accent: #0a84ff;
-  --ld-accent-hover: #3399ff;
-  --ld-accent-soft: rgba(10, 132, 255, 0.18);
-  --ld-accent-ink: #6fb5ff;
+  --ld-accent: var(--ld-dim-accent, #0a84ff);
+  --ld-accent-hover: var(--ld-dim-accent-hover, #3399ff);
+  --ld-accent-soft: var(--ld-dim-accent-soft, rgba(10, 132, 255, 0.18));
+  --ld-accent-ink: var(--ld-dim-accent-ink, #6fb5ff);
   --ld-accent-text: #ffffff;
 
   --ld-amber: #ffb340;
@@ -123,6 +133,14 @@
   --ld-green-soft: rgba(48, 209, 88, 0.16);
   --ld-danger: #ff6961;
   --ld-danger-soft: rgba(255, 69, 58, 0.18);
+
+  /* Dark mode keeps white text on these fills, so the fills stay deep enough
+     to clear 4.5:1. The bright `--ld-danger` / `--ld-accent` above are for ink
+     on dark surfaces, which is the opposite requirement. */
+  --ld-accent-fill: var(--ld-dim-accent-fill, #0a6ed1);
+  --ld-accent-fill-text: #ffffff;
+  --ld-danger-fill: #b3261e;
+  --ld-danger-fill-text: #ffffff;
 
   --ld-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
   --ld-shadow-sheet: 0 28px 72px rgba(0, 0, 0, 0.65), 0 0 0 0.5px rgba(255, 255, 255, 0.12);
@@ -186,13 +204,15 @@ html.ld-apple-active body > #d-splash {
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  #ld-apple-root .ld-topbar,
-  #ld-apple-root .ld-sheet-header,
-  #ld-apple-root .ld-modal-card,
-  #ld-apple-root .ld-modal-layer,
-  #ld-apple-root .ld-popover,
-  #ld-apple-root .ld-tag-dropdown,
-  #ld-apple-root .ld-toast {
+  #ld-apple-root .ld-apple-topbar,
+  #ld-apple-root .ld-apple-sheet-header,
+  #ld-apple-root .ld-apple-sheet-jumpbar,
+  #ld-apple-root .ld-apple-composer-dock,
+  #ld-apple-root .ld-apple-modal-card,
+  #ld-apple-root .ld-apple-modal-layer,
+  #ld-apple-root .ld-apple-popover,
+  #ld-apple-root .ld-apple-tag-dropdown,
+  #ld-apple-root .ld-apple-toast {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     background: var(--ld-bg-surface) !important;

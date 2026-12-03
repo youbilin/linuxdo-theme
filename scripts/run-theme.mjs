@@ -2,7 +2,7 @@
 /**
  * Shared task runner for one theme.
  *
- *   node scripts/run-theme.mjs <typecheck|build|dev> <theme-id>
+ *   node scripts/run-theme.mjs <typecheck|build|dev> [theme-id | --theme=<id>] [vite flags...]
  *
  * Uses the locally installed TypeScript / Vite binaries directly instead of
  * shelling out through npm, so it behaves the same on Windows and POSIX.
@@ -10,16 +10,19 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { findTheme, listThemes, repoRoot } from './themes.mjs';
+import { findTheme, listThemes, parseThemeSelector, repoRoot } from './themes.mjs';
 
-const [task, themeIdArg] = process.argv.slice(2);
-const skipTypecheck = process.argv.includes('--skip-typecheck');
-if (!task) {
-  console.error('用法: node scripts/run-theme.mjs <typecheck|build|dev> [theme-id]');
-  process.exit(1);
+const [task, ...taskArgs] = process.argv.slice(2);
+if (!task || task === '--help' || task === '-h') {
+  console.error('用法: node scripts/run-theme.mjs <typecheck|build|dev> [theme-id | --theme=<id>] [vite参数...]');
+  process.exit(task ? 0 : 1);
 }
 
-let themeId = themeIdArg;
+const { ids, rest } = parseThemeSelector(taskArgs);
+const skipTypecheck = rest.includes('--skip-typecheck');
+const extraViteArgs = rest.filter((arg) => arg !== '--skip-typecheck');
+
+let themeId = ids[0];
 if (!themeId) {
   const first = listThemes()[0];
   if (!first) {
@@ -60,11 +63,11 @@ if ((task === 'build' && !skipTypecheck) || task === 'typecheck') {
 }
 
 if (task === 'build') {
-  process.exit(run(process.execPath, [viteBin, 'build', '--config', viteConfig]));
+  process.exit(run(process.execPath, [viteBin, 'build', '--config', viteConfig, ...extraViteArgs]));
 }
 
 if (task === 'dev') {
-  process.exit(run(process.execPath, [viteBin, '--config', viteConfig]));
+  process.exit(run(process.execPath, [viteBin, '--config', viteConfig, ...extraViteArgs]));
 }
 
 if (task === 'typecheck') process.exit(0);

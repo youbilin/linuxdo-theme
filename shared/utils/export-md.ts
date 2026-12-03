@@ -1,12 +1,13 @@
 import type { ExportMdMode, LdCategory, LdPostItem, LdTopicDetail } from '../types/discourse';
-import { siteUrl, topicUrl } from '../theme/runtime';
+import { getThemeRuntime, siteUrl, topicUrl } from '../theme/runtime';
 import { formatExactTime } from './format';
 
 function cookedToMarkdown(html: string): string {
   const div = document.createElement('div');
   div.innerHTML = html;
 
-  div.querySelectorAll('.meta, .ld-code-toolbar').forEach((el) => el.remove());
+  const prefix = getThemeRuntime().classPrefix;
+  div.querySelectorAll(`.meta, .${prefix}-code-toolbar, [class*="-code-toolbar"]`).forEach((el) => el.remove());
 
   const walk = (node: Node): string => {
     if (node.nodeType === Node.TEXT_NODE) return node.textContent || '';

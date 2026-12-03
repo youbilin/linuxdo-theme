@@ -1,36 +1,39 @@
-import { useCallback, useEffect, useState } from 'preact/hooks';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import type { LdCurrentUser, LdUnreadCounts } from '../types/discourse';
 import { fetchCurrentSession } from '../services/discourse-api';
+import { subscribeMessageBus } from '../services/message-bus';
 import { usePolling } from './usePolling';
 
-function countsFromUser(user: LdCurrentUser): LdUnreadCounts {
+function countsFromUser(user: LdCurrentUser | null): LdUnreadCounts {
+  if (!user) return { all: 0, notifications: 0, highPriority: 0, messages: 0 };
   return {
-    all:
-      user.all_unread_notifications_count ||
-      user.unread_notifications + user.unread_high_priority_notifications,
+    all: user.all_unread_notifications_count || 0,
     notifications: user.unread_notifications || 0,
     highPriority: user.unread_high_priority_notifications || 0,
     messages: user.new_personal_messages_notifications_count || 0,
   };
 }
 
+/**
+ * Unread notification counter: combines instant MessageBus push on
+ * `/notification/{userId}` with visibility-aware `usePolling` fallback.
+ */
 export function useUnreadCounts(opts: {
   user: LdCurrentUser | null;
   enabled: boolean;
   pollSeconds: number;
-}) {
+}): {
+  unreadCounts: LdUnreadCounts;
+  clearNotificationsUnread: () => void;
+  decrementOne: () => void;
+} {
   const { user, enabled, pollSeconds } = opts;
-
-  const [counts, setCounts] = useState<LdUnreadCounts>(() =>
-    user ? countsFromUser(user) : { all: 0, notifications: 0, highPriority: 0, messages: 0 }
-  );
+  const [unreadCounts, setUnreadCounts] = useState<LdUnreadCounts>(() => countsFromUser(user));
+  const userIdRef = useRef<number | null>(user?.id ?? null);
+  userIdRef.current = user?.id ?? null;
 
   useEffect(() => {
-    if (!user) {
-      setCounts({ all: 0, notifications: 0, highPriority: 0, messages: 0 });
-      return;
-    }
-    setCounts(countsFromUser(user));
+    setUnreadCounts(countsFromUser(user));
   }, [
     user?.id,
     user?.all_unread_notifications_count,
@@ -39,39 +42,51 @@ export function useUnreadCounts(opts: {
     user?.new_personal_messages_notifications_count,
   ]);
 
-  const refreshUnread = useCallback(async (): Promise<boolean> => {
-    if (!user) return true;
-    const fresh = await fetchCurrentSession({ force: true, ttlMs: 0 });
-    if (!fresh) return false;
-    setCounts(countsFromUser(fresh));
-    return true;
-  }, [user?.id]);
+  // Instant real-time updates via native Discourse MessageBus
+  useEffect(() => {
+    if (!enabled || !user?.id) return;
+    return subscribeMessageBus(`/notification/${user.id}`, (raw) => {
+      const payload = raw as {
+        all_unread_notifications_count?: number;
+        unread_notifications?: number;
+        unread_high_priority_notifications?: number;
+        unread_private_messages?: number;
+      } | null;
+      if (!payload || typeof payload !== 'object') return;
+      if (typeof payload.all_unread_notifications_count === 'number') {
+        setUnreadCounts((prev) => ({
+          all: payload.all_unread_notifications_count ?? prev.all,
+          notifications: payload.unread_notifications ?? prev.notifications,
+          highPriority: payload.unread_high_priority_notifications ?? prev.highPriority,
+          messages: payload.unread_private_messages ?? prev.messages,
+        }));
+      }
+    });
+  }, [enabled, user?.id]);
 
-  /** Mark-all-read only affects the notification badge; unread PMs stay unread. */
+  const pollTask = useCallback(async () => {
+    if (!userIdRef.current) return;
+    const fresh = await fetchCurrentSession({ force: true });
+    if (fresh) setUnreadCounts(countsFromUser(fresh));
+  }, []);
+
+  usePolling(pollTask, {
+    intervalMs: Math.max(30, pollSeconds) * 1000,
+    enabled: Boolean(enabled && user?.id),
+    maxIntervalMs: 300_000,
+  });
+
   const clearNotificationsUnread = useCallback(() => {
-    setCounts((prev) => ({ ...prev, all: 0, notifications: 0, highPriority: 0 }));
+    setUnreadCounts((prev) => ({ ...prev, all: 0, notifications: 0, highPriority: 0 }));
   }, []);
 
   const decrementOne = useCallback(() => {
-    setCounts((prev) => ({
+    setUnreadCounts((prev) => ({
       ...prev,
       all: Math.max(0, prev.all - 1),
       notifications: Math.max(0, prev.notifications - 1),
     }));
   }, []);
 
-  usePolling(refreshUnread, {
-    enabled: enabled && Boolean(user) && pollSeconds > 0,
-    intervalMs: Math.max(30, pollSeconds) * 1_000,
-    maxIntervalMs: 5 * 60_000,
-  });
-
-  return {
-    unreadCounts: counts,
-    refreshUnread,
-    clearNotificationsUnread,
-    /** @deprecated use clearNotificationsUnread */
-    clearAllUnread: clearNotificationsUnread,
-    decrementOne,
-  };
+  return { unreadCounts, clearNotificationsUnread, decrementOne };
 }

@@ -1,19 +1,19 @@
 /* ── Discourse Post Cards & Cooked Prose ──────────────────────────────────── */
-.ld-post-block {
+.ld-apple-post-block {
   padding: 18px 0;
   border-bottom: 0.5px solid var(--ld-border-hairline);
   content-visibility: auto;
   contain-intrinsic-size: auto 160px;
 }
-.ld-post-block.is-op {
+.ld-apple-post-block.is-op {
   padding-top: 8px;
 }
-.ld-post-block.is-popover-open {
+.ld-apple-post-block.is-popover-open {
   content-visibility: visible;
   position: relative;
   z-index: 25;
 }
-.ld-post-block.is-highlighted {
+.ld-apple-post-block.is-highlighted {
   content-visibility: visible;
   background: var(--ld-accent-soft);
   box-shadow: inset 3px 0 0 var(--ld-accent);
@@ -22,39 +22,39 @@
   border-radius: var(--ld-radius-md);
 }
 
-.ld-post-head {
+.ld-apple-post-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   margin-bottom: 10px;
 }
-.ld-author-line {
+.ld-apple-author-line {
   display: inline-flex;
   align-items: center;
   gap: 10px;
   text-align: left;
 }
-.ld-author-name {
+.ld-apple-author-name {
   font-size: 14px;
   font-weight: 600;
   color: var(--ld-text-primary);
 }
-.ld-author-sub {
+.ld-apple-author-sub {
   font-size: 12px;
   color: var(--ld-text-tertiary);
   display: flex;
   align-items: center;
   gap: 6px;
 }
-.ld-floor-num {
+.ld-apple-floor-num {
   font-family: var(--ld-font-mono);
   font-size: 12px;
   font-weight: 600;
   color: var(--ld-text-tertiary);
 }
 
-.ld-reply-ref {
+.ld-apple-reply-ref {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -65,25 +65,25 @@
   background: var(--ld-bg-elevated);
   margin-bottom: 8px;
 }
-.ld-reply-ref:hover { color: var(--ld-accent-ink); background: var(--ld-accent-soft); }
+.ld-apple-reply-ref:hover { color: var(--ld-accent-ink); background: var(--ld-accent-soft); }
 
-.ld-prose {
+.ld-apple-prose {
   font-size: 15px;
   line-height: 1.72;
   color: var(--ld-text-primary);
   word-break: break-word;
 }
-.ld-prose p { margin: 0 0 12px; }
-.ld-prose p:last-child { margin-bottom: 0; }
-.ld-prose h1, .ld-prose h2, .ld-prose h3, .ld-prose h4 {
+.ld-apple-prose p { margin: 0 0 12px; }
+.ld-apple-prose p:last-child { margin-bottom: 0; }
+.ld-apple-prose h1, .ld-apple-prose h2, .ld-apple-prose h3, .ld-apple-prose h4 {
   margin: 18px 0 10px;
   font-weight: 650;
   line-height: 1.35;
 }
-.ld-prose a { color: var(--ld-accent) !important; text-underline-offset: 3px; }
-.ld-prose a:hover { text-decoration: underline; }
-.ld-prose blockquote,
-.ld-prose aside.quote {
+.ld-apple-prose a { color: var(--ld-accent) !important; text-underline-offset: 3px; }
+.ld-apple-prose a:hover { text-decoration: underline; }
+.ld-apple-prose blockquote,
+.ld-apple-prose aside.quote {
   margin: 12px 0;
   padding: 10px 14px;
   border-left: 3px solid var(--ld-border-subtle);
@@ -92,7 +92,7 @@
   color: var(--ld-text-secondary);
   font-size: 14px;
 }
-.ld-prose aside.quote .title {
+.ld-apple-prose aside.quote .title {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -101,14 +101,14 @@
   margin-bottom: 6px;
   color: var(--ld-text-primary);
 }
-.ld-prose aside.onebox {
+.ld-apple-prose aside.onebox {
   margin: 12px 0;
   padding: 12px 14px;
   border-radius: var(--ld-radius-md);
   background: var(--ld-bg-elevated);
   box-shadow: 0 0 0 0.5px var(--ld-border-hairline);
 }
-.ld-prose aside.onebox header {
+.ld-apple-prose aside.onebox header {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -116,14 +116,14 @@
   color: var(--ld-text-tertiary);
   margin-bottom: 6px;
 }
-.ld-prose code {
+.ld-apple-prose code {
   font-family: var(--ld-font-mono);
   font-size: 13px;
   padding: 2px 6px;
   border-radius: 6px;
   background: var(--ld-bg-elevated);
 }
-.ld-prose pre {
+.ld-apple-prose pre {
   margin: 12px 0;
   padding: 14px 16px;
   border-radius: var(--ld-radius-md);
@@ -134,21 +134,21 @@
   font-size: 13px;
   line-height: 1.55;
 }
-.ld-prose pre code { background: transparent; padding: 0; }
-.ld-prose pre.is-folded {
+.ld-apple-prose pre code { background: transparent; padding: 0; }
+.ld-apple-prose pre.is-folded {
   max-height: 260px;
   overflow: hidden;
   mask-image: linear-gradient(to bottom, #000 72%, transparent 100%);
   -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent 100%);
 }
-.ld-code-toolbar {
+.ld-apple-code-toolbar {
   display: flex;
   justify-content: flex-end;
   gap: 6px;
   margin-top: -6px;
   margin-bottom: 12px;
 }
-.ld-code-btn {
+.ld-apple-code-btn {
   height: 24px;
   padding: 0 9px;
   border-radius: 6px;
@@ -157,9 +157,9 @@
   font-size: 11.5px;
   color: var(--ld-text-secondary);
 }
-.ld-code-btn:hover { color: var(--ld-accent-ink); background: var(--ld-accent-soft); }
+.ld-apple-code-btn:hover { color: var(--ld-accent-ink); background: var(--ld-accent-soft); }
 
-.ld-prose img.ld-content-img {
+.ld-apple-prose img.ld-apple-content-img {
   display: block;
   max-width: 100%;
   max-height: 760px;
@@ -170,42 +170,42 @@
   cursor: zoom-in;
   box-shadow: 0 0 0 0.5px var(--ld-border-hairline);
 }
-.ld-prose img.ld-emoji,
-.ld-prose img.emoji {
+.ld-apple-prose img.ld-apple-emoji,
+.ld-apple-prose img.emoji {
   display: inline-block;
   vertical-align: middle;
   width: 22px;
   height: 22px;
   margin: 0 2px;
 }
-.ld-prose img.avatar {
+.ld-apple-prose img.avatar {
   display: inline-block;
   vertical-align: middle;
   width: 20px;
   height: 20px;
   border-radius: 50%;
 }
-.ld-prose details {
+.ld-apple-prose details {
   margin: 10px 0;
   padding: 10px 14px;
   border-radius: var(--ld-radius-md);
   background: var(--ld-bg-elevated);
 }
-.ld-prose details > summary { cursor: pointer; font-weight: 600; }
-.ld-prose table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13.5px; }
-.ld-prose th, .ld-prose td { padding: 8px 10px; border-bottom: 0.5px solid var(--ld-border-hairline); text-align: left; }
-.ld-prose th { font-weight: 600; background: var(--ld-bg-elevated); }
-.ld-spoiler-blur { filter: blur(6px); cursor: pointer; transition: filter 160ms ease; }
-.ld-spoiler-blur.is-revealed { filter: none; }
+.ld-apple-prose details > summary { cursor: pointer; font-weight: 600; }
+.ld-apple-prose table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13.5px; }
+.ld-apple-prose th, .ld-apple-prose td { padding: 8px 10px; border-bottom: 0.5px solid var(--ld-border-hairline); text-align: left; }
+.ld-apple-prose th { font-weight: 600; background: var(--ld-bg-elevated); }
+.ld-apple-spoiler-blur { filter: blur(6px); cursor: pointer; transition: filter 160ms ease; }
+.ld-apple-spoiler-blur.is-revealed { filter: none; }
 
 /* Discourse Boosts (Micro Quick-Replies) */
-.ld-boosts-row {
+.ld-apple-boosts-row {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 12px;
 }
-.ld-boost-bubble {
+.ld-apple-boost-bubble {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -219,33 +219,33 @@
   line-height: 1.35;
   color: var(--ld-text-primary);
 }
-.ld-boost-user {
+.ld-apple-boost-user {
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
 }
-.ld-boost-avatar {
+.ld-apple-boost-avatar {
   width: 18px;
   height: 18px;
   border-radius: 50%;
   object-fit: cover;
 }
-.ld-boost-content {
+.ld-apple-boost-content {
   display: inline-flex;
   align-items: center;
   gap: 3px;
   word-break: break-word;
 }
-.ld-boost-content p {
+.ld-apple-boost-content p {
   margin: 0;
   display: inline;
 }
-.ld-boost-content img.emoji {
+.ld-apple-boost-content img.emoji {
   width: 16px;
   height: 16px;
   vertical-align: -3px;
 }
-.ld-boost-del {
+.ld-apple-boost-del {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -256,13 +256,13 @@
   flex-shrink: 0;
   transition: background var(--ld-dur-fast) ease, color var(--ld-dur-fast) ease;
 }
-.ld-boost-del:hover {
+.ld-apple-boost-del:hover {
   background: var(--ld-danger-soft);
   color: var(--ld-danger);
 }
 
 /* Discourse Reactions & Post Actions Bar */
-.ld-post-actions {
+.ld-apple-post-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -270,14 +270,14 @@
   gap: 8px;
   margin-top: 12px;
 }
-.ld-reactions-row {
+.ld-apple-reactions-row {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 5px;
   position: relative;
 }
-.ld-react-pill {
+.ld-apple-react-pill {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -289,16 +289,47 @@
   color: var(--ld-text-secondary);
   transition: background 120ms ease, color 120ms ease, transform 100ms ease, opacity 120ms ease;
 }
-.ld-react-pill:hover { background: var(--ld-bg-active); color: var(--ld-text-primary); }
-.ld-react-pill:active { transform: scale(0.95); }
-.ld-react-pill.is-mine { background: var(--ld-accent-soft); color: var(--ld-accent-ink); font-weight: 600; }
-.ld-react-pill.is-disabled { opacity: 0.62; }
-.ld-react-pill.is-pending { opacity: 0.55; pointer-events: none; }
-.ld-boost-trigger {
+.ld-apple-react-pill:hover { background: var(--ld-bg-active); color: var(--ld-text-primary); }
+.ld-apple-react-pill:active { transform: scale(0.95); }
+.ld-apple-react-pill.is-mine { background: var(--ld-accent-soft); color: var(--ld-accent-ink); font-weight: 600; }
+.ld-apple-react-pill.is-disabled { opacity: 0.62; }
+.ld-apple-react-pill.is-pending { opacity: 0.55; pointer-events: none; }
+
+/* Site-uploaded reactions (`tieba_*`, `bili_*`) are images, not glyphs.
+   The class is `<classPrefix>-reaction-img`.
+
+   `display` is intentionally NOT set here. The pill is a flex container, and
+   per CSS Display §2.7 every flex/grid child is blockified: a declared
+   `inline-block` computes to `block`. Verified with CSS.getComputedStyleForNode
+   and a cloned-element control —
+
+     block flow:       img → inline,  img{display:inline-block} → inline-block
+     flex container:   img → block,   img{display:inline-block} → block
+
+   So the declaration would be inert while still colliding with the prose
+   image rules. What actually matters is a fixed square box that cannot shrink,
+   which `flex: 0 0 auto` plus explicit width/height provides. */
+.ld-apple-reaction-img,
+#ld-apple-root img[class*='-reaction-img'] {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  object-fit: contain;
+  border-radius: 2px;
+  cursor: default;
+  box-shadow: none;
+  vertical-align: middle;
+  user-select: none;
+}
+.ld-apple-boost-trigger {
   font-size: 12px;
   font-weight: 500;
 }
-.ld-react-picker {
+.ld-apple-react-picker {
   position: absolute;
   bottom: calc(100% + 6px);
   left: 0;
@@ -316,7 +347,11 @@
   box-shadow: var(--ld-shadow-popover), var(--ld-inner-highlight);
   animation: ldPopIn 140ms var(--ld-ease-spring);
 }
-.ld-react-opt {
+.ld-apple-react-picker.is-below {
+  top: calc(100% + 6px);
+  bottom: auto;
+}
+.ld-apple-react-opt {
   width: 30px;
   height: 30px;
   border-radius: 50%;
@@ -326,10 +361,10 @@
   justify-content: center;
   transition: transform 110ms ease, background 110ms ease;
 }
-.ld-react-opt:hover { transform: scale(1.2); background: var(--ld-bg-hover); }
-.ld-react-opt.is-mine { background: var(--ld-accent-soft); }
+.ld-apple-react-opt:hover { transform: scale(1.2); background: var(--ld-bg-hover); }
+.ld-apple-react-opt.is-mine { background: var(--ld-accent-soft); }
 
-.ld-boost-popover {
+.ld-apple-boost-popover {
   position: absolute;
   bottom: calc(100% + 8px);
   left: 0;
@@ -346,7 +381,11 @@
   gap: 7px;
   animation: ldPopIn 140ms var(--ld-ease-spring);
 }
-.ld-boost-input-row {
+.ld-apple-boost-popover.is-below {
+  top: calc(100% + 8px);
+  bottom: auto;
+}
+.ld-apple-boost-input-row {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -355,35 +394,35 @@
   background: var(--ld-bg-surface);
   box-shadow: 0 0 0 0.5px var(--ld-border-subtle);
 }
-.ld-boost-input-row:focus-within {
+.ld-apple-boost-input-row:focus-within {
   box-shadow: 0 0 0 1.5px var(--ld-accent);
 }
-.ld-boost-icon {
+.ld-apple-boost-icon {
   color: var(--ld-accent);
   flex-shrink: 0;
 }
-.ld-boost-input {
+.ld-apple-boost-input {
   flex: 1;
   min-width: 0;
   height: 26px;
   padding: 0;
   font-size: 13px;
 }
-.ld-boost-counter {
+.ld-apple-boost-counter {
   font-size: 11px;
   color: var(--ld-text-tertiary);
   flex-shrink: 0;
 }
-.ld-boost-counter.is-over {
+.ld-apple-boost-counter.is-over {
   color: var(--ld-danger);
   font-weight: 600;
 }
-.ld-boost-quick-chips {
+.ld-apple-boost-quick-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
 }
-.ld-boost-chip {
+.ld-apple-boost-chip {
   height: 23px;
   padding: 0 8px;
   border-radius: var(--ld-radius-pill);
@@ -392,13 +431,13 @@
   font-size: 11.5px;
   transition: background var(--ld-dur-fast) ease, color var(--ld-dur-fast) ease;
 }
-.ld-boost-chip:hover {
+.ld-apple-boost-chip:hover {
   background: var(--ld-accent-soft);
   color: var(--ld-accent-ink);
 }
 
 /* Bottom Elastic Reply Composer */
-.ld-composer-dock {
+.ld-apple-composer-dock {
   flex-shrink: 0;
   padding: 10px 20px 14px;
   background: var(--ld-bg-glass);
@@ -406,7 +445,7 @@
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   border-top: 0.5px solid var(--ld-border-hairline);
 }
-.ld-composer-reply-bar {
+.ld-apple-composer-reply-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -418,17 +457,17 @@
   font-size: 12.5px;
   font-weight: 500;
 }
-.ld-composer-box {
+.ld-apple-composer-box {
   background: var(--ld-bg-surface);
   border-radius: var(--ld-radius-lg);
   box-shadow: 0 0 0 0.5px var(--ld-border-subtle);
   padding: 8px 12px;
   transition: box-shadow var(--ld-dur-fast) ease;
 }
-.ld-composer-box:focus-within {
+.ld-apple-composer-box:focus-within {
   box-shadow: 0 0 0 1.5px var(--ld-accent);
 }
-.ld-composer-textarea {
+.ld-apple-composer-textarea {
   display: block;
   width: 100%;
   padding: 2px 0;
@@ -442,7 +481,7 @@
   min-height: 44px;
   max-height: 200px;
 }
-.ld-composer-bar {
+.ld-apple-composer-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;

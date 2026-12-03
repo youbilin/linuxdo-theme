@@ -115,6 +115,26 @@ export function IconChevronUp({ size = 16, class: cls }: IconProps) {
   );
 }
 
+export function IconArrowUpToLine({ size = 14, class: cls }: IconProps) {
+  return (
+    <svg {...base(size)} class={cls}>
+      <path d="M5 4h14" />
+      <path d="m18 14-6-6-6 6" />
+      <path d="M12 8v12" />
+    </svg>
+  );
+}
+
+export function IconArrowDownToLine({ size = 14, class: cls }: IconProps) {
+  return (
+    <svg {...base(size)} class={cls}>
+      <path d="M12 4v12" />
+      <path d="m6 10 6 6 6-6" />
+      <path d="M5 20h14" />
+    </svg>
+  );
+}
+
 export function IconExpand({ size = 16, class: cls }: IconProps) {
   return (
     <svg {...base(size)} class={cls}>
@@ -254,6 +274,15 @@ export function IconRocket({ size = 14, class: cls }: IconProps) {
       <path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z" />
       <path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0" />
       <path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5" />
+    </svg>
+  );
+}
+
+export function IconCompass({ size = 15, class: cls }: IconProps) {
+  return (
+    <svg {...base(size)} class={cls}>
+      <circle cx="12" cy="12" r="9" />
+      <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
     </svg>
   );
 }

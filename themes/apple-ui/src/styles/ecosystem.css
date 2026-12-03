@@ -1,56 +1,56 @@
 /* Ecosystem Sheet (LDC Credit & Connect Trust Level) */
-.ld-eco-stack {
+.ld-apple-eco-stack {
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
-.ld-eco-kpi-grid {
+.ld-apple-eco-kpi-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
 }
-.ld-eco-card {
+.ld-apple-eco-card {
   background: var(--ld-bg-elevated);
   border-radius: var(--ld-radius-lg);
   padding: 15px 16px;
   box-shadow: 0 0 0 0.5px var(--ld-border-hairline);
 }
-.ld-eco-card-label {
+.ld-apple-eco-card-label {
   font-size: 12px;
   font-weight: 550;
   color: var(--ld-text-secondary);
 }
-.ld-eco-hero-val {
+.ld-apple-eco-hero-val {
   font-size: 21px;
   font-weight: 700;
   letter-spacing: -0.02em;
   margin: 5px 0 3px;
   line-height: 1.2;
 }
-.ld-eco-unit {
+.ld-apple-eco-unit {
   font-size: 11.5px;
   font-weight: 600;
   color: var(--ld-text-tertiary);
   margin-left: 4px;
 }
-.ld-eco-sub {
+.ld-apple-eco-sub {
   font-size: 11.5px;
   color: var(--ld-text-tertiary);
 }
-.ld-eco-section-head {
+.ld-apple-eco-section-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 12px;
 }
-.ld-eco-stat-split {
+.ld-apple-eco-stat-split {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   margin-bottom: 12px;
 }
-.ld-eco-stat-box {
+.ld-apple-eco-stat-box {
   background: var(--ld-bg-surface);
   border-radius: var(--ld-radius-md);
   padding: 11px 13px;
@@ -59,52 +59,52 @@
   gap: 3px;
   box-shadow: 0 0 0 0.5px var(--ld-border-hairline);
 }
-.ld-eco-stat-box.is-income strong { color: var(--ld-green); font-size: 15px; }
-.ld-eco-stat-box.is-expense strong { color: var(--ld-danger); font-size: 15px; }
+.ld-apple-eco-stat-box.is-income strong { color: var(--ld-green); font-size: 15px; }
+.ld-apple-eco-stat-box.is-expense strong { color: var(--ld-danger); font-size: 15px; }
 
-.ld-eco-chart {
+.ld-apple-eco-chart {
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding-top: 8px;
   border-top: 0.5px solid var(--ld-border-hairline);
 }
-.ld-eco-chart-row {
+.ld-apple-eco-chart-row {
   display: grid;
   grid-template-columns: 44px 1fr auto;
   align-items: center;
   gap: 10px;
 }
-.ld-eco-chart-date {
+.ld-apple-eco-chart-date {
   font-size: 11.5px;
   color: var(--ld-text-tertiary);
 }
-.ld-eco-chart-bars {
+.ld-apple-eco-chart-bars {
   display: flex;
   flex-direction: column;
   gap: 3px;
 }
-.ld-eco-bar-track {
+.ld-apple-eco-bar-track {
   width: 100%;
   height: 5px;
   border-radius: 999px;
   background: var(--ld-bg-seg-track);
   overflow: hidden;
 }
-.ld-eco-bar-fill {
+.ld-apple-eco-bar-fill {
   height: 100%;
   border-radius: 999px;
   transition: width 320ms var(--ld-ease-spring);
 }
-.ld-eco-bar-fill.is-income { background: var(--ld-green); }
-.ld-eco-bar-fill.is-expense { background: var(--ld-danger); }
-.ld-eco-bar-fill.is-pending { background: var(--ld-accent); }
-.ld-eco-chart-nums {
+.ld-apple-eco-bar-fill.is-income { background: var(--ld-green); }
+.ld-apple-eco-bar-fill.is-expense { background: var(--ld-danger); }
+.ld-apple-eco-bar-fill.is-pending { background: var(--ld-accent); }
+.ld-apple-eco-chart-nums {
   font-size: 11px;
   white-space: nowrap;
 }
 
-.ld-eco-warn {
+.ld-apple-eco-warn {
   font-size: 12.5px;
   padding: 9px 12px;
   border-radius: 10px;
@@ -112,22 +112,22 @@
   color: var(--ld-amber);
   margin-bottom: 12px;
 }
-.ld-eco-form {
+.ld-apple-eco-form {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
-.ld-eco-field {
+.ld-apple-eco-field {
   display: flex;
   flex-direction: column;
   gap: 5px;
 }
-.ld-eco-field label {
+.ld-apple-eco-field label {
   font-size: 12px;
   font-weight: 550;
   color: var(--ld-text-secondary);
 }
-.ld-eco-recipient-pill {
+.ld-apple-eco-recipient-pill {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -138,12 +138,12 @@
   box-shadow: 0 0 0 0.5px var(--ld-border-hairline);
 }
 
-.ld-ring-grid {
+.ld-apple-ring-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
 }
-.ld-ring-item {
+.ld-apple-ring-item {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -153,12 +153,12 @@
   background: var(--ld-bg-surface);
   box-shadow: 0 0 0 0.5px var(--ld-border-hairline);
 }
-.ld-ring-svg-wrap {
+.ld-apple-ring-svg-wrap {
   position: relative;
   width: 84px;
   height: 84px;
 }
-.ld-ring-center {
+.ld-apple-ring-center {
   position: absolute;
   inset: 0;
   display: flex;
@@ -167,16 +167,16 @@
   justify-content: center;
   line-height: 1.15;
 }
-.ld-ring-center strong { font-size: 14px; font-weight: 700; }
-.ld-ring-center span { font-size: 10.5px; color: var(--ld-text-tertiary); }
-.ld-ring-label { font-size: 12.5px; font-weight: 550; }
+.ld-apple-ring-center strong { font-size: 14px; font-weight: 700; }
+.ld-apple-ring-center span { font-size: 10.5px; color: var(--ld-text-tertiary); }
+.ld-apple-ring-label { font-size: 12.5px; font-weight: 550; }
 
-.ld-compliance-grid {
+.ld-apple-compliance-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
-.ld-compliance-item {
+.ld-apple-compliance-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -186,7 +186,7 @@
   background: var(--ld-bg-surface);
   box-shadow: 0 0 0 0.5px var(--ld-border-hairline);
 }
-.ld-compliance-item.is-ok strong,
-.ld-compliance-item.is-ok > span { color: var(--ld-green); }
-.ld-compliance-item.is-bad strong,
-.ld-compliance-item.is-bad > span { color: var(--ld-danger); }
+.ld-apple-compliance-item.is-ok strong,
+.ld-apple-compliance-item.is-ok > span { color: var(--ld-green); }
+.ld-apple-compliance-item.is-bad strong,
+.ld-apple-compliance-item.is-bad > span { color: var(--ld-danger); }

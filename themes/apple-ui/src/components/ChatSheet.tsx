@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { usePolling } from '@ld-shared/hooks/usePolling';
 import { useFocusTrap } from '@ld-shared/hooks/useFocusTrap';
+import { subscribeMessageBus } from '@ld-shared/services/message-bus';
 import type {
   LdChatChannel,
   LdChatMessage,
@@ -30,16 +31,15 @@ import {
 } from '@ld-shared/utils/format';
 import { ChatMessageRow } from './chat/ChatMessageRow';
 import { ChatChannelList, getDmPartner, getChannelDisplayName } from './chat/ChatChannelList';
+import { ChatComposer } from './chat/ChatComposer';
 import {
   IconChevronUp,
   IconClose,
   IconExternal,
-  IconImage,
   IconMessage,
   IconPlus,
   IconRefresh,
   IconReply,
-  IconSend,
   IconTrash,
 } from './Icons';
 
@@ -106,6 +106,7 @@ export function ChatSheet({
   const [pendingUploads, setPendingUploads] = useState<LdChatUpload[]>([]);
   const [uploading, setUploading] = useState(false);
   const [sending, setSending] = useState(false);
+  const [emojiOpen, setEmojiOpen] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -276,7 +277,42 @@ export function ChatSheet({
     return () => ctrl.abort();
   }, [activeChannelId, onToast, scrollToBottom, markChannelRead]);
 
-  // Gentle live polling while ChatSheet is open & tab visible.
+  // Real-time MessageBus push for active chat channel (instant message arrival)
+  useEffect(() => {
+    if (!activeChannelId || !user) return;
+    let refreshing = false;
+    return subscribeMessageBus(`/chat/${activeChannelId}`, () => {
+      if (refreshing || document.visibilityState === 'hidden') return;
+      refreshing = true;
+      const channelId = activeChannelId;
+      void fetchChatMessages(channelId, {
+        pageSize: 20,
+        targetMessageId: latestMsgIdRef.current > 0 ? latestMsgIdRef.current : undefined,
+        direction: latestMsgIdRef.current > 0 ? 'future' : undefined,
+      })
+        .then((res) => {
+          if (channelId !== activeChannelId || res.messages.length === 0) return;
+          const wasNearBottom = isNearBottom();
+          setMessages((prev) => {
+            const map = new Map(prev.map((m) => [m.id, m]));
+            for (const m of res.messages) map.set(m.id, m);
+            return Array.from(map.values()).sort((a, b) => a.id - b.id);
+          });
+          const newestId = res.messages[res.messages.length - 1]?.id || 0;
+          if (newestId > latestMsgIdRef.current) {
+            latestMsgIdRef.current = newestId;
+            markChannelRead(channelId, newestId);
+            if (wasNearBottom) window.setTimeout(() => scrollToBottom(true), 20);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          refreshing = false;
+        });
+    });
+  }, [activeChannelId, user, isNearBottom, markChannelRead, scrollToBottom]);
+
+  // Gentle live polling fallback while ChatSheet is open & tab visible.
   // `usePolling` pauses on hidden tabs, never overlaps runs, and backs off on
   // failures instead of hammering a broken endpoint every 4.5s.
   usePolling(
@@ -497,7 +533,7 @@ export function ChatSheet({
   const handleMessageAreaClick = (e: MouseEvent) => {
     const target = e.target as HTMLElement | null;
     if (!target) return;
-    if (target.tagName === 'IMG' && !target.classList.contains('emoji') && !target.classList.contains('ld-avatar')) {
+    if (target.tagName === 'IMG' && !target.classList.contains('emoji') && !target.classList.contains('ld-apple-avatar')) {
       e.preventDefault();
       const img = target as HTMLImageElement;
       const anchor = img.closest('a') as HTMLAnchorElement | null;
@@ -522,7 +558,7 @@ export function ChatSheet({
     }
   };
 
-  const chatPanelRef = useFocusTrap<HTMLDivElement>(true, { initialFocus: '.ld-icon-btn' });
+  const chatPanelRef = useFocusTrap<HTMLDivElement>(true, { initialFocus: '.ld-apple-icon-btn' });
 
   const activePartner = activeChannel ? getDmPartner(activeChannel, user?.username) : null;
   const activeTitle = activeChannel ? getChannelDisplayName(activeChannel, user?.username) : '选择一个会话';
@@ -532,21 +568,22 @@ export function ChatSheet({
     : '/chat';
 
   return (
-    <div class="ld-sheet-layer is-open">
-      <div class="ld-sheet-scrim" onClick={onClose} />
+    <div class="ld-apple-sheet-layer is-open">
+      <div class="ld-apple-sheet-scrim" onClick={onClose} />
       <div
         ref={chatPanelRef}
-        class={`ld-sheet-panel is-chat ${mobileShowStage ? 'is-mobile-stage' : ''}`}
+        class={`ld-apple-sheet-panel is-chat ${mobileShowStage ? 'is-mobile-stage' : ''}`}
         role="dialog"
+        data-ld-part="chat-panel"
         aria-modal="true"
         aria-label="LINUX DO 聊天"
       >
-        <div class="ld-chat-shell">
+        <div class="ld-apple-chat-shell">
           {/* ── Left Sidebar: Channels & Direct Messages ── */}
-          <aside class="ld-chat-sidebar">
-            <div class="ld-chat-side-head">
+          <aside class="ld-apple-chat-sidebar" data-ld-part="chat-sidebar">
+            <div class="ld-apple-chat-side-head">
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <button type="button" class="ld-icon-btn" onClick={onClose} title="关闭 (Esc)">
+                <button type="button" class="ld-apple-icon-btn" onClick={onClose} title="关闭 (Esc)">
                   <IconClose size={17} />
                 </button>
                 <strong style={{ fontSize: '15.5px' }}>聊天</strong>
@@ -554,7 +591,7 @@ export function ChatSheet({
               <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                 <button
                   type="button"
-                  class={`ld-icon-btn ${newDmOpen ? 'is-active' : ''}`}
+                  class={`ld-apple-icon-btn ${newDmOpen ? 'is-active' : ''}`}
                   onClick={() => {
                     setNewDmOpen((v) => !v);
                     window.setTimeout(() => newDmInputRef.current?.focus(), 40);
@@ -565,7 +602,7 @@ export function ChatSheet({
                 </button>
                 <button
                   type="button"
-                  class={`ld-icon-btn ${loadingChannels ? 'is-spinning' : ''}`}
+                  class={`ld-apple-icon-btn ${loadingChannels ? 'is-spinning' : ''}`}
                   onClick={() => void loadMyChannels()}
                   title="刷新会话列表"
                 >
@@ -576,10 +613,10 @@ export function ChatSheet({
 
             {/* New DM Quick Input */}
             {newDmOpen && (
-              <div class="ld-chat-newdm">
+              <div class="ld-apple-chat-newdm">
                 <input
                   ref={newDmInputRef}
-                  class="ld-input"
+                  class="ld-apple-input"
                   style={{ flex: 1, height: '30px', fontSize: '12.5px' }}
                   placeholder="输入对方用户名发起私聊…"
                   value={newDmName}
@@ -596,7 +633,7 @@ export function ChatSheet({
                 />
                 <button
                   type="button"
-                  class="ld-btn ld-btn-primary ld-btn-sm"
+                  class="ld-apple-btn ld-apple-btn-primary ld-apple-btn-sm"
                   disabled={openingDm || !newDmName.trim()}
                   onClick={() => void openDmWithUser(newDmName)}
                 >
@@ -606,11 +643,11 @@ export function ChatSheet({
             )}
 
             {/* Sidebar Tabs */}
-            <div class="ld-chat-side-tabs">
-              <div class="ld-seg-inline" style={{ width: '100%' }}>
+            <div class="ld-apple-chat-side-tabs">
+              <div class="ld-apple-seg-inline" style={{ width: '100%' }}>
                 <button
                   type="button"
-                  class={`ld-seg-inline-btn ${sidebarMode === 'my' ? 'is-active' : ''}`}
+                  class={`ld-apple-seg-inline-btn ${sidebarMode === 'my' ? 'is-active' : ''}`}
                   style={{ flex: 1, justifyContent: 'center' }}
                   onClick={() => setSidebarMode('my')}
                 >
@@ -618,7 +655,7 @@ export function ChatSheet({
                 </button>
                 <button
                   type="button"
-                  class={`ld-seg-inline-btn ${sidebarMode === 'browse' ? 'is-active' : ''}`}
+                  class={`ld-apple-seg-inline-btn ${sidebarMode === 'browse' ? 'is-active' : ''}`}
                   style={{ flex: 1, justifyContent: 'center' }}
                   onClick={() => setSidebarMode('browse')}
                 >
@@ -629,7 +666,7 @@ export function ChatSheet({
 
             {/* Channel / DM List */}
             {/* Channel / DM List */}
-            <div class="ld-chat-side-list">
+            <div class="ld-apple-chat-side-list">
               <ChatChannelList
                 mode={sidebarMode}
                 loadingChannels={loadingChannels}
@@ -650,12 +687,12 @@ export function ChatSheet({
           </aside>
 
           {/* ── Right Stage: Active Conversation ── */}
-          <section class="ld-chat-stage">
-            <div class="ld-sheet-header">
-              <div class="ld-sheet-header-left" style={{ minWidth: 0 }}>
+          <section class="ld-apple-chat-stage">
+            <div class="ld-apple-sheet-header">
+              <div class="ld-apple-sheet-header-left" style={{ minWidth: 0 }}>
                 <button
                   type="button"
-                  class="ld-icon-btn ld-chat-mobile-back"
+                  class="ld-apple-icon-btn ld-apple-chat-mobile-back"
                   onClick={() => setMobileShowStage(false)}
                   title="返回会话列表"
                 >
@@ -664,7 +701,7 @@ export function ChatSheet({
                 {activePartner ? (
                   <button
                     type="button"
-                    class="ld-chat-stage-title-btn"
+                    class="ld-apple-chat-stage-title-btn"
                     onClick={() => {
                       onClose();
                       onOpenProfile(activePartner.username);
@@ -672,21 +709,21 @@ export function ChatSheet({
                     title={`查看 @${activePartner.username} 个人主页`}
                   >
                     <img
-                      class="ld-avatar"
+                      class="ld-apple-avatar"
                       src={resolveAvatarUrl(activePartner.avatar_template, 64)}
                       alt={activePartner.username}
                       width={28}
                       height={28}
                     />
                     <div style={{ minWidth: 0 }}>
-                      <div class="ld-chat-stage-name">{activeTitle}</div>
-                      <div class="ld-chat-stage-sub">@{activePartner.username}</div>
+                      <div class="ld-apple-chat-stage-name">{activeTitle}</div>
+                      <div class="ld-apple-chat-stage-sub">@{activePartner.username}</div>
                     </div>
                   </button>
                 ) : activeChannel ? (
-                  <div class="ld-chat-stage-title-btn">
+                  <div class="ld-apple-chat-stage-title-btn">
                     <span
-                      class="ld-chat-ch-badge is-sm"
+                      class="ld-apple-chat-ch-badge is-sm"
                       style={{
                         backgroundColor: activeChannel.category_color
                           ? `#${activeChannel.category_color}22`
@@ -699,8 +736,8 @@ export function ChatSheet({
                       #
                     </span>
                     <div style={{ minWidth: 0 }}>
-                      <div class="ld-chat-stage-name">{activeTitle}</div>
-                      <div class="ld-chat-stage-sub">
+                      <div class="ld-apple-chat-stage-name">{activeTitle}</div>
+                      <div class="ld-apple-chat-stage-sub">
                         {activeChannel.description || `${activeChannel.memberships_count} 位成员`}
                       </div>
                     </div>
@@ -710,11 +747,11 @@ export function ChatSheet({
                 )}
               </div>
 
-              <div class="ld-sheet-header-right">
+              <div class="ld-apple-sheet-header-right">
                 {activeChannel && (
                   <button
                     type="button"
-                    class={`ld-icon-btn ${loadingMessages ? 'is-spinning' : ''}`}
+                    class={`ld-apple-icon-btn ${loadingMessages ? 'is-spinning' : ''}`}
                     onClick={() => {
                       if (!activeChannelId) return;
                       setLoadingMessages(true);
@@ -738,7 +775,7 @@ export function ChatSheet({
                   </button>
                 )}
                 <a
-                  class="ld-icon-btn"
+                  class="ld-apple-icon-btn"
                   href={nativeChatUrl}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -746,14 +783,14 @@ export function ChatSheet({
                 >
                   <IconExternal size={15} />
                 </a>
-                <button type="button" class="ld-icon-btn" onClick={onClose} title="关闭 (Esc)">
+                <button type="button" class="ld-apple-icon-btn" onClick={onClose} title="关闭 (Esc)">
                   <IconClose size={17} />
                 </button>
               </div>
             </div>
 
             {!activeChannel ? (
-              <div class="ld-chat-empty-stage">
+              <div class="ld-apple-chat-empty-stage">
                 <IconMessage size={32} />
                 <div style={{ fontSize: '15px', fontWeight: 600, color: 'var(--ld-text-primary)' }}>
                   选择一个私聊或频道开始聊天
@@ -766,14 +803,14 @@ export function ChatSheet({
               <>
                 <div
                   ref={scrollRef}
-                  class="ld-chat-scroll"
+                  class="ld-apple-chat-scroll"
                   onClick={handleMessageAreaClick}
                 >
                   {canLoadOlder && (
                     <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px' }}>
                       <button
                         type="button"
-                        class="ld-btn ld-btn-secondary ld-btn-sm"
+                        class="ld-apple-btn ld-apple-btn-secondary ld-apple-btn-sm"
                         disabled={loadingOlder}
                         onClick={() => void handleLoadOlder()}
                       >
@@ -784,12 +821,12 @@ export function ChatSheet({
 
                   {loadingMessages && messages.length === 0 ? (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '12px 0' }}>
-                      <div class="ld-skel" style={{ width: '52%', height: '42px', borderRadius: '16px' }} />
-                      <div class="ld-skel" style={{ width: '44%', height: '38px', borderRadius: '16px', alignSelf: 'flex-end' }} />
-                      <div class="ld-skel" style={{ width: '60%', height: '54px', borderRadius: '16px' }} />
+                      <div class="ld-apple-skel" style={{ width: '52%', height: '42px', borderRadius: '16px' }} />
+                      <div class="ld-apple-skel" style={{ width: '44%', height: '38px', borderRadius: '16px', alignSelf: 'flex-end' }} />
+                      <div class="ld-apple-skel" style={{ width: '60%', height: '54px', borderRadius: '16px' }} />
                     </div>
                   ) : messages.length === 0 ? (
-                    <div class="ld-empty" style={{ padding: '48px 16px' }}>
+                    <div class="ld-apple-empty" style={{ padding: '48px 16px' }}>
                       <IconMessage size={26} />
                       <div>还没有消息，打个招呼吧</div>
                     </div>
@@ -815,100 +852,27 @@ export function ChatSheet({
                   )}
                 </div>
 
-                {/* Bottom Chat Composer */}
-                <div class="ld-composer-dock" style={{ padding: '10px 16px 12px' }}>
-                  {replyTo && (
-                    <div class="ld-composer-reply-bar">
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        回复 @{replyTo.user.username}：{stripHtml(replyTo.cooked || replyTo.message).slice(0, 50)}
-                      </span>
-                      <button type="button" onClick={() => setReplyTo(null)}>
-                        <IconClose size={14} />
-                      </button>
-                    </div>
-                  )}
-
-                  {pendingUploads.length > 0 && (
-                    <div class="ld-chat-pending-uploads">
-                      {pendingUploads.map((u) => (
-                        <div key={u.id} class="ld-chat-pending-thumb">
-                          <img src={u.url.startsWith('/') ? siteUrl(u.url) : u.url} alt="" />
-                          <button
-                            type="button"
-                            aria-label="移除图片"
-                            onClick={() =>
-                              setPendingUploads((prev) => prev.filter((x) => x.id !== u.id))
-                            }
-                          >
-                            <IconClose size={11} />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  <div class="ld-composer-box">
-                    <textarea
-                      ref={textareaRef}
-                      class="ld-composer-textarea"
-                      rows={1}
-                      style={{ minHeight: '36px', maxHeight: '140px' }}
-                      placeholder={`发消息给 ${activeTitle}…（Enter 发送，Shift+Enter 换行，支持粘贴图片）`}
-                      value={draft}
-                      onInput={(e) => setDraft((e.target as HTMLTextAreaElement).value)}
-                      onPaste={(e) => {
-                        const files = Array.from(e.clipboardData?.files || []).filter((f) =>
-                          f.type.startsWith('image/')
-                        );
-                        if (files.length > 0) {
-                          e.preventDefault();
-                          void handleUploadImage(files[0]);
-                        }
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
-                          e.preventDefault();
-                          void handleSend();
-                        }
-                      }}
-                    />
-
-                    <div class="ld-composer-bar">
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <input
-                          ref={fileInputRef}
-                          type="file"
-                          accept="image/*"
-                          style={{ display: 'none' }}
-                          onChange={(e) => {
-                            const f = (e.target as HTMLInputElement).files?.[0];
-                            if (f) void handleUploadImage(f);
-                            (e.target as HTMLInputElement).value = '';
-                          }}
-                        />
-                        <button
-                          type="button"
-                          class="ld-btn ld-btn-ghost ld-btn-sm"
-                          disabled={uploading}
-                          onClick={() => fileInputRef.current?.click()}
-                        >
-                          <IconImage size={14} />
-                          {uploading ? '上传中…' : '图片'}
-                        </button>
-                      </div>
-
-                      <button
-                        type="button"
-                        class="ld-btn ld-btn-primary ld-btn-sm"
-                        disabled={sending || (!draft.trim() && pendingUploads.length === 0)}
-                        onClick={() => void handleSend()}
-                      >
-                        <IconSend size={13} />
-                        {sending ? '发送中…' : '发送'}
-                      </button>
-                    </div>
-                  </div>
-                </div>
+                <ChatComposer
+                  activeTitle={activeTitle}
+                  draft={draft}
+                  sending={sending}
+                  uploading={uploading}
+                  emojiOpen={emojiOpen}
+                  replyTo={replyTo}
+                  pendingUploads={pendingUploads}
+                  textareaRef={textareaRef}
+                  fileInputRef={fileInputRef}
+                  onChangeDraft={setDraft}
+                  onToggleEmoji={() => setEmojiOpen((v) => !v)}
+                  onCloseEmoji={() => setEmojiOpen(false)}
+                  onClearReply={() => setReplyTo(null)}
+                  onRemoveUpload={(id) =>
+                    setPendingUploads((prev) => prev.filter((x) => x.id !== id))
+                  }
+                  onUploadFile={(f) => void handleUploadImage(f)}
+                  onSend={() => void handleSend()}
+                  onToast={onToast}
+                />
               </>
             )}
           </section>

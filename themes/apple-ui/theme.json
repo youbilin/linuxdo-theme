@@ -10,8 +10,8 @@
   "dist": "dist/linuxdo-apple-ui.user.js",
   "build": {
     "budget": {
-      "raw": 307200,
-      "gzip": 96256
+      "raw": 419840,
+      "gzip": 122880
     }
   },
   "tags": ["apple-ui", "linuxdo", "discourse", "ceramic-light", "obsidian-dark", "spa-shell", "preact", "typescript"],
@@ -21,6 +21,16 @@
     "storagePrefix": "ld_apple",
     "uploadClientId": "ld-apple-ui",
     "siteOrigin": "https://linux.do",
+    "preset": "glass",
+    "features": ["sites", "search", "reactions", "composer", "stickers", "ecosystem"],
+    "defaults": {
+      "density": "comfortable",
+      "layoutMode": "topbar",
+      "readerMode": "sheet",
+      "motionProfile": "silky",
+      "accentPreset": "theme",
+      "fontScale": "md"
+    },
     "brand": {
       "name": "LINUX DO",
       "logoSmall": "https://cdn3.ldstatic.com/original/4X/c/c/d/ccd8c210609d498cbeb3d5201d4c259348447562.png",
@@ -32,7 +42,8 @@
     },
     "menu": {
       "toggleLabel": "切换 LINUX DO Apple UI / 原版界面"
-    }
+    },
+    "stickerPacks": ["lulu18"]
   },
   "userscript": {
     "namespace": "https://github.com/youbilin/linuxdo-theme",

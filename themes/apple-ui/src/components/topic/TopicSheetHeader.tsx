@@ -63,14 +63,14 @@ export const TopicSheetHeader = memo(function TopicSheetHeader({
   onToast,
 }: TopicSheetHeaderProps) {
   return (
-    <div class="ld-sheet-header">
-      <div class="ld-sheet-header-left">
-        <button type="button" class="ld-icon-btn" onClick={onClose} title="关闭 (Esc)" aria-label="关闭话题">
+    <div class="ld-apple-sheet-header" data-ld-part="sheet-header">
+      <div class="ld-apple-sheet-header-left">
+        <button type="button" class="ld-apple-icon-btn" onClick={onClose} title="关闭 (Esc)" aria-label="关闭话题">
           <IconClose size={17} />
         </button>
         <button
           type="button"
-          class="ld-icon-btn"
+          class="ld-apple-icon-btn"
           disabled={!hasPrev}
           onClick={onPrevTopic}
           title="上一篇 ([)"
@@ -80,7 +80,7 @@ export const TopicSheetHeader = memo(function TopicSheetHeader({
         </button>
         <button
           type="button"
-          class="ld-icon-btn"
+          class="ld-apple-icon-btn"
           disabled={!hasNext}
           onClick={onNextTopic}
           title="下一篇 (])"
@@ -91,16 +91,16 @@ export const TopicSheetHeader = memo(function TopicSheetHeader({
       </div>
 
       <div
-        class={`ld-sheet-header-title ${stickyTitle ? 'is-visible' : ''}`}
+        class={`ld-apple-sheet-header-title ${stickyTitle ? 'is-visible' : ''}`}
         aria-hidden={!stickyTitle}
       >
         {detail?.title || ''}
       </div>
 
-      <div class="ld-sheet-header-right">
+      <div class="ld-apple-sheet-header-right">
         <button
           type="button"
-          class={`ld-icon-btn ${searchOpen ? 'is-active' : ''}`}
+          class={`ld-apple-icon-btn ${searchOpen ? 'is-active' : ''}`}
           onClick={onToggleSearch}
           title="帖内搜索或跳转楼层 (F)"
           aria-label="帖内搜索"
@@ -109,7 +109,7 @@ export const TopicSheetHeader = memo(function TopicSheetHeader({
         </button>
         <button
           type="button"
-          class={`ld-chip-btn ${onlyOp ? 'is-active' : ''}`}
+          class={`ld-apple-chip-btn ${onlyOp ? 'is-active' : ''}`}
           onClick={onToggleOnlyOp}
           title="只看楼主发言"
         >
@@ -118,7 +118,7 @@ export const TopicSheetHeader = memo(function TopicSheetHeader({
         {opPost && (
           <button
             type="button"
-            class={`ld-icon-btn ${opPost.bookmarked ? 'is-active' : ''}`}
+            class={`ld-apple-icon-btn ${opPost.bookmarked ? 'is-active' : ''}`}
             onClick={() => onToggleBookmark(opPost)}
             title={opPost.bookmarked ? '取消书签' : '收藏到书签'}
             aria-label={opPost.bookmarked ? '取消书签' : '收藏到书签'}
@@ -129,7 +129,7 @@ export const TopicSheetHeader = memo(function TopicSheetHeader({
         {detail && (
           <button
             type="button"
-            class="ld-icon-btn"
+            class="ld-apple-icon-btn"
             onClick={() => {
               const md = buildTopicMarkdown(detail, posts, settings.defaultMdExportMode, category);
               downloadMarkdown(detail.title, md);
@@ -143,7 +143,7 @@ export const TopicSheetHeader = memo(function TopicSheetHeader({
         )}
         <button
           type="button"
-          class={`ld-icon-btn ${settings.topicSheetExpanded ? 'is-active' : ''}`}
+          class={`ld-apple-icon-btn ${settings.topicSheetExpanded ? 'is-active' : ''}`}
           onClick={onToggleExpand}
           title="切换阅读宽幅 (W)"
           aria-label="切换阅读宽幅"
@@ -152,7 +152,7 @@ export const TopicSheetHeader = memo(function TopicSheetHeader({
         </button>
         {detail && (
           <a
-            class="ld-icon-btn"
+            class="ld-apple-icon-btn"
             href={`/t/${detail.slug}/${detail.id}`}
             target="_blank"
             rel="noopener noreferrer"
@@ -164,7 +164,7 @@ export const TopicSheetHeader = memo(function TopicSheetHeader({
         )}
       </div>
 
-      <div ref={progressRef} class="ld-progress-line" />
+      <div ref={progressRef} class="ld-apple-progress-line" />
     </div>
   );
 });
@@ -191,11 +191,11 @@ export const InPostSearch = memo(function InPostSearch({
   if (!open) return null;
   const match = FLOOR_RE.exec(term.trim());
   return (
-    <div class="ld-inpost-search">
+    <div class="ld-apple-inpost-search">
       <IconSearch size={14} />
       <input
         ref={inputRef}
-        class="ld-input"
+        class="ld-apple-input"
         style={{ flex: 1, height: '30px' }}
         placeholder="输入关键词筛选楼层，或输入 #楼层号（如 #25）回车直达…"
         aria-label="帖内搜索或楼层跳转"
@@ -211,7 +211,7 @@ export const InPostSearch = memo(function InPostSearch({
       {match && (
         <button
           type="button"
-          class="ld-btn ld-btn-primary ld-btn-sm"
+          class="ld-apple-btn ld-apple-btn-primary ld-apple-btn-sm"
           onClick={() => onJump(parseInt(match[1], 10))}
         >
           跳转
@@ -219,7 +219,7 @@ export const InPostSearch = memo(function InPostSearch({
       )}
       <button
         type="button"
-        class="ld-icon-btn"
+        class="ld-apple-icon-btn"
         style={{ width: '28px', height: '28px' }}
         onClick={onClose}
         aria-label="关闭帖内搜索"

@@ -63,12 +63,21 @@ export function Spotlight({
   const [searching, setSearching] = useState(false);
   const [activeIdx, setActiveIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
 
   const catMap = useMemo(() => {
     const m = new Map<number, LdCategory>();
     for (const c of categories) m.set(c.id, c);
     return m;
   }, [categories]);
+
+  const visibleSites = useMemo(
+    () =>
+      sitePrefs
+        ? resolveSiteCatalog(sitePrefs, getThemeRuntime().extraSites).filter((s) => !s.hidden)
+        : [],
+    [sitePrefs]
+  );
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -142,10 +151,7 @@ export function Spotlight({
     }
 
     // Matching official sub-sites & custom jumps
-    if (sitePrefs) {
-      const visibleSites = resolveSiteCatalog(sitePrefs, getThemeRuntime().extraSites).filter(
-        (s) => !s.hidden
-      );
+    if (visibleSites.length > 0) {
       for (const s of filterSiteCatalog(visibleSites, q).slice(0, 5)) {
         out.push({
           key: `site:${s.id}`,
@@ -247,11 +253,16 @@ export function Spotlight({
     }
 
     return out;
-  }, [query, history, categories, loadedTopics, remote, catMap, sitePrefs, onNavigateRoute, onClose, onOpenTopic, onSelectCategory, onOpenProfile, onSelectTag]);
+  }, [query, history, categories, loadedTopics, remote, catMap, visibleSites, onNavigateRoute, onClose, onOpenTopic, onSelectCategory, onOpenProfile, onSelectTag]);
 
   useEffect(() => {
     setActiveIdx(0);
   }, [items.length, query]);
+
+  useEffect(() => {
+    const el = bodyRef.current?.querySelector<HTMLElement>('.ld-apple-menu-item.is-active');
+    el?.scrollIntoView({ block: 'nearest' });
+  }, [activeIdx]);
 
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'ArrowDown') {
@@ -295,7 +306,7 @@ export function Spotlight({
           </button>
         </div>
 
-        <div class="ld-apple-spotlight-body">
+        <div ref={bodyRef} class="ld-apple-spotlight-body">
           {!query && history.length > 0 && (
             <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '0 8px' }}>
               <button

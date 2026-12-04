@@ -4,13 +4,16 @@ import type {
   LdCurrentUser,
   LdFeedKind,
   LdPostItem,
-  LdSiteCapabilities,
   LdTopicDetail,
   LdTopicListItem,
   LdTopPeriod,
 } from '../types/discourse';
 import { normalizeTags } from '../utils/format';
-import { normalizePost as normalizePostWithCaps, normalizeTopicList } from './discourse-normalizers';
+import {
+  normalizeAcceptedAnswers,
+  normalizePost as normalizePostWithCaps,
+  normalizeTopicList,
+} from './discourse-normalizers';
 import {
   cacheGet,
   cacheGetStale,
@@ -26,15 +29,32 @@ import {
   requestJson,
 } from './http';
 import {
+  consumePreloadedTopicList,
   readPreloaded,
   readPreloadedSite,
-  readPreloadedSiteSettings,
-  settingBoolean,
-  settingList,
-  settingNumber,
-  settingString,
 } from './preloaded';
-import { createPostsApi, type LdCreateReplyResult, type LdPostReactionPatch, type LdTopicSummaryResult } from './discourse-posts-api';
+import { getSiteCapabilities, invalidateSiteCapabilities } from './site-capabilities';
+import {
+  apiAcceptSolution,
+  apiCreateBookmark,
+  apiCreateBoost,
+  apiCreateReply,
+  apiCreateTopic,
+  apiDeleteBookmark,
+  apiDeleteBoost,
+  apiDeleteServerDraft,
+  apiEditPost,
+  apiFetchServerDraft,
+  apiSaveServerDraft,
+  apiSendTimings,
+  apiToggleReaction,
+  apiUnacceptSolution,
+  apiUploadImage,
+  fetchTopicSummary,
+  type LdCreateReplyResult,
+  type LdPostReactionPatch,
+  type LdTopicSummaryResult,
+} from './discourse-posts-api';
 import {
   apiMarkNotificationsRead,
   fetchNotifications,
@@ -45,14 +65,32 @@ import {
   searchTags,
 } from './discourse-users-api';
 
-// Public re-exports keep existing theme imports working while domain logic lives
-// in modular services under `shared/services/`.
+// Public re-exports keep existing theme imports working while allowing full
+// ES-module tree-shaking per theme.
 export {
   configureCacheMode,
   invalidateCache,
   DiscourseApiError,
   getCsrfToken,
   isAbortError,
+  getSiteCapabilities,
+  invalidateSiteCapabilities,
+  apiToggleReaction,
+  apiCreateBoost,
+  apiDeleteBoost,
+  apiCreateBookmark,
+  apiDeleteBookmark,
+  apiAcceptSolution,
+  apiUnacceptSolution,
+  apiCreateReply,
+  apiCreateTopic,
+  apiEditPost,
+  apiUploadImage,
+  apiSendTimings,
+  fetchTopicSummary,
+  apiFetchServerDraft,
+  apiSaveServerDraft,
+  apiDeleteServerDraft,
   apiMarkNotificationsRead,
   fetchNotifications,
   fetchPrivateMessages,
@@ -71,71 +109,9 @@ function fetchJson<T>(url: string, opts?: { signal?: AbortSignal }): Promise<T> 
   return requestJson<T>(url, { signal: opts?.signal });
 }
 
-// ── Live Discourse Site Capabilities (from #data-preloaded siteSettings) ─────
-const DEFAULT_CAPABILITIES: LdSiteCapabilities = {
-  reactionsEnabled: true,
-  mainReactionId: 'heart',
-  enabledReactions: ['+1', 'clap', 'laughing', 'open_mouth', 'confetti_ball', 'hugs'],
-  boostsEnabled: true,
-  boostsMaxPerPost: 50,
-  minPostLength: 16,
-  minFirstPostLength: 20,
-  minPmPostLength: 3,
-  maxPostLength: 64000,
-};
-
-let cachedCapabilities: LdSiteCapabilities | null = null;
-
-export function invalidateSiteCapabilities(): void {
-  cachedCapabilities = null;
-}
-
-export function getSiteCapabilities(): LdSiteCapabilities {
-  if (cachedCapabilities) return cachedCapabilities;
-  const ss = readPreloadedSiteSettings();
-  if (ss) {
-    const mainRaw = settingString(ss, 'discourse_reactions_reaction_for_like', 'heart').replace(/-/g, '');
-    const enabledRaw = settingList(ss, 'discourse_reactions_enabled_reactions');
-    cachedCapabilities = {
-      reactionsEnabled: settingBoolean(ss, 'discourse_reactions_enabled', true),
-      mainReactionId: mainRaw || 'heart',
-      enabledReactions:
-        enabledRaw.length > 0 ? enabledRaw : DEFAULT_CAPABILITIES.enabledReactions,
-      boostsEnabled: settingBoolean(ss, 'discourse_boosts_enabled', true),
-      boostsMaxPerPost: settingNumber(ss, 'discourse_boosts_max_per_post', 50),
-      allowAnyEmoji: settingBoolean(ss, 'discourse_reactions_allow_any_emoji', false),
-      defaultEmojiReactions: settingList(ss, 'default_emoji_reactions'),
-      minPostLength: settingNumber(ss, 'min_post_length', 16),
-      minFirstPostLength: settingNumber(ss, 'min_first_post_length', 20),
-      minPmPostLength: settingNumber(ss, 'min_personal_message_post_length', 3),
-      maxPostLength: settingNumber(ss, 'max_post_length', 64000),
-    };
-    return cachedCapabilities;
-  }
-  return DEFAULT_CAPABILITIES;
-}
-
 function normalizePost(p: Record<string, unknown>): LdPostItem {
   return normalizePostWithCaps(p, getSiteCapabilities());
 }
-
-const postsApi = createPostsApi(getSiteCapabilities);
-export const {
-  apiToggleReaction,
-  apiCreateBoost,
-  apiDeleteBoost,
-  apiCreateBookmark,
-  apiDeleteBookmark,
-  apiCreateReply,
-  apiCreateTopic,
-  apiEditPost,
-  apiUploadImage,
-  apiSendTimings,
-  fetchTopicSummary,
-  apiFetchServerDraft,
-  apiSaveServerDraft,
-  apiDeleteServerDraft,
-} = postsApi;
 
 // ── Session & Categories (with Preloaded + localStorage SWR persistence) ─────
 let sessionCache: { user: LdCurrentUser | null; at: number } | null = null;
@@ -373,7 +349,8 @@ export function peekFeedCache(
     const filter = typeof inner.filter === 'string' ? inner.filter : '';
     if (rawTopics.length > 0 && matchesPreloadedFilter(filter, kind, opts)) {
       preloadedFeedConsumed = true;
-      const parsed = normalizeTopicList(pre as Record<string, unknown>);
+      const consumed = consumePreloadedTopicList() || pre;
+      const parsed = normalizeTopicList(consumed as Record<string, unknown>);
       cacheSet(key, parsed);
       return { value: parsed, fresh: true, source: 'preloaded' };
     }
@@ -460,6 +437,15 @@ export async function fetchTopicDetail(
     const rawPosts = Array.isArray(ps.posts) ? (ps.posts as Array<Record<string, unknown>>) : [];
     const details = (raw.details || {}) as Record<string, unknown>;
 
+    const posts = rawPosts.map(normalizePost);
+    const acceptedAnswers = normalizeAcceptedAnswers(raw, posts);
+    if (acceptedAnswers.length > 0) {
+      const solvedFloors = new Set(acceptedAnswers.map((a) => a.post_number));
+      for (const p of posts) {
+        if (solvedFloors.has(p.post_number)) p.accepted_answer = true;
+      }
+    }
+
     const detail: LdTopicDetail = {
       id: Number(raw.id || topicId),
       title: String(raw.title || ''),
@@ -480,8 +466,10 @@ export async function fetchTopicDetail(
       archetype: typeof raw.archetype === 'string' ? raw.archetype : undefined,
       has_summary: Boolean(raw.has_summary || raw.summarizable),
       summarizable: Boolean(raw.summarizable),
+      has_accepted_answer: Boolean(raw.has_accepted_answer || acceptedAnswers.length > 0),
+      accepted_answers: acceptedAnswers,
       stream,
-      posts: rawPosts.map(normalizePost),
+      posts,
       can_create_post: details.can_create_post !== false && raw.can_create_post !== false,
       bookmarked: Boolean(raw.bookmarked),
       participants: Array.isArray(details.participants)

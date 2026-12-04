@@ -17,6 +17,7 @@
   --ld-paper-reader-danger: #c0261a;
   --ld-paper-reader-danger-fill: #c0261a;
   --ld-paper-reader-success: #1a7d33;
+  --ld-paper-reader-warning: #a35a00;
   --ld-paper-reader-radius: 12px;
   color-scheme: light;
 
@@ -59,6 +60,7 @@
   --ld-paper-reader-danger: #ff6961;
   --ld-paper-reader-danger-fill: #c92a22;
   --ld-paper-reader-success: #4ade80;
+  --ld-paper-reader-warning: #ffb340;
   color-scheme: dark;
 }
 

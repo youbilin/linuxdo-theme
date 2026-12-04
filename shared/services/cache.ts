@@ -38,13 +38,14 @@ export function getCacheBudget(): CacheBudget {
   return { maxEntries: maxCacheEntries, maxBytes: maxCacheBytes, defaultTtlMs };
 }
 
-function estimateBytes(value: unknown): number {
+function estimateBytes(value: unknown, depth = 0): number {
   if (value == null) return 64;
   if (typeof value === 'string') return value.length * 2;
   if (typeof value === 'number' || typeof value === 'boolean') return 8;
+  if (depth >= 6) return 128;
   if (Array.isArray(value)) {
     let sum = 64;
-    for (const item of value) sum += estimateBytes(item);
+    for (let i = 0; i < value.length; i += 1) sum += estimateBytes(value[i], depth + 1);
     return sum;
   }
   if (typeof value === 'object') {
@@ -60,7 +61,11 @@ function estimateBytes(value: unknown): number {
       return (o.topics as unknown[]).length * 768 + 512;
     }
     let sum = 64;
-    for (const v of Object.values(o)) sum += estimateBytes(v);
+    for (const key in o) {
+      if (Object.prototype.hasOwnProperty.call(o, key)) {
+        sum += key.length * 2 + estimateBytes(o[key], depth + 1);
+      }
+    }
     return sum;
   }
   return 512;
@@ -70,7 +75,7 @@ function evictCache(): void {
   const now = Date.now();
   for (const [key, entry] of cacheMap) {
     if (entry.staleUntil <= now) {
-      totalCacheBytes -= entry.bytes;
+      totalCacheBytes = Math.max(0, totalCacheBytes - entry.bytes);
       cacheMap.delete(key);
     }
   }
@@ -78,7 +83,7 @@ function evictCache(): void {
     const first = cacheMap.keys().next().value;
     if (first === undefined) break;
     const entry = cacheMap.get(first);
-    if (entry) totalCacheBytes -= entry.bytes;
+    if (entry) totalCacheBytes = Math.max(0, totalCacheBytes - entry.bytes);
     cacheMap.delete(first);
   }
 }
@@ -89,7 +94,7 @@ export function cacheGet<T>(key: string): T | null {
   const now = Date.now();
   if (entry.expiresAt <= now) {
     if (entry.staleUntil <= now) {
-      totalCacheBytes -= entry.bytes;
+      totalCacheBytes = Math.max(0, totalCacheBytes - entry.bytes);
       cacheMap.delete(key);
     }
     return null;
@@ -110,7 +115,7 @@ export function cacheGetStale<T>(key: string): { value: T; fresh: boolean } | nu
   if (!entry) return null;
   const now = Date.now();
   if (entry.staleUntil <= now) {
-    totalCacheBytes -= entry.bytes;
+    totalCacheBytes = Math.max(0, totalCacheBytes - entry.bytes);
     cacheMap.delete(key);
     return null;
   }
@@ -125,7 +130,7 @@ export function cacheSet(key: string, value: unknown, ttlMs = defaultTtlMs): voi
   if (bytes > maxCacheBytes * 0.45) return;
   const old = cacheMap.get(key);
   if (old) {
-    totalCacheBytes -= old.bytes;
+    totalCacheBytes = Math.max(0, totalCacheBytes - old.bytes);
     cacheMap.delete(key);
   }
   const now = Date.now();
@@ -142,7 +147,7 @@ export function cacheSet(key: string, value: unknown, ttlMs = defaultTtlMs): voi
 export function cacheDelete(key: string): void {
   const entry = cacheMap.get(key);
   if (!entry) return;
-  totalCacheBytes -= entry.bytes;
+  totalCacheBytes = Math.max(0, totalCacheBytes - entry.bytes);
   cacheMap.delete(key);
 }
 
@@ -154,13 +159,13 @@ export function invalidateCache(prefix?: string): void {
   }
   for (const [key, entry] of cacheMap) {
     if (key.startsWith(prefix)) {
-      totalCacheBytes -= entry.bytes;
+      totalCacheBytes = Math.max(0, totalCacheBytes - entry.bytes);
       cacheMap.delete(key);
     }
   }
 }
 
-/** Read-through cache with request coalescing; `loader` only runs on a miss. */
+/** Read-through cache with request coalescing; `loader` & `cacheSet` only run once per miss. */
 export async function cachedFetch<T>(
   key: string,
   ttlMs: number,
@@ -168,9 +173,11 @@ export async function cachedFetch<T>(
 ): Promise<T> {
   const hit = cacheGet<T>(key);
   if (hit !== null) return hit;
-  const value = await withDedupe(key, loader);
-  cacheSet(key, value, ttlMs);
-  return value;
+  return withDedupe(key, async () => {
+    const value = await loader();
+    cacheSet(key, value, ttlMs);
+    return value;
+  });
 }
 
 export function cacheStats(): { entries: number; bytes: number } {

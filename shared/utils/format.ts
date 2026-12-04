@@ -7,19 +7,6 @@ export { escapeHtml, stripHtml, truncateText } from './html';
 export const LD_OFFICIAL_LOGO_SMALL = DEFAULT_LOGO_SMALL;
 export const LD_OFFICIAL_LOGO_FULL = DEFAULT_LOGO_FULL;
 
-export const REACTION_LIST: Array<{ id: string; emoji: string; label: string }> = [
-  { id: 'heart', emoji: '❤️', label: '赞' },
-  { id: '+1', emoji: '👍', label: '支持' },
-  { id: 'clap', emoji: '👏', label: '鼓掌' },
-  { id: 'laughing', emoji: '😆', label: '大笑' },
-  { id: 'open_mouth', emoji: '😮', label: '惊讶' },
-  { id: 'confetti_ball', emoji: '🎊', label: '庆祝' },
-  { id: 'hugs', emoji: '🤗', label: '拥抱' },
-  { id: 'tada', emoji: '🎉', label: '太棒了' },
-  { id: 'thinking', emoji: '🤔', label: '思考' },
-  { id: 'rocket', emoji: '🚀', label: '起飞' },
-];
-
 const REACTION_EMOJI_MAP: Record<string, string> = {
   heart: '❤️',
   '+1': '👍',
@@ -88,6 +75,10 @@ const REACTION_LABEL_MAP: Record<string, string> = {
   partying_face: '狂欢',
   star_struck: '崇拜',
 };
+
+export const REACTION_LIST: Array<{ id: string; emoji: string; label: string }> = [
+  'heart', '+1', 'clap', 'laughing', 'open_mouth', 'confetti_ball', 'hugs', 'tada', 'thinking', 'rocket',
+].map((id) => ({ id, emoji: REACTION_EMOJI_MAP[id], label: REACTION_LABEL_MAP[id] }));
 
 export function getReactionEmoji(id: string): string {
   // Custom emoji win: the site uploads `tieba_087` / `bili_057` as images, and a
@@ -261,8 +252,12 @@ export function formatNotificationDesc(type: number, data: Record<string, unknow
       return '认可了你的帖子';
     case 24:
       return '书签提醒';
-    case 25:
-      return `回应了你的帖子 ${getReactionEmoji(String(data.reaction_icon || 'heart'))}`;
+    case 25: {
+      const iconId = String(data.reaction_icon || 'heart');
+      const glyph = getReactionEmoji(iconId);
+      const display = isImageReaction(glyph) ? `「${getReactionLabel(iconId)}」` : glyph;
+      return `回应了你的帖子 ${display}`;
+    }
     case 29:
     case 30:
       return '在聊天频道发来消息';

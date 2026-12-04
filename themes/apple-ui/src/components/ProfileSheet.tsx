@@ -42,19 +42,39 @@ export function ProfileSheet({
   const [loadingList, setLoadingList] = useState(false);
 
   useEffect(() => {
+    let alive = true;
     setLoading(true);
     void fetchUserProfile(username)
-      .then((p) => setProfile(p))
-      .catch(() => setProfile(null))
-      .finally(() => setLoading(false));
+      .then((p) => {
+        if (alive) setProfile(p);
+      })
+      .catch(() => {
+        if (alive) setProfile(null);
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
   }, [username]);
 
   useEffect(() => {
+    let alive = true;
     setLoadingList(true);
     void fetchUserActions(username, tab === 'topics' ? 4 : 5)
-      .then((list) => setActions(list))
-      .catch(() => setActions([]))
-      .finally(() => setLoadingList(false));
+      .then((list) => {
+        if (alive) setActions(list);
+      })
+      .catch(() => {
+        if (alive) setActions([]);
+      })
+      .finally(() => {
+        if (alive) setLoadingList(false);
+      });
+    return () => {
+      alive = false;
+    };
   }, [username, tab]);
 
   const tl = profile ? formatTrustLevel(profile.trust_level) : null;
@@ -172,14 +192,7 @@ export function ProfileSheet({
               )}
 
               {profile.summary && (
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(4, 1fr)',
-                    gap: '8px',
-                    marginBottom: '18px',
-                  }}
-                >
+                <div class="ld-apple-profile-stats">
                   <div class="ld-apple-mini-stat">
                     <strong class="ld-apple-num">{profile.summary.days_visited}</strong>
                     <span>访问天数</span>

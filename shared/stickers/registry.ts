@@ -133,6 +133,12 @@ function hydrateBuiltinPack(spec: BuiltinStickerPackSpec): LdEmojiPack {
     'https://raw.githubusercontent.com/youbilin/linuxdo-theme/main/assets/stickers'
   ).replace(/\/+$/, '');
 
+  const resolveSpecUrl = (raw?: string): string => {
+    if (!raw) return '';
+    if (/^https?:\/\//i.test(raw)) return raw;
+    return spec.urlBase ? `${spec.urlBase}${raw}` : raw;
+  };
+
   const size = spec.displaySize || 120;
   const items: LdEmojiEntry[] = spec.files.map((entry, idx) => {
     const file = typeof entry === 'string' ? entry : entry[0];
@@ -140,7 +146,7 @@ function hydrateBuiltinPack(spec: BuiltinStickerPackSpec): LdEmojiPack {
       typeof entry === 'string'
         ? `${spec.name}-${String(idx + 1).padStart(2, '0')}`
         : entry[3] || `${spec.name}-${String(idx + 1).padStart(2, '0')}`;
-    const hosted = spec.urls?.[idx] || '';
+    const hosted = resolveSpecUrl(spec.urls?.[idx]);
     const mirrors = expandMirrorUrls(
       `${primaryBase}/${spec.id}/${file}`,
       `${fallbackBase}/${spec.id}/${file}`,
@@ -171,7 +177,7 @@ function hydrateBuiltinPack(spec: BuiltinStickerPackSpec): LdEmojiPack {
     ? expandMirrorUrls(
         `${primaryBase}/${spec.id}/${coverFile}`,
         `${fallbackBase}/${spec.id}/${coverFile}`,
-        spec.coverUrl || spec.urls?.[0]
+        resolveSpecUrl(spec.coverUrl || spec.urls?.[0])
       )
     : [];
   return {

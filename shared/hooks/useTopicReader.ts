@@ -225,6 +225,16 @@ export function useTopicReader(options: TopicReaderControllerOptions): TopicRead
           onErrorRef.current?.(`无法定位 #${floorNumber}，该楼层可能已被删除`, 'warning');
           return null;
         }
+        setDetail((prev) =>
+          prev && prev.id === page.id
+            ? {
+                ...prev,
+                posts_count: Math.max(prev.posts_count, page.posts_count),
+                highest_post_number: Math.max(prev.highest_post_number, page.highest_post_number),
+                stream: page.stream.length >= prev.stream.length ? page.stream : prev.stream,
+              }
+            : prev
+        );
         mergePosts(page.posts);
         // Land on the exact floor when present, otherwise the nearest returned post.
         const hit = page.posts.reduce<LdPostItem | null>((best, p) => {
@@ -288,6 +298,16 @@ export function useTopicReader(options: TopicReaderControllerOptions): TopicRead
         onErrorRef.current?.('末尾楼层加载失败，请稍后重试', 'error');
         return null;
       }
+      setDetail((prev) =>
+        prev && prev.id === tail.id
+          ? {
+              ...prev,
+              posts_count: Math.max(prev.posts_count, tail.posts_count),
+              highest_post_number: Math.max(prev.highest_post_number, tail.highest_post_number),
+              stream: tail.stream.length >= prev.stream.length ? tail.stream : prev.stream,
+            }
+          : prev
+      );
       mergePosts(tail.posts);
       // Report the highest floor actually returned so deleted trailing floors
       // never point scrollToFloor() at a non-existent DOM node.

@@ -7,7 +7,7 @@
  *   npm run build -- --theme=apple-ui
  *   npm run build -- apple-ui
  */
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -25,23 +25,58 @@ if (themes.length === 0) {
   process.exit(1);
 }
 
-function run(task, theme) {
-  const childArgs = [runTheme, task, theme.id];
-  if (skipTypecheck && task === 'build') childArgs.push('--skip-typecheck');
-  const result = spawnSync(process.execPath, childArgs, { cwd: repoRoot, stdio: 'inherit' });
-  if (result.error) {
-    console.error(`[build-all] ${theme.id}: ${result.error.message}`);
-    return 1;
-  }
-  return result.status ?? 1;
+function buildArgs(theme) {
+  const childArgs = [runTheme, 'build', theme.id];
+  if (skipTypecheck) childArgs.push('--skip-typecheck');
+  return childArgs;
 }
+
+function runAsync(theme) {
+  return new Promise((resolveRun) => {
+    const start = Date.now();
+    const child = spawn(process.execPath, buildArgs(theme), {
+      cwd: repoRoot,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let output = '';
+    child.stdout.on('data', (chunk) => {
+      output += chunk;
+    });
+    child.stderr.on('data', (chunk) => {
+      output += chunk;
+    });
+    child.on('error', (err) => {
+      resolveRun({ theme, status: 1, output: err.message, ms: Date.now() - start });
+    });
+    child.on('close', (code) => {
+      resolveRun({ theme, status: code ?? 1, output: output.trim(), ms: Date.now() - start });
+    });
+  });
+}
+
+const outcomes =
+  themes.length === 1
+    ? (() => {
+        const theme = themes[0];
+        const start = Date.now();
+        console.log(`\n[build-all] ▶ ${theme.id} v${theme.version}`);
+        const res = spawnSync(process.execPath, buildArgs(theme), {
+          cwd: repoRoot,
+          stdio: 'inherit',
+        });
+        const status = res.error ? 1 : (res.status ?? 1);
+        return [{ theme, status, output: '', ms: Date.now() - start }];
+      })()
+    : await Promise.all(themes.map(runAsync));
 
 const results = [];
 let failed = false;
 
-for (const theme of themes) {
-  console.log(`\n[build-all] ▶ ${theme.id} v${theme.version}`);
-  const status = run('build', theme);
+for (const { theme, status, output, ms } of outcomes) {
+  if (themes.length > 1) {
+    console.log(`\n[build-all] ▶ ${theme.id} v${theme.version} (${ms}ms)`);
+    if (output) console.log(output);
+  }
   if (status !== 0) {
     failed = true;
     results.push({ theme: theme.id, status: 'BUILD FAILED' });

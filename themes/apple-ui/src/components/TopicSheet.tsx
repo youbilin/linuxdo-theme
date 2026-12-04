@@ -1,3 +1,4 @@
+import { memo } from '@ld-shared/utils/memo';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type {
   LdCategory,
@@ -14,6 +15,7 @@ import {
   type LdTopicSummaryResult,
 } from '@ld-shared/services/discourse-api';
 import { useSiteCapabilities } from '@ld-shared/hooks/useSiteCapabilities';
+import { getThemeRuntime } from '@ld-shared/theme/runtime';
 import { formatCompactCount, stripHtml } from '@ld-shared/utils/format';
 import { buildTopicMarkdown, downloadMarkdown } from '@ld-shared/utils/export-md';
 import { useFocusTrap } from '@ld-shared/hooks/useFocusTrap';
@@ -22,10 +24,12 @@ import { TopicSheetHeader, InPostSearch } from './topic/TopicSheetHeader';
 import { JumpBar } from './topic/JumpBar';
 import { ReaderTail } from './topic/ReaderTail';
 import { ReaderState } from './topic/ReaderState';
+import { SolutionBox } from './topic/SolutionBox';
 import { usePostActions } from './topic/usePostActions';
 import { useReaderJump, useReaderPaging } from './topic/useReaderJump';
 import { TopicPostCard } from './TopicPostCard';
 import { ReplyDock, type ReplyTarget } from './ReplyDock';
+import { IconCheck } from './Icons';
 
 interface TopicSheetProps {
   topicId: number | null;
@@ -48,7 +52,18 @@ interface TopicSheetProps {
   onToast: (text: string, tone?: 'default' | 'success' | 'error' | 'warning') => void;
 }
 
-export function TopicSheet({
+function isSameSiteHref(href: string): boolean {
+  if (href.startsWith('/') && !href.startsWith('//')) return true;
+  try {
+    const parsed = new URL(href, location.origin);
+    const configuredOrigin = new URL(getThemeRuntime().siteOrigin).origin;
+    return parsed.origin === location.origin || parsed.origin === configuredOrigin;
+  } catch {
+    return false;
+  }
+}
+
+export const TopicSheet = memo(function TopicSheet({
   topicId,
   initialPostNumber,
   user,
@@ -127,11 +142,38 @@ export function TopicSheet({
 
   const { capabilities } = useSiteCapabilities();
 
+  const handleSolutionChanged = useCallback(
+    (post: LdPostItem, accepted: boolean) => {
+      setDetail((prev) => {
+        if (!prev || prev.id !== post.topic_id) return prev;
+        const nextAnswers = accepted
+          ? [
+              {
+                post_number: post.post_number,
+                username: post.username,
+                name: post.name,
+                excerpt: post.cooked,
+                accepter_username: user?.username,
+                accepter_name: user?.name,
+              },
+            ]
+          : (prev.accepted_answers || []).filter((a) => a.post_number !== post.post_number);
+        return {
+          ...prev,
+          has_accepted_answer: nextAnswers.length > 0,
+          accepted_answers: nextAnswers,
+        };
+      });
+    },
+    [user?.username, user?.name]
+  );
+
   const actions = usePostActions({
     user,
     topicArchived: Boolean(detail?.archived),
     capabilities,
     setPosts,
+    onSolutionChanged: handleSolutionChanged,
     onToast,
   });
   const { resetPostActions, closePopovers, hasOpenPopover } = actions;
@@ -189,6 +231,9 @@ export function TopicSheet({
             const el = bodyRef.current?.querySelector(`[data-post-number="${initialPostNumber}"]`);
             el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
           });
+          later(2800, () => {
+            setHighlightedFloor((cur) => (cur === initialPostNumber ? null : cur));
+          });
         } else if (scrollRef.current) {
           scrollRef.current.scrollTop = 0;
         }
@@ -229,18 +274,31 @@ export function TopicSheet({
     return () => window.clearTimeout(timer);
   }, [detail?.id, posts.length, user, settings.syncReadTimings]);
 
-  // Capture-phase Escape + F/S shortcuts for open TopicSheet
+  const detailRef = useRef(detail);
+  detailRef.current = detail;
+  const postsRef = useRef(posts);
+  postsRef.current = posts;
+  const exportModeRef = useRef(settings.defaultMdExportMode);
+  exportModeRef.current = settings.defaultMdExportMode;
+  const categoryMapRef = useRef(categoryMap);
+  categoryMapRef.current = categoryMap;
+  const hasOpenPopoverRef = useRef(hasOpenPopover);
+  hasOpenPopoverRef.current = hasOpenPopover;
+  const searchOpenRef = useRef(searchOpen);
+  searchOpenRef.current = searchOpen;
+
+  // Capture-phase Escape + F/S shortcuts for open TopicSheet (stable listener, zero churn)
   useEffect(() => {
     if (!topicId) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (hasOpenPopover) {
+        if (hasOpenPopoverRef.current) {
           e.preventDefault();
           e.stopImmediatePropagation();
           closePopovers();
           return;
         }
-        if (searchOpen) {
+        if (searchOpenRef.current) {
           e.preventDefault();
           e.stopImmediatePropagation();
           setSearchOpen(false);
@@ -250,8 +308,9 @@ export function TopicSheet({
         return;
       }
 
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === 'f' || e.key === 'F') {
         e.preventDefault();
@@ -259,32 +318,22 @@ export function TopicSheet({
         later(40, () => searchInputRef.current?.focus());
       } else if (e.key === 's' || e.key === 'S') {
         e.preventDefault();
-        if (detail) {
+        const curDetail = detailRef.current;
+        if (curDetail) {
           const md = buildTopicMarkdown(
-            detail,
-            posts,
-            settings.defaultMdExportMode,
-            categoryMap.get(detail.category_id)
+            curDetail,
+            postsRef.current,
+            exportModeRef.current,
+            categoryMapRef.current.get(curDetail.category_id)
           );
-          downloadMarkdown(detail.title, md);
+          downloadMarkdown(curDetail.title, md);
           onToast('已导出 Markdown 文件', 'success');
         }
       }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [
-    topicId,
-    detail,
-    posts,
-    hasOpenPopover,
-    closePopovers,
-    searchOpen,
-    settings.defaultMdExportMode,
-    categoryMap,
-    onToast,
-    later,
-  ]);
+  }, [topicId, closePopovers, onToast, later]);
 
   const opUsername = useMemo(
     () => posts.find((p) => p.post_number === 1)?.username || posts[0]?.username || '',
@@ -346,7 +395,6 @@ export function TopicSheet({
   }, [detail, posts]);
 
   const suppressAutoLoadUntilRef = useRef(0);
-  const stickToBottomRef = useRef(false);
   const autoLoadRef = useRef<(() => void) | null>(null);
   const autoLoadLatchRef = useRef(false);
   const lastAutoLoadAtRef = useRef(0);
@@ -452,7 +500,6 @@ export function TopicSheet({
         setSearchTerm('');
       }
       suppressAutoLoadUntilRef.current = Date.now() + 2200;
-      stickToBottomRef.current = false;
       setPosts((prev) => {
         const map = new Map(prev.map((p) => [p.id, p]));
         map.set(created.id, created);
@@ -523,10 +570,18 @@ export function TopicSheet({
         collectGalleryImages(link.href);
         return;
       }
+      if (!isSameSiteHref(href)) return;
       const topicMatch = /^(?:https?:\/\/[^/]+)?\/t\/(?:[^/]+\/)?(\d+)(?:\/(\d+))?/i.exec(href);
       if (topicMatch) {
         e.preventDefault();
-        onOpenTopic(parseInt(topicMatch[1], 10), topicMatch[2] ? parseInt(topicMatch[2], 10) : undefined);
+        const targetTopicId = parseInt(topicMatch[1], 10);
+        const targetFloor = topicMatch[2] ? parseInt(topicMatch[2], 10) : undefined;
+        // Same-topic floor link (e.g. inside solution box or quote): jump smoothly without reloading the whole sheet.
+        if (targetTopicId === detailRef.current?.id && targetFloor) {
+          void jumpToFloor(targetFloor);
+          return;
+        }
+        onOpenTopic(targetTopicId, targetFloor);
         return;
       }
       const userMatch = /^(?:https?:\/\/[^/]+)?\/u\/([^/?#]+)$/i.exec(href);
@@ -535,7 +590,7 @@ export function TopicSheet({
         onOpenProfile(decodeURIComponent(userMatch[1]));
       }
     },
-    [collectGalleryImages, onOpenTopic, onOpenProfile]
+    [collectGalleryImages, jumpToFloor, onOpenTopic, onOpenProfile]
   );
 
   // Zero-re-render scroll handler using rAF + direct DOM transform + active floor tracking
@@ -582,39 +637,54 @@ export function TopicSheet({
       }
 
       const nearBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 320;
-      stickToBottomRef.current = nearBottom;
       if (nearBottom) autoLoadRef.current?.();
     });
   }, []);
 
-  useEffect(() => {
-    if (!posts.length) return;
-    if (!stickToBottomRef.current) return;
-    if (Date.now() < suppressAutoLoadUntilRef.current) return;
-    const el = scrollRef.current;
-    if (!el) return;
-    const frame = requestAnimationFrame(() => {
-      el.scrollTop = el.scrollHeight;
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [posts.length]);
-
-  useEffect(() => {
-    if (!stickToBottomRef.current) return;
-    if (unloadedIds.length === 0 || pagingExhausted) return;
-    const timer = window.setInterval(() => {
-      if (!stickToBottomRef.current) return;
-      if (Date.now() < suppressAutoLoadUntilRef.current) return;
-      autoLoadRef.current?.();
-    }, 700);
-    return () => window.clearInterval(timer);
-  }, [unloadedIds.length, loadingMore, pagingExhausted]);
+  const handleToggleSearch = useCallback(() => {
+    setSearchOpen((v) => !v);
+    later(40, () => searchInputRef.current?.focus());
+  }, [later]);
+  const handleToggleOnlyOp = useCallback(() => setOnlyOp((v) => !v), []);
+  const handleCloseSearch = useCallback(() => {
+    setSearchOpen(false);
+    setSearchTerm('');
+  }, []);
+  const handleClearReplyTarget = useCallback(() => setReplyTarget(null), []);
+  const handleJumpToTop = useCallback(() => void jumpToTop(), [jumpToTop]);
+  const handleJumpToFloor = useCallback((floor: number) => void jumpToFloor(floor), [jumpToFloor]);
+  const handleJumpToBottom = useCallback(() => void jumpToBottom(), [jumpToBottom]);
+  const handleLoadNextPage = useCallback(() => void loadNextPage(), [loadNextPage]);
 
   const panelRef = useFocusTrap<HTMLDivElement>(Boolean(topicId), {
     initialFocus: '.ld-apple-icon-btn',
   });
 
   const opPost = posts.find((p) => p.post_number === 1) || posts[0];
+  const hasOpInVisible = visiblePosts.some((p) => p.post_number === 1);
+  const acceptedAnswers = useMemo(() => {
+    const list = detail?.accepted_answers || [];
+    if (list.length > 0) {
+      return list.map((ans) => {
+        if (ans.excerpt) return ans;
+        const loaded = posts.find((p) => p.post_number === ans.post_number);
+        return loaded ? { ...ans, excerpt: loaded.cooked } : ans;
+      });
+    }
+    // Fallback if a solved post arrived via pagination without topic-root metadata
+    return posts
+      .filter((p) => p.accepted_answer)
+      .map((p) => ({
+        post_number: p.post_number,
+        username: p.username,
+        name: p.name,
+        excerpt: p.cooked,
+      }));
+  }, [detail?.accepted_answers, posts]);
+  const acceptedFloors = useMemo(
+    () => new Set(acceptedAnswers.map((a) => a.post_number)),
+    [acceptedAnswers]
+  );
   const category = detail ? categoryMap.get(detail.category_id) : undefined;
   const canReplyTopic = Boolean(detail && user && detail.can_create_post && !detail.closed && !detail.archived);
 
@@ -657,11 +727,8 @@ export function TopicSheet({
           onClose={onClose}
           onPrevTopic={onPrevTopic}
           onNextTopic={onNextTopic}
-          onToggleSearch={() => {
-            setSearchOpen((v) => !v);
-            later(40, () => searchInputRef.current?.focus());
-          }}
-          onToggleOnlyOp={() => setOnlyOp((v) => !v)}
+          onToggleSearch={handleToggleSearch}
+          onToggleOnlyOp={handleToggleOnlyOp}
           onToggleBookmark={actions.handleToggleBookmark}
           onToggleExpand={onToggleExpand}
           onToast={onToast}
@@ -672,11 +739,8 @@ export function TopicSheet({
           term={searchTerm}
           inputRef={searchInputRef}
           onChange={setSearchTerm}
-          onJump={(floor) => void jumpToFloor(floor)}
-          onClose={() => {
-            setSearchOpen(false);
-            setSearchTerm('');
-          }}
+          onJump={handleJumpToFloor}
+          onClose={handleCloseSearch}
         />
 
         {/* Scrollable Content */}
@@ -730,6 +794,18 @@ export function TopicSheet({
                       #{t.name}
                     </button>
                   ))}
+                  {acceptedAnswers.length > 0 && (
+                    <button
+                      type="button"
+                      class="ld-apple-micro-badge is-solved"
+                      style={{ height: '24px', padding: '0 8px', fontSize: '11.5px', cursor: 'pointer' }}
+                      onClick={() => handleJumpToFloor(acceptedAnswers[0].post_number)}
+                      title={`跳转到解决方案 #${acceptedAnswers[0].post_number}`}
+                    >
+                      <IconCheck size={11} />
+                      已解决 · #{acceptedAnswers[0].post_number}
+                    </button>
+                  )}
                   {(detail.has_summary || detail.posts_count >= 15) && (
                     <button
                       type="button"
@@ -814,12 +890,23 @@ export function TopicSheet({
                   </div>
                 )}
 
+                {!hasOpInVisible && acceptedAnswers.length > 0 && (
+                  <SolutionBox
+                    answers={acceptedAnswers}
+                    onJumpToFloor={handleJumpToFloor}
+                    onOpenProfile={onOpenProfile}
+                    class="is-detached"
+                  />
+                )}
+
                 {visiblePosts.map((post) => (
                   <TopicPostCard
                     key={post.id}
                     post={post}
                     isOp={post.post_number === 1}
                     isOpAuthor={post.username === opUsername}
+                    isSolution={Boolean(post.accepted_answer || acceptedFloors.has(post.post_number))}
+                    acceptedAnswers={post.post_number === 1 ? acceptedAnswers : undefined}
                     isHighlighted={highlightedFloor === post.post_number}
                     isEditing={actions.editingPostId === post.id}
                     editingRaw={actions.editingPostId === post.id ? actions.editingRaw : ''}
@@ -841,6 +928,7 @@ export function TopicSheet({
                     onCreateBoost={actions.handleCreateBoost}
                     onDeleteBoost={actions.handleDeleteBoost}
                     onToggleBookmark={actions.handleToggleBookmark}
+                    onToggleSolution={actions.handleToggleSolution}
                     onStartEdit={actions.handleStartEdit}
                     onChangeEditingRaw={actions.handleChangeEditingRaw}
                     onCancelEdit={actions.handleCancelEdit}
@@ -855,8 +943,8 @@ export function TopicSheet({
                   gapCount={unloadedIds.length}
                   busy={loadingMore}
                   exhausted={pagingExhausted}
-                  onLoadMore={() => void loadNextPage()}
-                  onJumpToBottom={() => void jumpToBottom()}
+                  onLoadMore={handleLoadNextPage}
+                  onJumpToBottom={handleJumpToBottom}
                 />
               </>
             )}
@@ -875,9 +963,9 @@ export function TopicSheet({
             maxFloor={detail.highest_post_number || detail.posts_count}
             busy={loadingMore}
             hasReplyDock={canReplyTopic}
-            onJumpToTop={() => void jumpToTop()}
-            onJumpToFloor={(floor) => void jumpToFloor(floor)}
-            onJumpToBottom={() => void jumpToBottom()}
+            onJumpToTop={handleJumpToTop}
+            onJumpToFloor={handleJumpToFloor}
+            onJumpToBottom={handleJumpToBottom}
           />
         )}
 
@@ -901,7 +989,7 @@ export function TopicSheet({
             replyTarget={replyTarget}
             focusSeq={replyFocusSeq}
             quoteInsert={quoteInsert}
-            onClearTarget={() => setReplyTarget(null)}
+            onClearTarget={handleClearReplyTarget}
             onReplied={handleReplied}
             onToast={onToast}
           />
@@ -909,4 +997,4 @@ export function TopicSheet({
       </div>
     </div>
   );
-}
+});

@@ -21,7 +21,8 @@ export interface KeyboardCommandHandlers {
   onPrevTopic: () => void;
   onToggleExpand: () => void;
   onMoveSelection: (delta: 1 | -1) => void;
-  onOpenSelection: () => void;
+  /** Opens the currently highlighted feed row; return `true` when handled. */
+  onOpenSelection: () => boolean | void;
   /** Closes the top-most layer only. */
   onEscape: () => boolean;
   /** True while any overlay owns the keyboard. */
@@ -35,6 +36,13 @@ function isTypingTarget(target: EventTarget | null): boolean {
   const tag = el.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
   return Boolean(el.isContentEditable);
+}
+
+/** Native interactive elements that own Enter activation when keyboard-focused. */
+function isInteractiveTarget(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el || typeof el.closest !== 'function') return false;
+  return Boolean(el.closest('button, a[href], summary, [role="button"], [role="link"], [role="tab"], [role="switch"]'));
 }
 
 /**
@@ -113,9 +121,9 @@ export function useKeyboardCascade(handlers: KeyboardCommandHandlers): void {
           h.onMoveSelection(-1);
           break;
         case 'enter':
-          if (h.onOpenSelection) {
-            e.preventDefault();
-            h.onOpenSelection();
+          if (!isInteractiveTarget(e.target) && h.onOpenSelection) {
+            const handled = h.onOpenSelection();
+            if (handled !== false) e.preventDefault();
           }
           break;
         case 't':

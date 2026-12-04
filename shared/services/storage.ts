@@ -44,11 +44,14 @@ let flushTimer: number | null = null;
 export function configureStorageNamespace(prefix: string): void {
   const clean = prefix.trim();
   if (!clean || clean === storagePrefix) return;
+  flushStorage();
   storagePrefix = clean;
   memory.settings = undefined;
   memory.readMap = undefined;
   memory.history = undefined;
   memory.drafts = undefined;
+  readMapDirty = false;
+  historyDirty = false;
 }
 
 function kSettings(): string {
@@ -202,10 +205,8 @@ function gmSet<T>(key: string, value: T): void {
   }
 }
 
-export function loadSettings(): LdSettings {
-  if (memory.settings) return memory.settings;
+function normalizeSettingsObject(saved: Partial<LdSettings>): LdSettings {
   const defaults = getDefaultSettings();
-  const saved = gmGet<Partial<LdSettings>>(kSettings(), {});
   const theme: ThemeMode =
     saved.theme === 'light' || saved.theme === 'dark' || saved.theme === 'auto'
       ? saved.theme
@@ -225,7 +226,7 @@ export function loadSettings(): LdSettings {
     ? saved.keywordFilters.filter((r): r is KeywordFilterRule => Boolean(r && r.pattern))
     : [];
 
-  const settings: LdSettings = {
+  return {
     ...defaults,
     ...saved,
     theme,
@@ -242,6 +243,12 @@ export function loadSettings(): LdSettings {
     fontScale: isValidDimension(saved.fontScale, FONT_SCALE_VALUES, defaults.fontScale),
     siteLinks: normalizeSitePreferences(saved.siteLinks),
   };
+}
+
+export function loadSettings(): LdSettings {
+  if (memory.settings) return memory.settings;
+  const saved = gmGet<Partial<LdSettings>>(kSettings(), {});
+  const settings = normalizeSettingsObject(saved && typeof saved === 'object' ? saved : {});
   memory.settings = settings;
   return settings;
 }
@@ -283,10 +290,8 @@ export function importThemeConfigJson(
   if (!parsed || typeof parsed !== 'object' || !parsed.settings || typeof parsed.settings !== 'object') {
     return { ok: false, error: '缺少有效的 settings 配置字段' };
   }
-  // Persist sanitized settings through the exact same normalizer as `loadSettings()`.
-  gmSet(kSettings(), parsed.settings);
-  memory.settings = undefined;
-  const normalized = loadSettings();
+  // Normalize in memory before touching persistent storage so malformed fields are stripped.
+  const normalized = normalizeSettingsObject(parsed.settings as Partial<LdSettings>);
   saveSettings(normalized);
 
   if (Array.isArray(parsed.customStickers)) {
@@ -363,10 +368,23 @@ export function loadDraft(key: string): string {
   return loadDrafts()[key] || '';
 }
 
+const MAX_DRAFTS = 40;
+
 function writeDraft(key: string, value: string): void {
-  const map = { ...loadDrafts() };
-  if (!value.trim()) delete map[key];
-  else map[key] = value;
+  const prev = loadDrafts();
+  const trimmedEmpty = !value.trim();
+  if (trimmedEmpty && !(key in prev)) return;
+  const map: Record<string, string> = { ...prev };
+  delete map[key];
+  if (!trimmedEmpty) {
+    map[key] = value;
+    const keys = Object.keys(map);
+    if (keys.length > MAX_DRAFTS) {
+      for (const oldKey of keys.slice(0, keys.length - MAX_DRAFTS)) {
+        delete map[oldKey];
+      }
+    }
+  }
   memory.drafts = map;
   gmSet(kDrafts(), map);
 }
@@ -432,6 +450,7 @@ let flushHooked = false;
 function hookPersistenceFlush(): void {
   if (flushHooked || typeof window === 'undefined') return;
   flushHooked = true;
+  (flushStorage as (() => void) & { __ldFlushHooked?: boolean }).__ldFlushHooked = true;
   window.addEventListener('pagehide', flushStorage);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') flushStorage();

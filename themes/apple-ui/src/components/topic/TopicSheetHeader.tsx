@@ -1,4 +1,4 @@
-import { memo } from 'preact/compat';
+import { memo } from '@ld-shared/utils/memo';
 import type { LdCategory, LdPostItem, LdSettings, LdTopicDetail } from '@ld-shared/types/discourse';
 import { buildTopicMarkdown, downloadMarkdown } from '@ld-shared/utils/export-md';
 import {

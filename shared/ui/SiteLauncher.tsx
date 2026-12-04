@@ -88,17 +88,19 @@ export function SiteLauncher({
   }, [open, editingId, onClose]);
 
   const catalog = useMemo(
-    () => resolveSiteCatalog(prefs, runtime.extraSites),
-    [prefs, runtime.extraSites]
+    () => (open ? resolveSiteCatalog(prefs, runtime.extraSites) : []),
+    [open, prefs, runtime.extraSites]
   );
   const visible = useMemo(() => catalog.filter((s) => !s.hidden), [catalog]);
   const pinned = useMemo(() => visible.filter((s) => s.pinned), [visible]);
   const filtered = useMemo(() => {
+    if (!open) return [];
     const byGroup = group === 'all' ? visible : visible.filter((s) => s.group === group);
     return filterSiteCatalog(byGroup, query);
-  }, [visible, group, query]);
+  }, [open, visible, group, query]);
 
   const sections = useMemo(() => {
+    if (!open) return [];
     const buckets = new Map<LdSiteGroup, LdSiteEntry[]>();
     for (const item of filtered) {
       const arr = buckets.get(item.group) || [];
@@ -108,7 +110,7 @@ export function SiteLauncher({
     return SITE_GROUPS.map((meta) => ({ meta, items: buckets.get(meta.id) || [] })).filter(
       (s) => s.items.length > 0
     );
-  }, [filtered]);
+  }, [open, filtered]);
 
   if (!open) return null;
 

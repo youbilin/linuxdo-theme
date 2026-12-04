@@ -1,4 +1,4 @@
-import { memo } from 'preact/compat';
+import { memo } from '@ld-shared/utils/memo';
 import type { LdChatMessage, LdCurrentUser } from '@ld-shared/types/discourse';
 import { siteUrl } from '@ld-shared/theme/runtime';
 import {
@@ -11,11 +11,11 @@ import { IconReply, IconTrash } from '../Icons';
 import { ReactionGlyph } from '../ReactionGlyph';
 
 export const QUICK_CHAT_REACTIONS = ['heart', '+1', 'laughing'];
-const GROUP_WINDOW_MS = 5 * 60_000;
+export const CHAT_GROUP_WINDOW_MS = 5 * 60_000;
 
 interface ChatMessageRowProps {
   msg: LdChatMessage;
-  prev: LdChatMessage | null;
+  isGrouped: boolean;
   meUsername?: string;
   onReact: (msg: LdChatMessage, emoji: string) => void;
   onReply: (msg: LdChatMessage) => void;
@@ -27,12 +27,12 @@ interface ChatMessageRowProps {
  * One message bubble: avatar column, grouped sender meta, cooked body, uploads,
  * hover actions and reaction chips.
  *
- * Memoized on the message identity plus a boolean `isGrouped`: without that,
- * every poll tick rebuilt all 600 bubbles because `prev` is a fresh object.
+ * Memoized on the message identity plus a boolean `isGrouped` and stable
+ * callbacks so typing in the composer or polling never rebuilds 600 bubbles.
  */
 export const ChatMessageRow = memo(function ChatMessageRow({
   msg,
-  prev,
+  isGrouped: grouped,
   meUsername,
   onReact,
   onReply,
@@ -42,13 +42,6 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   const isMine = Boolean(
     meUsername && msg.user.username.toLowerCase() === meUsername.toLowerCase()
   );
-  const prevTs = prev ? Date.parse(prev.created_at) : 0;
-  const curTs = Date.parse(msg.created_at);
-  const grouped =
-    Boolean(prev) &&
-    prev!.user.username === msg.user.username &&
-    Number.isFinite(curTs - prevTs) &&
-    curTs - prevTs < GROUP_WINDOW_MS;
 
   return (
     <div class={`ld-apple-chat-msg ${isMine ? 'is-mine' : 'is-other'} ${grouped ? 'is-grouped' : ''}`}>

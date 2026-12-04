@@ -8,7 +8,7 @@ import type {
 } from '../types/discourse';
 import { fetchUserProfile } from './discourse-api';
 
-import { requestText } from './http';
+import { isAbortError, requestText } from './http';
 
 // ── LINUX DO Credit (https://credit.linux.do) ────────────────────────────────
 const CREDIT_BASE = 'https://credit.linux.do';
@@ -21,7 +21,8 @@ interface CreditEnvelope<T> {
 async function creditJson<T>(
   path: string,
   method: 'GET' | 'POST' = 'GET',
-  body?: unknown
+  body?: unknown,
+  signal?: AbortSignal
 ): Promise<{ status: number; data: T | null; errorMsg: string }> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -31,10 +32,12 @@ async function creditJson<T>(
       method,
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal,
       transport: 'gm',
       timeoutMs: 15_000,
     });
   } catch (err) {
+    if (isAbortError(err)) throw err;
     return {
       status: 0,
       data: null,
@@ -65,7 +68,8 @@ let cachedCredit: { data: LdCreditSnapshot; ts: number } | null = null;
 
 export async function fetchCreditSnapshot(
   username?: string,
-  force = false
+  force = false,
+  signal?: AbortSignal
 ): Promise<LdCreditSnapshot> {
   if (!force && cachedCredit && Date.now() - cachedCredit.ts < 30_000) {
     return cachedCredit.data;
@@ -79,7 +83,7 @@ export async function fetchCreditSnapshot(
     : Promise.resolve(null);
 
   const [userRes, gamificationScore] = await Promise.all([
-    creditJson<LdCreditUserInfo>('/api/v1/oauth/user-info', 'GET'),
+    creditJson<LdCreditUserInfo>('/api/v1/oauth/user-info', 'GET', undefined, signal),
     gamificationPromise,
   ]);
 
@@ -93,21 +97,27 @@ export async function fetchCreditSnapshot(
       errorMsg: userRes.errorMsg || '未登录 LINUX DO Credit',
       fetchedAt: Date.now(),
     };
-    cachedCredit = { data: snap, ts: Date.now() };
+    // Never pin transient network errors or unauth states in cache; allow immediate retry.
     return snap;
   }
 
   const [dailyRes, rankRes] = await Promise.all([
-    creditJson<LdCreditDailyStat[]>('/api/v1/dashboard/stats/daily?days=7', 'GET').catch(() => ({
-      status: 500,
-      data: [] as LdCreditDailyStat[],
-      errorMsg: '',
-    })),
-    creditJson<{ user?: LdCreditMyRank }>('/api/v1/leaderboard/me', 'GET').catch(() => ({
-      status: 500,
-      data: null,
-      errorMsg: '',
-    })),
+    creditJson<LdCreditDailyStat[]>('/api/v1/dashboard/stats/daily?days=7', 'GET', undefined, signal).catch((err) => {
+      if (isAbortError(err)) throw err;
+      return {
+        status: 500,
+        data: [] as LdCreditDailyStat[],
+        errorMsg: '',
+      };
+    }),
+    creditJson<{ user?: LdCreditMyRank }>('/api/v1/leaderboard/me', 'GET', undefined, signal).catch((err) => {
+      if (isAbortError(err)) throw err;
+      return {
+        status: 500,
+        data: null,
+        errorMsg: '',
+      };
+    }),
   ]);
 
   const snap: LdCreditSnapshot = {
@@ -154,7 +164,10 @@ function parsePairNums(text: string): { cur: number; max: number; curStr: string
   return { cur, max, curStr, maxStr };
 }
 
-export async function fetchConnectTrustProgress(force = false): Promise<LdConnectTrustProgress> {
+export async function fetchConnectTrustProgress(
+  force = false,
+  signal?: AbortSignal
+): Promise<LdConnectTrustProgress> {
   if (!force && cachedConnect && Date.now() - cachedConnect.ts < 60_000) {
     return cachedConnect.data;
   }
@@ -163,11 +176,13 @@ export async function fetchConnectTrustProgress(force = false): Promise<LdConnec
   try {
     res = await requestText('https://connect.linux.do/', {
       headers: { Accept: 'text/html,application/xhtml+xml' },
+      signal,
       transport: 'gm',
       timeoutMs: 15_000,
     });
   } catch (err) {
-    const failed: LdConnectTrustProgress = {
+    if (isAbortError(err)) throw err;
+    return {
       loggedIn: false,
       title: 'LINUX DO Connect',
       subtitle: err instanceof Error ? err.message : '暂时无法连接 connect.linux.do',
@@ -180,8 +195,6 @@ export async function fetchConnectTrustProgress(force = false): Promise<LdConnec
       complianceVetos: [],
       fetchedAt: Date.now(),
     };
-    cachedConnect = { data: failed, ts: Date.now() };
-    return failed;
   }
 
   const html = res.text || '';
@@ -191,7 +204,7 @@ export async function fetchConnectTrustProgress(force = false): Promise<LdConnec
     res.finalUrl?.includes('/login') ||
     html.includes('Just a moment')
   ) {
-    const unauth: LdConnectTrustProgress = {
+    return {
       loggedIn: false,
       title: 'LINUX DO Connect',
       subtitle: '请先访问 connect.linux.do 完成登录授权',
@@ -204,8 +217,6 @@ export async function fetchConnectTrustProgress(force = false): Promise<LdConnec
       complianceVetos: [],
       fetchedAt: Date.now(),
     };
-    cachedConnect = { data: unauth, ts: Date.now() };
-    return unauth;
   }
 
   const doc = new DOMParser().parseFromString(html, 'text/html');

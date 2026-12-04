@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 
 export interface PollingOptions {
   intervalMs: number;
@@ -41,6 +41,7 @@ export function usePolling(
     let timer: number | null = null;
     let running = false;
     let delay = Math.max(1_000, intervalMs);
+    let lastRunAt = 0;
 
     const schedule = (ms: number) => {
       if (cancelled) return;
@@ -59,6 +60,7 @@ export function usePolling(
         return;
       }
       running = true;
+      lastRunAt = Date.now();
       try {
         const result = await taskRef.current(controller.signal);
         delay = result === false
@@ -74,9 +76,14 @@ export function usePolling(
 
     const onVisibility = () => {
       if (document.visibilityState !== 'visible' || cancelled) return;
-      delay = Math.max(1_000, intervalMs);
-      if (timer !== null) window.clearTimeout(timer);
-      schedule(0);
+      const base = Math.max(1_000, intervalMs);
+      delay = base;
+      const elapsed = Date.now() - lastRunAt;
+      // Avoid firing a burst of requests when switching browser tabs rapidly;
+      // catch up immediately only when at least a brief cooldown has elapsed.
+      const cooldown = Math.min(base, 15_000);
+      const wait = elapsed >= cooldown ? 0 : Math.max(250, cooldown - elapsed);
+      schedule(wait);
     };
 
     document.addEventListener('visibilitychange', onVisibility);

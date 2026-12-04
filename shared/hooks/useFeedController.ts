@@ -69,22 +69,23 @@ export interface FeedController {
 export function useFeedController(options: FeedControllerOptions): FeedController {
   const { initial, initialCategorySlug, categoryMap, onError, resolveUsername } = options;
 
-  const initialSeedRef = useRef(
-    peekFeedCache(initial.feedKind, {
+  // Lazy ref initialization: avoid calling `peekFeedCache()` on every render.
+  const initialSeedRef = useRef<ReturnType<typeof peekFeedCache> | undefined>(undefined);
+  if (initialSeedRef.current === undefined) {
+    initialSeedRef.current = peekFeedCache(initial.feedKind, {
       categoryId: initial.activeCategoryId,
       categorySlug: initialCategorySlug || 'category',
       tagSlug: initial.activeTagSlug,
       topPeriod: initial.topPeriod,
-    })
-  );
+    });
+  }
+  const initialSeed = initialSeedRef.current;
 
   const [state, setState] = useState<FeedRouteState>(initial);
-  const [topics, setTopics] = useState<LdTopicListItem[]>(
-    () => initialSeedRef.current?.value.topics ?? []
-  );
+  const [topics, setTopics] = useState<LdTopicListItem[]>(() => initialSeed?.value.topics ?? []);
   const [bookmarks, setBookmarks] = useState<LdBookmarkItem[]>([]);
-  const [hasMore, setHasMore] = useState(() => Boolean(initialSeedRef.current?.value.moreUrl));
-  const [loading, setLoading] = useState(() => !initialSeedRef.current);
+  const [hasMore, setHasMore] = useState(() => Boolean(initialSeed?.value.moreUrl));
+  const [loading, setLoading] = useState(() => !initialSeed);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -96,17 +97,27 @@ export function useFeedController(options: FeedControllerOptions): FeedControlle
   categoryMapRef.current = categoryMap;
 
   const categorySlugRef = useRef(initialCategorySlug);
-  const moreUrlRef = useRef<string | null>(initialSeedRef.current?.value.moreUrl ?? null);
+  const moreUrlRef = useRef<string | null>(initialSeed?.value.moreUrl ?? null);
   const loadingMoreRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
+  const loadMoreAbortRef = useRef<AbortController | null>(null);
+  const routeEpochRef = useRef(0);
+  const bookmarksLenRef = useRef(0);
+  bookmarksLenRef.current = bookmarks.length;
   const resolveUsernameRef = useRef(resolveUsername);
   resolveUsernameRef.current = resolveUsername;
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
-  const skipFirstFetchRef = useRef(Boolean(initialSeedRef.current?.fresh));
+  const skipFirstFetchRef = useRef(Boolean(initialSeed?.fresh));
 
   const reload = useCallback(async (opts?: { force?: boolean }) => {
+    routeEpochRef.current += 1;
     abortRef.current?.abort();
+    loadMoreAbortRef.current?.abort();
+    loadMoreAbortRef.current = null;
+    loadingMoreRef.current = false;
+    setLoadingMore(false);
+
     const ctrl = new AbortController();
     abortRef.current = ctrl;
 
@@ -202,30 +213,44 @@ export function useFeedController(options: FeedControllerOptions): FeedControlle
     void reload();
   }, [state.feedKind, state.activeCategoryId, state.activeTagSlug, state.topPeriod, reload]);
 
-  useEffect(() => () => abortRef.current?.abort(), []);
+  useEffect(
+    () => () => {
+      abortRef.current?.abort();
+      loadMoreAbortRef.current?.abort();
+    },
+    []
+  );
 
   const loadMore = useCallback(async () => {
     const nextUrl = moreUrlRef.current;
     if (!nextUrl || loadingMoreRef.current) return;
     const kind = stateRef.current.feedKind;
+    const epoch = routeEpochRef.current;
+    loadMoreAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    loadMoreAbortRef.current = ctrl;
     loadingMoreRef.current = true;
     setLoadingMore(true);
     try {
-      const res = await fetchTopicFeed(kind, { moreUrl: nextUrl });
-      if (stateRef.current.feedKind !== kind) return;
+      const res = await fetchTopicFeed(kind, { moreUrl: nextUrl, signal: ctrl.signal });
+      if (ctrl.signal.aborted || routeEpochRef.current !== epoch) return;
       setTopics((prev) => {
         const seen = new Set(prev.map((t) => t.id));
-        return [...prev, ...res.topics.filter((t) => !seen.has(t.id))];
+        const added = res.topics.filter((t) => !seen.has(t.id));
+        return added.length > 0 ? [...prev, ...added] : prev;
       });
       moreUrlRef.current = res.moreUrl;
       setHasMore(Boolean(res.moreUrl));
     } catch (err) {
-      onError(err instanceof Error ? err.message : '加载更多失败', 'error');
+      if (ctrl.signal.aborted || isAbortError(err) || routeEpochRef.current !== epoch) return;
+      onErrorRef.current(err instanceof Error ? err.message : '加载更多失败', 'error');
     } finally {
-      loadingMoreRef.current = false;
-      setLoadingMore(false);
+      if (routeEpochRef.current === epoch) {
+        loadingMoreRef.current = false;
+        setLoadingMore(false);
+      }
     }
-  }, [onError]);
+  }, []);
 
   const applyRoute = useCallback((next: Partial<FeedRouteState>) => {
     setState((prev) => ({ ...prev, ...next }));
@@ -269,10 +294,10 @@ export function useFeedController(options: FeedControllerOptions): FeedControlle
   const adaptForSession = useCallback(
     (username: string | undefined) => {
       if (stateRef.current.feedKind !== 'bookmarks' || !username) return;
-      if (bookmarks.length > 0) return;
+      if (bookmarksLenRef.current > 0) return;
       void reload({ force: true });
     },
-    [bookmarks.length, reload]
+    [reload]
   );
 
   return {

@@ -15,12 +15,13 @@
    ========================================================================== */
 
 export interface LdPreloadedPayloads {
+  /** True once `#data-preloaded` was located and parsed successfully. */
+  ready?: boolean;
   site?: Record<string, unknown>;
   siteSettings?: Record<string, unknown>;
   currentUser?: Record<string, unknown> | null;
   topicList?: Record<string, unknown>;
   customEmoji?: Record<string, unknown>;
-  raw?: Record<string, unknown>;
 }
 
 const PRELOADED_ID = 'data-preloaded';
@@ -35,15 +36,21 @@ function parseJsonObject<T>(value: unknown): T | null {
 }
 
 /**
- * Reads and memoises the preloaded payloads.
+ * Reads and memoises the preloaded payloads lazily.
  *
  * The element does not exist at `document-start`: it lives inside
  * `<discourse-assets-json>` further down the document. A userscript that reads
  * capabilities during mount therefore sees nothing, and memoising that miss
  * would pin the hardcoded defaults for the rest of the page's life. The memo is
  * only stored once a parse actually succeeds.
+ *
+ * Each sub-payload (`site`, `siteSettings`, `currentUser`, `topic_list`,
+ * `customEmoji`) is parsed on first access and its raw JSON string is released
+ * immediately so we never keep duplicate multi-hundred-KB strings in memory.
  */
 let cachedPayloads: LdPreloadedPayloads | null = null;
+let topicListConsumed = false;
+let releaseTopicListRef: (() => void) | null = null;
 
 export function readPreloaded(): LdPreloadedPayloads {
   if (cachedPayloads) return cachedPayloads;
@@ -60,16 +67,73 @@ export function readPreloaded(): LdPreloadedPayloads {
   const parsed = parseJsonObject<Record<string, unknown>>(raw);
   if (!parsed) return {};
 
+  const makeLazy = <T>(rawVal: unknown, nullFallback: T) => {
+    let rawSlice = rawVal;
+    let done = false;
+    let val: T = nullFallback;
+    return {
+      get: (): T => {
+        if (!done) {
+          done = true;
+          val = (parseJsonObject<T>(rawSlice) ?? nullFallback) as T;
+          rawSlice = undefined;
+        }
+        return val;
+      },
+      clear: () => {
+        done = true;
+        rawSlice = undefined;
+        val = nullFallback;
+      },
+    };
+  };
+
+  const siteSlot = makeLazy<Record<string, unknown> | undefined>(parsed.site, undefined);
+  const settingsSlot = makeLazy<Record<string, unknown> | undefined>(parsed.siteSettings, undefined);
+  const userSlot = makeLazy<Record<string, unknown> | null>(parsed.currentUser ?? '', null);
+  const topicSlot = makeLazy<Record<string, unknown> | undefined>(
+    topicListConsumed ? undefined : parsed.topic_list,
+    undefined
+  );
+  const emojiSlot = makeLazy<Record<string, unknown> | undefined>(parsed.customEmoji, undefined);
+
+  releaseTopicListRef = topicSlot.clear;
+
   const payloads: LdPreloadedPayloads = {
-    site: parseJsonObject<Record<string, unknown>>(parsed.site) ?? undefined,
-    siteSettings: parseJsonObject<Record<string, unknown>>(parsed.siteSettings) ?? undefined,
-    currentUser: parseJsonObject<Record<string, unknown>>(parsed.currentUser ?? ''),
-    topicList: parseJsonObject<Record<string, unknown>>(parsed.topic_list) ?? undefined,
-    customEmoji: parseJsonObject<Record<string, unknown>>(parsed.customEmoji) ?? undefined,
-    raw: parsed,
+    ready: true,
+    get site() {
+      return siteSlot.get();
+    },
+    get siteSettings() {
+      return settingsSlot.get();
+    },
+    get currentUser() {
+      return userSlot.get();
+    },
+    get topicList() {
+      return topicListConsumed ? undefined : topicSlot.get();
+    },
+    get customEmoji() {
+      return emojiSlot.get();
+    },
   };
   cachedPayloads = payloads;
   return payloads;
+}
+
+/**
+ * Reads the initial preloaded `topic_list` once and immediately releases its
+ * memory after consumption so the raw feed JSON does not stay pinned for the
+ * lifetime of the tab.
+ */
+export function consumePreloadedTopicList(): Record<string, unknown> | undefined {
+  if (topicListConsumed) return undefined;
+  const list = readPreloaded().topicList;
+  if (!list) return undefined;
+  topicListConsumed = true;
+  releaseTopicListRef?.();
+  releaseTopicListRef = null;
+  return list;
 }
 
 /** Site settings only — the cheapest slice most features need. */
@@ -165,6 +229,9 @@ export function lookupCustomEmoji(name: string): LdCustomEmoji | undefined {
 export function resetPreloadedCaches(): void {
   cachedPayloads = null;
   cachedEmoji = null;
+  preloadedReady = null;
+  topicListConsumed = false;
+  releaseTopicListRef = null;
 }
 
 /**
@@ -179,15 +246,15 @@ let preloadedReady: Promise<LdPreloadedPayloads> | null = null;
 
 export function whenPreloadedReady(timeoutMs = 5_000): Promise<LdPreloadedPayloads> {
   const cached = readPreloaded();
-  if (cached.raw) return Promise.resolve(cached);
+  if (cached.ready) return Promise.resolve(cached);
   if (preloadedReady) return preloadedReady;
 
-  preloadedReady = new Promise<LdPreloadedPayloads>((resolve) => {
+  const pending = new Promise<LdPreloadedPayloads>((resolve) => {
     let settled = false;
     const finish = () => {
       if (settled) return;
       const payloads = readPreloaded();
-      if (!payloads.raw) return;
+      if (!payloads.ready) return;
       settled = true;
       cleanup();
       resolve(payloads);
@@ -197,7 +264,10 @@ export function whenPreloadedReady(timeoutMs = 5_000): Promise<LdPreloadedPayloa
       if (settled) return;
       settled = true;
       cleanup();
-      resolve(readPreloaded());
+      const latest = readPreloaded();
+      // Do not pin a timed-out miss forever; allow a later retry if the DOM finishes loading.
+      if (!latest.ready && preloadedReady === pending) preloadedReady = null;
+      resolve(latest);
     }, timeoutMs);
     const onReady = () => finish();
     const cleanup = () => {
@@ -211,5 +281,6 @@ export function whenPreloadedReady(timeoutMs = 5_000): Promise<LdPreloadedPayloa
     finish();
   });
 
-  return preloadedReady;
+  preloadedReady = pending;
+  return pending;
 }

@@ -23,6 +23,7 @@ export interface QuickSearchProps {
   onClose: () => void;
   onOpenTopic: (topicId: number, postNumber?: number) => void;
   onSelectCategory: (categoryId: number) => void;
+  onNavigateRoute?: (path: string) => boolean;
 }
 
 /**
@@ -38,25 +39,33 @@ export function QuickSearch({
   onClose,
   onOpenTopic,
   onSelectCategory,
+  onNavigateRoute,
 }: QuickSearchProps) {
   const runtime = getThemeRuntime();
   const prefix = runtime.classPrefix;
   const panelRef = useFocusTrap<HTMLDivElement>(open, { initialFocus: '[data-autofocus]' });
+  const bodyRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
   const [remote, setRemote] = useState<LdSearchResult | null>(null);
   const [searching, setSearching] = useState(false);
+  const [activeIdx, setActiveIdx] = useState(0);
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (!open) {
+      abortRef.current?.abort();
+      abortRef.current = null;
       setQuery('');
       setRemote(null);
       setSearching(false);
-      abortRef.current?.abort();
+      setActiveIdx(0);
       return;
     }
     const q = query.trim();
     if (q.length < 2) {
+      // Abort any in-flight search so stale results never flash after clearing the input.
+      abortRef.current?.abort();
+      abortRef.current = null;
       setRemote(null);
       setSearching(false);
       return;
@@ -75,29 +84,71 @@ export function QuickSearch({
           if (!ctrl.signal.aborted) setSearching(false);
         });
     }, 240);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      abortRef.current?.abort();
+    };
   }, [open, query]);
 
   const sites = useMemo(() => {
+    if (!open) return [];
     const all = resolveSiteCatalog(sitePrefs, runtime.extraSites).filter((s) => !s.hidden);
     return query.trim() ? filterSiteCatalog(all, query).slice(0, 6) : all.filter((s) => s.pinned).slice(0, 6);
-  }, [sitePrefs, runtime.extraSites, query]);
+  }, [open, sitePrefs, runtime.extraSites, query]);
 
   const localTopics = useMemo(() => {
+    if (!open) return [];
     const q = query.trim();
     if (!q) return loadedTopics.slice(0, 5);
     return loadedTopics.filter((t) => fuzzyScore(t.title, q).matched).slice(0, 6);
-  }, [loadedTopics, query]);
+  }, [open, loadedTopics, query]);
 
   const matchedCats = useMemo(() => {
+    if (!open) return [];
     const q = query.trim();
     if (!q) return [];
     return categories.filter((c) => fuzzyScore(c.name, q).matched).slice(0, 4);
-  }, [categories, query]);
+  }, [open, categories, query]);
+
+  const remoteTopics = useMemo(
+    () => (open ? remote?.topics?.slice(0, 8) || [] : []),
+    [open, remote]
+  );
+
+  // Unified flat list for ArrowUp / ArrowDown / Enter keyboard navigation over topic hits.
+  const navigableTopics = useMemo(
+    () => [
+      ...remoteTopics.map((t) => ({ id: t.id, key: `r:${t.id}` })),
+      ...localTopics.map((t) => ({ id: t.id, key: `l:${t.id}` })),
+    ],
+    [remoteTopics, localTopics]
+  );
+
+  useEffect(() => {
+    setActiveIdx(0);
+  }, [query, navigableTopics.length]);
+
+  useEffect(() => {
+    if (!open) return;
+    const el = bodyRef.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+    el?.scrollIntoView({ block: 'nearest' });
+  }, [open, activeIdx]);
 
   if (!open) return null;
 
-  const remoteTopics = remote?.topics?.slice(0, 8) || [];
+  const handleInputKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'ArrowDown' && navigableTopics.length > 0) {
+      e.preventDefault();
+      setActiveIdx((i) => Math.min(navigableTopics.length - 1, i + 1));
+    } else if (e.key === 'ArrowUp' && navigableTopics.length > 0) {
+      e.preventDefault();
+      setActiveIdx((i) => Math.max(0, i - 1));
+    } else if (e.key === 'Enter' && navigableTopics[activeIdx]) {
+      e.preventDefault();
+      onOpenTopic(navigableTopics[activeIdx].id);
+      onClose();
+    }
+  };
 
   return (
     <div class={`${prefix}-qs-layer`} role="presentation" onClick={onClose}>
@@ -120,6 +171,7 @@ export function QuickSearch({
             aria-label="搜索话题或子站"
             value={query}
             onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
+            onKeyDown={handleInputKeyDown}
           />
           <button
             type="button"
@@ -131,7 +183,7 @@ export function QuickSearch({
           </button>
         </div>
 
-        <div class={`${prefix}-qs-body`}>
+        <div ref={bodyRef} class={`${prefix}-qs-body`}>
           {sites.length > 0 && (
             <div class={`${prefix}-qs-group`}>
               <div class={`${prefix}-qs-gtitle`}>
@@ -145,7 +197,19 @@ export function QuickSearch({
                     href={resolveSiteHref(s.url)}
                     target={s.openInNewTab !== false ? '_blank' : undefined}
                     rel={s.openInNewTab !== false ? 'noopener noreferrer' : undefined}
-                    onClick={onClose}
+                    onClick={(e) => {
+                      if (
+                        onNavigateRoute &&
+                        !e.metaKey &&
+                        !e.ctrlKey &&
+                        !e.shiftKey &&
+                        s.url.startsWith('/') &&
+                        onNavigateRoute(s.url)
+                      ) {
+                        e.preventDefault();
+                      }
+                      onClose();
+                    }}
                   >
                     <span aria-hidden="true">{s.icon || '🔗'}</span>
                     <span>{s.name}</span>
@@ -177,14 +241,16 @@ export function QuickSearch({
           )}
 
           {remoteTopics.length > 0 && (
-            <div class={`${prefix}-qs-group`}>
+            <div class={`${prefix}-qs-group`} role="listbox" aria-label="全站搜索结果">
               <div class={`${prefix}-qs-gtitle`}>全站搜索结果</div>
-              {remoteTopics.map((t) => (
+              {remoteTopics.map((t, idx) => (
                 <button
                   key={t.id}
                   type="button"
                   role="option"
-                  class={`${prefix}-qs-item`}
+                  aria-selected={activeIdx === idx}
+                  class={`${prefix}-qs-item${activeIdx === idx ? ' is-active' : ''}`}
+                  onMouseEnter={() => setActiveIdx(idx)}
                   onClick={() => {
                     onOpenTopic(t.id);
                     onClose();
@@ -198,25 +264,30 @@ export function QuickSearch({
           )}
 
           {localTopics.length > 0 && (
-            <div class={`${prefix}-qs-group`}>
+            <div class={`${prefix}-qs-group`} role="listbox" aria-label="当前列表话题">
               <div class={`${prefix}-qs-gtitle`}>
                 {query.trim() ? '当前列表匹配' : '当前列表话题'}
               </div>
-              {localTopics.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  role="option"
-                  class={`${prefix}-qs-item`}
-                  onClick={() => {
-                    onOpenTopic(t.id);
-                    onClose();
-                  }}
-                >
-                  <span class={`${prefix}-qs-ititle`}>{t.title}</span>
-                  <span class={`${prefix}-qs-imeta`}>{t.reply_count} 回复</span>
-                </button>
-              ))}
+              {localTopics.map((t, idx) => {
+                const flatIdx = remoteTopics.length + idx;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="option"
+                    aria-selected={activeIdx === flatIdx}
+                    class={`${prefix}-qs-item${activeIdx === flatIdx ? ' is-active' : ''}`}
+                    onMouseEnter={() => setActiveIdx(flatIdx)}
+                    onClick={() => {
+                      onOpenTopic(t.id);
+                      onClose();
+                    }}
+                  >
+                    <span class={`${prefix}-qs-ititle`}>{t.title}</span>
+                    <span class={`${prefix}-qs-imeta`}>{t.reply_count} 回复</span>
+                  </button>
+                );
+              })}
             </div>
           )}
 

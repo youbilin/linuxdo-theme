@@ -34,14 +34,15 @@ export function hasNativeMessageBus(): boolean {
 
 /**
  * Subscribes to a Discourse MessageBus channel and returns an idempotent
- * disposer. Safe no-op when MessageBus is unavailable (e.g. offline/tests).
+ * disposer. Because userscripts mount early (before Discourse's Ember bundles
+ * finish initializing `window.MessageBus`), this retries briefly on a bounded
+ * schedule until MessageBus appears, and cancels cleanly if disposed early.
  */
 export function subscribeMessageBus(
   channel: string,
   handler: (data: unknown) => void
 ): () => void {
-  const mb = getNativeMessageBus();
-  if (!mb || !channel) return () => {};
+  if (!channel) return () => {};
 
   const wrapped = (data: unknown) => {
     try {
@@ -51,20 +52,49 @@ export function subscribeMessageBus(
     }
   };
 
-  try {
-    mb.subscribe(channel, wrapped);
-  } catch {
-    return () => {};
-  }
-
   let active = true;
+  let attachedBus: DiscourseMessageBus | null = null;
+  let retryTimer: number | null = null;
+  let attempts = 0;
+
+  const tryAttach = () => {
+    if (!active || attachedBus) return;
+    const mb = getNativeMessageBus();
+    if (mb) {
+      try {
+        mb.subscribe(channel, wrapped);
+        attachedBus = mb;
+      } catch {
+        /* ignore subscribe failure */
+      }
+      return;
+    }
+    if (typeof window === 'undefined' || attempts >= 12) return;
+    attempts += 1;
+    // Short ramp: 200ms → 300ms → … → 1000ms (~7.5s total window for Ember boot)
+    const wait = Math.min(1000, 150 + attempts * 80);
+    retryTimer = window.setTimeout(() => {
+      retryTimer = null;
+      tryAttach();
+    }, wait);
+  };
+
+  tryAttach();
+
   return () => {
     if (!active) return;
     active = false;
-    try {
-      mb.unsubscribe(channel, wrapped);
-    } catch {
-      /* ignore teardown errors */
+    if (retryTimer !== null) {
+      window.clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    if (attachedBus) {
+      try {
+        attachedBus.unsubscribe(channel, wrapped);
+      } catch {
+        /* ignore teardown errors */
+      }
+      attachedBus = null;
     }
   };
 }

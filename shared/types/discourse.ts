@@ -284,6 +284,17 @@ export interface LdPostItem {
   bookmark_id?: number | null;
   reads?: number;
   accepted_answer?: boolean;
+  can_accept_answer?: boolean;
+  can_unaccept_answer?: boolean;
+}
+
+export interface LdAcceptedAnswer {
+  post_number: number;
+  username: string;
+  name?: string;
+  excerpt?: string;
+  accepter_username?: string;
+  accepter_name?: string;
 }
 
 export interface LdTopicDetail {
@@ -305,6 +316,8 @@ export interface LdTopicDetail {
   archetype?: string;
   has_summary?: boolean;
   summarizable?: boolean;
+  has_accepted_answer?: boolean;
+  accepted_answers?: LdAcceptedAnswer[];
   stream: number[];
   posts: LdPostItem[];
   can_create_post: boolean;

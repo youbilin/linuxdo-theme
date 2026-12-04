@@ -1,4 +1,4 @@
-import { memo } from 'preact/compat';
+import { memo } from '@ld-shared/utils/memo';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type {
   LdCategory,

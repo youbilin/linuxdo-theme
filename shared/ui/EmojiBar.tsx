@@ -100,6 +100,14 @@ export function EmojiBar({
   const rootRef = useRef<HTMLDivElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
   const uploadRef = useRef<HTMLInputElement>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(
+    () => () => {
+      mountedRef.current = false;
+    },
+    []
+  );
 
   const [userPacks, setUserPacks] = useState<LdUserStickerPack[]>(() =>
     includeStickers ? loadUserStickerPacks() : []
@@ -249,12 +257,14 @@ export function EmojiBar({
       const baseName = packName.trim() || '我的表情';
       for (let i = 0; i < files.length; i += 1) {
         const res = await apiUploadImage(files[i]);
+        if (!mountedRef.current) return;
         const url = res.url || res.short_url || '';
         if (url) {
           const stem = files[i].name.replace(/\.[^.]+$/, '') || `${baseName}-${i + 1}`;
           uploaded.push({ label: stem, url });
         }
       }
+      if (!mountedRef.current) return;
       if (uploaded.length === 0) {
         onToast?.('没有成功上传任何图片', 'error');
         return;
@@ -271,9 +281,11 @@ export function EmojiBar({
       setCreating(false);
       onToast?.(`已上传并创建「${baseName}」（${uploaded.length} 张）`, 'success');
     } catch (err) {
-      onToast?.(err instanceof Error ? err.message : '上传自定义表情失败', 'error');
+      if (mountedRef.current) {
+        onToast?.(err instanceof Error ? err.message : '上传自定义表情失败', 'error');
+      }
     } finally {
-      setUploadingFiles(false);
+      if (mountedRef.current) setUploadingFiles(false);
     }
   };
 

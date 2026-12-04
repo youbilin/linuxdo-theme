@@ -22,16 +22,17 @@ export function useDocumentChrome(opts: {
   topics: LdTopicListItem[];
 }): void {
   const { title, brandName, activeTopic, topics } = opts;
+  const activeTopicId = activeTopic?.id ?? null;
   const scrolledRef = useRef(false);
 
   useEffect(() => {
-    if (!activeTopic) {
+    if (activeTopicId === null) {
       document.title = title.current;
       return;
     }
-    const hit = topics.find((t) => t.id === activeTopic.id);
+    const hit = topics.find((t) => t.id === activeTopicId);
     if (hit?.title) document.title = `${hit.title} - ${brandName}`;
-  }, [activeTopic, topics, brandName, title]);
+  }, [activeTopicId, topics, brandName, title]);
 
   useEffect(() => {
     const root = themeRootElement();

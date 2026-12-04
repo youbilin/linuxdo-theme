@@ -25,6 +25,7 @@ import { dirname, extname, join, relative } from 'node:path';
 import {
   ACCENT_PRESETS,
   DENSITY_MODES,
+  FONT_SCALES,
   LAYOUT_MODES,
   MOTION_PROFILES,
   READER_MODES,
@@ -93,6 +94,7 @@ const USAGE = `用法:
   --density=<mode>           信息密度: ${DENSITY_MODES.join(' | ')}（默认 comfortable）
   --motion=<mode>            动效档位: ${MOTION_PROFILES.join(' | ')}（默认 silky）
   --accent=<name>            强调色系: ${ACCENT_PRESETS.join(' | ')}（默认 theme）
+  --font-scale=<size>        正文字号: ${FONT_SCALES.join(' | ')}（默认 md）
   --features=<list|all>      功能模块: sites,search,reactions,composer,stickers,ecosystem | all | minimal
 
 示例:
@@ -110,6 +112,7 @@ const VALUE_FLAGS = [
   'density',
   'motion',
   'accent',
+  'font-scale',
   'features',
 ];
 
@@ -131,6 +134,7 @@ const options = {
   density: 'comfortable',
   motion: 'silky',
   accent: 'theme',
+  'font-scale': 'md',
   features: '',
 };
 
@@ -245,6 +249,12 @@ if (!MOTION_PROFILES.includes(motionProfile)) {
 const accentPreset = options.accent.toLowerCase();
 if (!ACCENT_PRESETS.includes(accentPreset)) {
   console.error(`[create-theme] 未知强调色 "${options.accent}"。可选: ${ACCENT_PRESETS.join(', ')}`);
+  process.exit(1);
+}
+
+const fontScale = options['font-scale'].toLowerCase();
+if (!FONT_SCALES.includes(fontScale)) {
+  console.error(`[create-theme] 未知正文字号 "${options['font-scale']}"。可选: ${FONT_SCALES.join(', ')}`);
   process.exit(1);
 }
 
@@ -398,7 +408,7 @@ try {
     readerMode,
     motionProfile,
     accentPreset,
-    fontScale: 'md',
+    fontScale,
   };
   if (featureList.includes('stickers')) {
     manifest.runtime.stickerPacks = ['lulu18'];

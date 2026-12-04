@@ -11,12 +11,44 @@
    drift between package.json / theme.json / vite.config.ts.
    ========================================================================== */
 
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { basename, dirname, extname, resolve } from 'node:path';
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
+import { basename, dirname, extname, resolve, sep } from 'node:path';
 import type { Plugin, UserConfig } from 'vite';
+import { transform as esbuildTransform } from 'esbuild';
 import preact from '@preact/preset-vite';
 import monkey from 'vite-plugin-monkey';
 import { buildUserscriptExclude } from '../shared/router/routes';
+
+/**
+ * Finalizes the userscript output after `vite-plugin-monkey` runs its internal
+ * non-minified IIFE pass (`minify: false`). Preserves the `// ==UserScript==`
+ * banner verbatim while running full esbuild minification on the JS body with
+ * UTF-8 charset so CJK literals stay compact instead of `\uXXXX`-escaped.
+ */
+function ldMinifyUserscriptPlugin(): Plugin {
+  const BANNER_END = '// ==/UserScript==';
+  return {
+    name: 'ld-minify-userscript',
+    enforce: 'post',
+    apply: 'build',
+    async generateBundle(_options, bundle) {
+      for (const chunk of Object.values(bundle)) {
+        if (chunk.type !== 'chunk' || !chunk.fileName.endsWith('.user.js')) continue;
+        const idx = chunk.code.indexOf(BANNER_END);
+        if (idx === -1) continue;
+        const header = chunk.code.slice(0, idx + BANNER_END.length);
+        const body = chunk.code.slice(idx + BANNER_END.length);
+        const result = await esbuildTransform(body, {
+          minify: true,
+          target: 'es2022',
+          charset: 'utf8',
+          legalComments: 'none',
+        });
+        chunk.code = `${header}\n\n${result.code}`;
+      }
+    },
+  };
+}
 
 const STICKER_MIME: Record<string, string> = {
   '.gif': 'image/gif',
@@ -29,18 +61,25 @@ const STICKER_MIME: Record<string, string> = {
 /** Serves `assets/stickers/*` under `/__ld_stickers/*` during local `vite dev`. */
 function ldStickerAssetsPlugin(repoRoot: string): Plugin {
   const stickersDir = resolve(repoRoot, 'assets', 'stickers');
+  const stickersPrefix = stickersDir.endsWith(sep) ? stickersDir : `${stickersDir}${sep}`;
   return {
     name: 'ld-sticker-assets',
     configureServer(server) {
       server.middlewares.use('/__ld_stickers', (req, res, next) => {
         const rawPath = (req.url || '').split('?')[0].replace(/^\/+/, '');
-        const decoded = decodeURIComponent(rawPath);
+        let decoded = '';
+        try {
+          decoded = decodeURIComponent(rawPath);
+        } catch {
+          next();
+          return;
+        }
         if (!decoded || decoded.includes('..') || decoded.includes('\\')) {
           next();
           return;
         }
         const target = resolve(stickersDir, decoded);
-        if (!target.startsWith(stickersDir) || !existsSync(target) || !statSync(target).isFile()) {
+        if (!target.startsWith(stickersPrefix) || !existsSync(target) || !statSync(target).isFile()) {
           next();
           return;
         }
@@ -48,7 +87,7 @@ function ldStickerAssetsPlugin(repoRoot: string): Plugin {
         res.setHeader('Content-Type', STICKER_MIME[ext] || 'application/octet-stream');
         res.setHeader('Access-Control-Allow-Origin', '*');
         res.setHeader('Cache-Control', 'public, max-age=3600');
-        res.end(readFileSync(target));
+        createReadStream(target).pipe(res);
       });
     },
   };
@@ -241,6 +280,7 @@ export function createThemeViteConfig(themeRoot: string): UserConfig {
           },
         },
       }),
+      ldMinifyUserscriptPlugin(),
     ],
     esbuild: {
       legalComments: 'none',

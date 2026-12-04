@@ -94,7 +94,6 @@
   color-scheme: light;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
 }
 
 #ld-apple-root[data-theme="dark"] {
@@ -209,12 +208,16 @@ html.ld-apple-active body > #d-splash {
   #ld-apple-root .ld-apple-sheet-jumpbar,
   #ld-apple-root .ld-apple-composer-dock,
   #ld-apple-root .ld-apple-modal-card,
-  #ld-apple-root .ld-apple-modal-layer,
   #ld-apple-root .ld-apple-popover,
   #ld-apple-root .ld-apple-tag-dropdown,
   #ld-apple-root .ld-apple-toast {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     background: var(--ld-bg-surface) !important;
+  }
+  #ld-apple-root .ld-apple-modal-layer {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: var(--ld-bg-scrim) !important;
   }
 }

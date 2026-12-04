@@ -159,8 +159,10 @@
   cursor: pointer;
 }
 
-[data-ld-theme-root] [class*='-qs-item']:hover {
-  background: var(--q-card);
+[data-ld-theme-root] [class*='-qs-item']:hover,
+[data-ld-theme-root] [class*='-qs-item'].is-active {
+  background: var(--q-accent-soft);
+  color: var(--q-accent-ink);
 }
 
 [data-ld-theme-root] [class*='-qs-ititle'] {

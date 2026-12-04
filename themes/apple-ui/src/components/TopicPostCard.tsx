@@ -1,6 +1,7 @@
-import { memo } from 'preact/compat';
+import { memo } from '@ld-shared/utils/memo';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type {
+  LdAcceptedAnswer,
   LdBoostItem,
   LdCurrentUser,
   LdPostItem,
@@ -18,8 +19,10 @@ import { enhanceDiscourseProse } from '@ld-shared/utils/rich-render';
 import { escapeHtml } from '@ld-shared/utils/html';
 import { topicUrl } from '@ld-shared/theme/runtime';
 import { ReactionGlyph } from './ReactionGlyph';
+import { SolutionBox } from './topic/SolutionBox';
 import {
   IconBookmark,
+  IconCheck,
   IconClose,
   IconEdit,
   IconReply,
@@ -33,11 +36,26 @@ const BOOST_MAX_EMOJIS = 5;
 const BOOST_QUICK_CHIPS = ['+1', '感谢分享', '学到了', '太强了', '👍', '🔥'];
 const SHORTCODE_RE = /:([a-z0-9_+-]+):/gi;
 
+type GraphemeSegmenter = { segment: (s: string) => Iterable<unknown> };
+let cachedSegmenter: GraphemeSegmenter | null | undefined;
+
+function getSegmenter(): GraphemeSegmenter | null {
+  if (cachedSegmenter !== undefined) return cachedSegmenter;
+  const Seg = (
+    Intl as unknown as {
+      Segmenter?: new (l?: string, o?: { granularity: string }) => GraphemeSegmenter;
+    }
+  ).Segmenter;
+  cachedSegmenter = typeof Seg === 'function' ? new Seg(undefined, { granularity: 'grapheme' }) : null;
+  return cachedSegmenter;
+}
+
 function countGraphemes(text: string): number {
-  const Seg = (Intl as unknown as { Segmenter?: new (l?: string, o?: { granularity: string }) => { segment: (s: string) => Iterable<unknown> } }).Segmenter;
-  if (typeof Seg === 'function') {
+  if (!text) return 0;
+  const seg = getSegmenter();
+  if (seg) {
     let count = 0;
-    for (const _ of new Seg(undefined, { granularity: 'grapheme' }).segment(text)) count += 1;
+    for (const _ of seg.segment(text)) count += 1;
     return count;
   }
   return Array.from(text).length;
@@ -45,6 +63,7 @@ function countGraphemes(text: string): number {
 
 /** Matches Discourse's boost-editor counting: each `:shortcode:` counts as 1 unit. */
 function countBoostMetrics(text: string): { length: number; emojiCount: number } {
+  if (!text) return { length: 0, emojiCount: 0 };
   let emojiCount = 0;
   const normalized = text.replace(SHORTCODE_RE, () => {
     emojiCount += 1;
@@ -57,6 +76,9 @@ export interface TopicPostCardProps {
   post: LdPostItem;
   isOp: boolean;
   isOpAuthor: boolean;
+  isSolution?: boolean;
+  /** Topic accepted solutions attached right inside OP (#1), matching native Discourse. */
+  acceptedAnswers?: LdAcceptedAnswer[];
   isHighlighted: boolean;
   isEditing: boolean;
   editingRaw: string;
@@ -78,6 +100,7 @@ export interface TopicPostCardProps {
   onCreateBoost: (post: LdPostItem, raw: string) => Promise<boolean>;
   onDeleteBoost: (post: LdPostItem, boost: LdBoostItem) => void;
   onToggleBookmark: (post: LdPostItem) => void;
+  onToggleSolution?: (post: LdPostItem) => void;
   onStartEdit: (post: LdPostItem) => void;
   onChangeEditingRaw: (val: string) => void;
   onCancelEdit: () => void;
@@ -90,6 +113,8 @@ export const TopicPostCard = memo(function TopicPostCard({
   post,
   isOp,
   isOpAuthor,
+  isSolution = false,
+  acceptedAnswers,
   isHighlighted,
   isEditing,
   editingRaw,
@@ -111,6 +136,7 @@ export const TopicPostCard = memo(function TopicPostCard({
   onCreateBoost,
   onDeleteBoost,
   onToggleBookmark,
+  onToggleSolution,
   onStartEdit,
   onChangeEditingRaw,
   onCancelEdit,
@@ -152,11 +178,11 @@ export const TopicPostCard = memo(function TopicPostCard({
 
   useEffect(() => {
     if (isBoostOpen) {
-      window.setTimeout(() => boostInputRef.current?.focus(), 20);
-    } else {
-      boostComposingRef.current = false;
-      setBoostText('');
+      const timer = window.setTimeout(() => boostInputRef.current?.focus(), 20);
+      return () => window.clearTimeout(timer);
     }
+    boostComposingRef.current = false;
+    setBoostText('');
   }, [isBoostOpen]);
 
   const tl = typeof post.trust_level === 'number' ? formatTrustLevel(post.trust_level) : null;
@@ -181,8 +207,14 @@ export const TopicPostCard = memo(function TopicPostCard({
           : '已超过取消赞时限'
         : '赞这条帖子';
 
-  const pickerOptions = buildReactionPickerOptions(capabilities.enabledReactions, mainId);
-  const boostMetrics = countBoostMetrics(boostText.trim());
+  // Only compute picker options & boost grapheme counts when their popover is actually open.
+  const pickerOptions = isPickerOpen
+    ? buildReactionPickerOptions(capabilities.enabledReactions, mainId)
+    : [];
+  const boostMetrics =
+    isBoostOpen && boostText
+      ? countBoostMetrics(boostText.trim())
+      : { length: 0, emojiCount: 0 };
   const boostLen = boostMetrics.length;
   const boostOverLimit = boostLen > BOOST_MAX_LEN || boostMetrics.emojiCount > BOOST_MAX_EMOJIS;
   const showBoostBtn = Boolean(
@@ -207,11 +239,13 @@ export const TopicPostCard = memo(function TopicPostCard({
     }
   };
 
+  const opSolutions = isOp && acceptedAnswers ? acceptedAnswers.filter((a) => a.post_number !== 1) : [];
+
   return (
     <article
       data-post-number={post.post_number}
       data-post-username={post.username}
-      class={`ld-apple-post-block ${isOp ? 'is-op' : ''} ${isHighlighted ? 'is-highlighted' : ''} ${isPickerOpen || isBoostOpen ? 'is-popover-open' : ''}`}
+      class={`ld-apple-post-block ${isOp ? 'is-op' : ''} ${isSolution ? 'is-solution' : ''} ${isHighlighted ? 'is-highlighted' : ''} ${isPickerOpen || isBoostOpen ? 'is-popover-open' : ''}`}
       data-ld-part="post-block"
     >
       <div class="ld-apple-post-head">
@@ -233,6 +267,12 @@ export const TopicPostCard = memo(function TopicPostCard({
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
               <span class="ld-apple-author-name">{post.name || post.username}</span>
               {isOpAuthor && <span class="ld-apple-micro-badge is-pin">楼主</span>}
+              {isSolution && (
+                <span class="ld-apple-micro-badge is-solved" data-ld-part="solution-badge">
+                  <IconCheck size={11} />
+                  解决方案
+                </span>
+              )}
               {tl && <span class={`ld-apple-tl-badge is-${tl.tone}`}>{tl.short}</span>}
               {(post.admin || post.moderator) && (
                 <span class="ld-apple-micro-badge is-solved">管理</span>
@@ -316,6 +356,15 @@ export const TopicPostCard = memo(function TopicPostCard({
           class="ld-apple-prose"
           data-ld-part="prose"
           dangerouslySetInnerHTML={{ __html: post.cooked }}
+        />
+      )}
+
+      {/* Accepted Solution Card attached right beneath OP (#1), matching native Discourse */}
+      {opSolutions.length > 0 && (
+        <SolutionBox
+          answers={opSolutions}
+          onJumpToFloor={onJumpToFloor}
+          onOpenProfile={onOpenProfile}
         />
       )}
 
@@ -541,7 +590,18 @@ export const TopicPostCard = memo(function TopicPostCard({
           )}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+          {user && !topicArchived && onToggleSolution && (post.can_accept_answer || post.can_unaccept_answer) && (
+            <button
+              type="button"
+              class={`ld-apple-btn ld-apple-btn-ghost ld-apple-btn-sm ${isSolution ? 'is-solution-active' : ''}`}
+              onClick={() => onToggleSolution(post)}
+              title={isSolution ? '取消解决方案标记' : '采纳为解决方案'}
+            >
+              <IconCheck size={13} />
+              {isSolution ? '已解决' : '解决方案'}
+            </button>
+          )}
           {post.can_edit && !isEditing && (
             <button
               type="button"

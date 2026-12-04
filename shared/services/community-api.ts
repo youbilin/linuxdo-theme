@@ -20,10 +20,25 @@ import type {
   LdTagDirectoryItem,
   LdTopPeriod,
 } from '../types/discourse';
-import { cachedFetch } from './cache';
+import { cachedFetch, cacheGet, cacheSet } from './cache';
 import { requestJson } from './http';
 
 export type MiniAppSort = 'latest' | 'hot' | 'rating';
+
+/** Cache-aware helper that still hits memory cache even when callers pass an AbortSignal. */
+async function cachedWithSignal<T>(
+  key: string,
+  ttlMs: number,
+  signal: AbortSignal | undefined,
+  loader: () => Promise<T>
+): Promise<T> {
+  const hit = cacheGet<T>(key);
+  if (hit !== null) return hit;
+  if (!signal) return cachedFetch(key, ttlMs, loader);
+  const value = await loader();
+  cacheSet(key, value, ttlMs);
+  return value;
+}
 
 export async function fetchMiniApps(opts: {
   sort?: MiniAppSort;
@@ -84,8 +99,7 @@ export async function fetchMiniApps(opts: {
     };
   };
 
-  if (opts.signal) return run();
-  return cachedFetch(`community:${url}`, 60_000, run);
+  return cachedWithSignal(`community:${url}`, 60_000, opts.signal, run);
 }
 
 export async function fetchLeaderboard(opts: {
@@ -124,8 +138,7 @@ export async function fetchLeaderboard(opts: {
       users,
     };
   };
-  if (opts.signal) return run();
-  return cachedFetch(`community:${url}`, 90_000, run);
+  return cachedWithSignal(`community:${url}`, 90_000, opts.signal, run);
 }
 
 export async function fetchBadges(signal?: AbortSignal): Promise<LdBadgesResponse> {
@@ -165,8 +178,7 @@ export async function fetchBadges(signal?: AbortSignal): Promise<LdBadgesRespons
       : [];
     return { types, groupings, badges };
   };
-  if (signal) return run();
-  return cachedFetch('community:/badges.json', 5 * 60_000, run);
+  return cachedWithSignal('community:/badges.json', 5 * 60_000, signal, run);
 }
 
 export async function fetchAllTags(signal?: AbortSignal): Promise<LdTagDirectoryItem[]> {
@@ -186,8 +198,7 @@ export async function fetchAllTags(signal?: AbortSignal): Promise<LdTagDirectory
       .filter((t) => t.name)
       .sort((a, b) => b.count - a.count);
   };
-  if (signal) return run();
-  return cachedFetch('community:/tags.json', 5 * 60_000, run);
+  return cachedWithSignal('community:/tags.json', 5 * 60_000, signal, run);
 }
 
 export async function fetchGroups(signal?: AbortSignal): Promise<LdGroupItem[]> {
@@ -207,8 +218,7 @@ export async function fetchGroups(signal?: AbortSignal): Promise<LdGroupItem[]> 
       is_group_user: Boolean(g.is_group_user),
     }));
   };
-  if (signal) return run();
-  return cachedFetch('community:/groups.json', 3 * 60_000, run);
+  return cachedWithSignal('community:/groups.json', 3 * 60_000, signal, run);
 }
 
 export async function fetchAboutInfo(signal?: AbortSignal): Promise<LdAboutResponse> {
@@ -237,6 +247,5 @@ export async function fetchAboutInfo(signal?: AbortSignal): Promise<LdAboutRespo
       staff,
     };
   };
-  if (signal) return run();
-  return cachedFetch('community:/about.json', 5 * 60_000, run);
+  return cachedWithSignal('community:/about.json', 5 * 60_000, signal, run);
 }

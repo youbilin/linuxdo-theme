@@ -17,6 +17,7 @@
   --{{CLASS_PREFIX}}-danger: #c0261a;
   --{{CLASS_PREFIX}}-danger-fill: #c0261a;
   --{{CLASS_PREFIX}}-success: #1a7d33;
+  --{{CLASS_PREFIX}}-warning: #a35a00;
   --{{CLASS_PREFIX}}-radius: {{RADIUS}};
   color-scheme: light;
 
@@ -59,6 +60,7 @@
   --{{CLASS_PREFIX}}-danger: #ff6961;
   --{{CLASS_PREFIX}}-danger-fill: #c92a22;
   --{{CLASS_PREFIX}}-success: #4ade80;
+  --{{CLASS_PREFIX}}-warning: #ffb340;
   color-scheme: dark;
 }
 

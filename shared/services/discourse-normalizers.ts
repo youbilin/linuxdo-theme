@@ -1,4 +1,5 @@
 import type {
+  LdAcceptedAnswer,
   LdBoostItem,
   LdPostItem,
   LdSiteCapabilities,
@@ -196,5 +197,75 @@ export function normalizePost(p: Record<string, unknown>, caps: LdSiteCapabiliti
     bookmark_id: typeof p.bookmark_id === 'number' ? p.bookmark_id : null,
     reads: typeof p.reads === 'number' ? p.reads : undefined,
     accepted_answer: Boolean(p.accepted_answer),
+    can_accept_answer: Boolean(p.can_accept_answer),
+    can_unaccept_answer: Boolean(p.can_unaccept_answer),
   };
+}
+
+function parseAnswerItem(item: unknown, posts: LdPostItem[]): LdAcceptedAnswer | null {
+  if (!item || typeof item !== 'object') return null;
+  const o = item as Record<string, unknown>;
+  let postNumber = Number(o.post_number || 0);
+  if ((!Number.isFinite(postNumber) || postNumber < 1) && (o.post_id || o.id)) {
+    const targetId = Number(o.post_id || o.id);
+    const matched = posts.find((p) => p.id === targetId);
+    if (matched) postNumber = matched.post_number;
+  }
+  if (!Number.isFinite(postNumber) || postNumber < 1) return null;
+  const excerptRaw =
+    typeof o.excerpt === 'string' && o.excerpt.trim()
+      ? o.excerpt
+      : typeof o.cooked === 'string' && o.cooked.trim()
+        ? o.cooked
+        : undefined;
+  return {
+    post_number: postNumber,
+    username: String(o.username || ''),
+    name: typeof o.name === 'string' && o.name.trim() ? o.name : undefined,
+    excerpt: excerptRaw,
+    accepter_username:
+      typeof o.accepter_username === 'string' && o.accepter_username.trim()
+        ? o.accepter_username
+        : undefined,
+    accepter_name:
+      typeof o.accepter_name === 'string' && o.accepter_name.trim() ? o.accepter_name : undefined,
+  };
+}
+
+/**
+ * Normalizes `discourse-solved` topic solutions across both Discourse 2026
+ * (`accepted_answers: [...]`) and classic (`accepted_answer: {...}`) payloads,
+ * with fallback to post-level `accepted_answer: true` flags.
+ */
+export function normalizeAcceptedAnswers(
+  raw: Record<string, unknown>,
+  posts: LdPostItem[]
+): LdAcceptedAnswer[] {
+  const out: LdAcceptedAnswer[] = [];
+  const seen = new Set<number>();
+  const push = (ans: LdAcceptedAnswer | null) => {
+    if (!ans || seen.has(ans.post_number)) return;
+    seen.add(ans.post_number);
+    out.push(ans);
+  };
+
+  if (Array.isArray(raw.accepted_answers)) {
+    for (const item of raw.accepted_answers) push(parseAnswerItem(item, posts));
+  }
+  if (raw.accepted_answer && typeof raw.accepted_answer === 'object') {
+    push(parseAnswerItem(raw.accepted_answer, posts));
+  }
+  if (out.length === 0) {
+    for (const p of posts) {
+      if (p.accepted_answer) {
+        push({
+          post_number: p.post_number,
+          username: p.username,
+          name: p.name,
+          excerpt: p.cooked,
+        });
+      }
+    }
+  }
+  return out;
 }

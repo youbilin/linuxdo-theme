@@ -1,7 +1,8 @@
-import { memo } from 'preact/compat';
+import { memo } from '@ld-shared/utils/memo';
 import { useEffect, useRef } from 'preact/hooks';
 import type { LdCategory, LdTopicListItem } from '@ld-shared/types/discourse';
 import { formatCompactCount, formatRelativeTime, resolveAvatarUrl } from '@ld-shared/utils/format';
+import { themeScrollElement } from '@ld-shared/theme/dom';
 import { getThemeRuntime } from '@ld-shared/theme/runtime';
 
 interface TopicListProps {
@@ -86,6 +87,7 @@ const TopicRow = memo(function TopicRow({
         <div class={`${prefix}-row-body`}>
           <div class={`${prefix}-row-title`}>{topic.title}</div>
           <div class={`${prefix}-row-meta`}>
+            {topic.has_accepted_answer && <span class={`${prefix}-solved-badge`}>✓ 已解决</span>}
             {category && <span class={`${prefix}-cat`}>{category.name}</span>}
             <span>{formatRelativeTime(topic.bumped_at || topic.last_posted_at)}</span>
             <span>
@@ -132,7 +134,7 @@ export const TopicList = memo(function TopicList({
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) onLoadMore();
       },
-      { rootMargin: '320px 0px' }
+      { root: themeScrollElement(), rootMargin: '320px 0px' }
     );
     observer.observe(el);
     return () => observer.disconnect();

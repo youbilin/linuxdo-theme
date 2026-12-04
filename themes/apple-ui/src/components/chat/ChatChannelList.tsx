@@ -1,7 +1,6 @@
-import { memo } from 'preact/compat';
+import { memo } from '@ld-shared/utils/memo';
 import type { LdChatChannel } from '@ld-shared/types/discourse';
 import { formatRelativeTime, resolveAvatarUrl, stripHtml } from '@ld-shared/utils/format';
-import { IconMessage } from '../Icons';
 
 export interface ChatChannelListProps {
   mode: 'my' | 'browse';
@@ -220,17 +219,3 @@ export const ChatChannelList = memo(function ChatChannelList({
     </>
   );
 });
-
-export function EmptyStage() {
-  return (
-    <div class="ld-apple-chat-empty-stage">
-      <IconMessage size={32} />
-      <div style={{ fontSize: '15px', fontWeight: 600, color: 'var(--ld-text-primary)' }}>
-        选择一个私聊或频道开始聊天
-      </div>
-      <div style={{ fontSize: '13px', color: 'var(--ld-text-tertiary)' }}>
-        你也可以在任意用户主页点击「Chat」直接发起实时私聊
-      </div>
-    </div>
-  );
-}

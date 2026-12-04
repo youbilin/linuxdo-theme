@@ -1,4 +1,4 @@
-import { useRef, useState } from 'preact/hooks';
+import { useMemo, useRef, useState } from 'preact/hooks';
 import type { LdCategory, LdSettings } from '../types/discourse';
 import { getThemeRuntime } from '../theme/runtime';
 import { useFocusTrap } from '../hooks/useFocusTrap';
@@ -55,10 +55,17 @@ export function SettingsPanel({
     const a = document.createElement('a');
     a.href = url;
     a.download = `linuxdo-${runtime.id}-backup.json`;
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 2000);
     setBackupMsg('已导出配置 JSON');
   };
+
+  const topLevelCategories = useMemo(
+    () => categories.filter((c) => c.parent_category_id === null).slice(0, 24),
+    [categories]
+  );
 
   const handleImportFile = async (file: File | undefined) => {
     if (!file) return;
@@ -132,11 +139,10 @@ export function SettingsPanel({
 
     // categories
     const selected = new Set(Array.isArray(value) ? (value as number[]) : []);
-    const topLevel = categories.filter((c) => c.parent_category_id === null);
     return (
       <div class={`${prefix}-cat-picker`}>
-        {topLevel.length === 0 && <span class={`${prefix}-hint`}>分类加载中…</span>}
-        {topLevel.slice(0, 24).map((cat) => {
+        {topLevelCategories.length === 0 && <span class={`${prefix}-hint`}>分类加载中…</span>}
+        {topLevelCategories.map((cat) => {
           const on = selected.has(cat.id);
           return (
             <button

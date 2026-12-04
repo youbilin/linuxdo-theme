@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useFocusTrap } from '@ld-shared/hooks/useFocusTrap';
 import type {
   LdConnectTrustProgress,
@@ -11,7 +11,7 @@ import {
   fetchConnectTrustProgress,
   fetchCreditSnapshot,
 } from '@ld-shared/services/ecosystem-api';
-import { fetchUserProfile } from '@ld-shared/services/discourse-api';
+import { fetchUserProfile, isAbortError } from '@ld-shared/services/discourse-api';
 import { resolveAvatarUrl } from '@ld-shared/utils/format';
 import {
   IconAward,
@@ -72,17 +72,32 @@ export function EcosystemSheet({
   const [payKey, setPayKey] = useState('');
   const [remark, setRemark] = useState('');
   const [transferring, setTransferring] = useState(false);
+  const creditAbortRef = useRef<AbortController | null>(null);
+  const connectAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(
+    () => () => {
+      creditAbortRef.current?.abort();
+      connectAbortRef.current?.abort();
+    },
+    []
+  );
 
   const loadCredit = useCallback(
     async (force = false) => {
+      creditAbortRef.current?.abort();
+      const ctrl = new AbortController();
+      creditAbortRef.current = ctrl;
       setCreditLoading(true);
       try {
-        const snap = await fetchCreditSnapshot(user?.username, force);
-        setCredit(snap);
+        const snap = await fetchCreditSnapshot(user?.username, force, ctrl.signal);
+        if (!ctrl.signal.aborted) setCredit(snap);
       } catch (err) {
-        onToast(err instanceof Error ? err.message : '加载 LDC 积分失败', 'error');
+        if (!ctrl.signal.aborted && !isAbortError(err)) {
+          onToast(err instanceof Error ? err.message : '加载 LDC 积分失败', 'error');
+        }
       } finally {
-        setCreditLoading(false);
+        if (!ctrl.signal.aborted) setCreditLoading(false);
       }
     },
     [user?.username, onToast]
@@ -90,14 +105,19 @@ export function EcosystemSheet({
 
   const loadConnect = useCallback(
     async (force = false) => {
+      connectAbortRef.current?.abort();
+      const ctrl = new AbortController();
+      connectAbortRef.current = ctrl;
       setConnectLoading(true);
       try {
-        const data = await fetchConnectTrustProgress(force);
-        setConnect(data);
+        const data = await fetchConnectTrustProgress(force, ctrl.signal);
+        if (!ctrl.signal.aborted) setConnect(data);
       } catch (err) {
-        onToast(err instanceof Error ? err.message : '加载社区等级进度失败', 'error');
+        if (!ctrl.signal.aborted && !isAbortError(err)) {
+          onToast(err instanceof Error ? err.message : '加载社区等级进度失败', 'error');
+        }
       } finally {
-        setConnectLoading(false);
+        if (!ctrl.signal.aborted) setConnectLoading(false);
       }
     },
     [onToast]

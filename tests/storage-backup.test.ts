@@ -4,7 +4,9 @@ import {
   configureStorageNamespace,
   exportThemeConfigJson,
   importThemeConfigJson,
+  loadDraft,
   loadSettings,
+  saveDraft,
   saveSettings,
 } from '../shared/services/storage';
 
@@ -69,4 +71,16 @@ test('exportThemeConfigJson and importThemeConfigJson round-trip user preference
   // Invalid payloads rejected cleanly
   assert.equal(importThemeConfigJson('not-json').ok, false);
   assert.equal(importThemeConfigJson('{"foo":1}').ok, false);
+});
+
+test('draft storage stays bounded to prevent unbounded GM/localStorage growth', () => {
+  configureStorageNamespace('ld_test_drafts');
+  for (let i = 1; i <= 55; i += 1) {
+    saveDraft(`reply:${i}`, `draft content ${i}`);
+  }
+  // Oldest drafts should be evicted (cap is 40) while recent drafts remain intact.
+  assert.equal(loadDraft('reply:1'), '');
+  assert.equal(loadDraft('reply:15'), '');
+  assert.equal(loadDraft('reply:55'), 'draft content 55');
+  assert.equal(loadDraft('reply:20'), 'draft content 20');
 });

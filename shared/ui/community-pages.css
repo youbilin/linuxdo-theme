@@ -289,6 +289,8 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 54px;
 }
 [data-ld-theme-root] [class*='-cp-lrow']:last-child { border-bottom: none; }
 [data-ld-theme-root] [class*='-cp-lrow']:hover { background: var(--cp-el); }

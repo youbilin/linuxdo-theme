@@ -43,6 +43,8 @@ export function useLiveTopics(feedKind: LdFeedKind, activeCategoryId: number | n
         return;
       }
       if (seenIdsRef.current.has(msg.topic_id)) return;
+      // Bound Set memory if a tab stays open on /latest for many hours.
+      if (seenIdsRef.current.size >= 200) return;
       seenIdsRef.current.add(msg.topic_id);
       setPendingCount(seenIdsRef.current.size);
     });

@@ -26,10 +26,10 @@ function markerIdFor(options?: InjectOptions): string {
   return options?.markerId || `${getThemeRuntime().classPrefix}-ui-styles`;
 }
 
-/** Removes every stylesheet this module injected (dev reload, theme switch). */
+/** Removes stylesheets injected by the active theme (dev reload, theme switch). */
 export function clearInjectedStyles(): void {
   const prefix = getThemeRuntime().classPrefix;
-  for (const node of document.querySelectorAll(`[${STYLE_MARKER_ATTRIBUTE}]`)) {
+  for (const node of document.querySelectorAll(`[${STYLE_MARKER_ATTRIBUTE}="${prefix}"]`)) {
     node.remove();
   }
   document.getElementById(`${prefix}-ui-styles`)?.remove();
@@ -43,6 +43,7 @@ export function clearInjectedStyles(): void {
  * a second injection (hot reload, two tabs sharing a DOM) doubles every rule.
  */
 export function injectThemeStyles(css: string, options?: InjectOptions): StyleHandle {
+  const prefix = getThemeRuntime().classPrefix;
   const id = markerIdFor(options);
 
   if (options?.replace !== false) clearInjectedStyles();
@@ -56,13 +57,13 @@ export function injectThemeStyles(css: string, options?: InjectOptions): StyleHa
       const added = GM_addStyle(prepared);
       if (added instanceof HTMLElement) {
         added.id = id;
-        added.setAttribute(STYLE_MARKER_ATTRIBUTE, '');
+        added.setAttribute(STYLE_MARKER_ATTRIBUTE, prefix);
         handle = { id, node: added };
         return handle;
       }
       const marker = document.createElement('meta');
       marker.id = id;
-      marker.setAttribute(STYLE_MARKER_ATTRIBUTE, '');
+      marker.setAttribute(STYLE_MARKER_ATTRIBUTE, prefix);
       (document.head || document.documentElement)?.appendChild(marker);
       handle = { id, node: marker };
       return handle;
@@ -73,7 +74,7 @@ export function injectThemeStyles(css: string, options?: InjectOptions): StyleHa
 
   const style = document.createElement('style');
   style.id = id;
-  style.setAttribute(STYLE_MARKER_ATTRIBUTE, '');
+  style.setAttribute(STYLE_MARKER_ATTRIBUTE, prefix);
   style.textContent = prepared;
   (document.head || document.documentElement)?.appendChild(style);
   handle = { id, node: style };

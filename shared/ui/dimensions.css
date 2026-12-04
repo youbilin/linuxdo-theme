@@ -148,10 +148,3 @@
   font-size: var(--ld-dim-prose-size);
   line-height: var(--ld-dim-prose-lh);
 }
-
-@media (prefers-reduced-motion: no-preference) {
-  [data-ld-theme-root]:not([data-motion='reduced']) [data-ld-scroller],
-  [data-ld-theme-root]:not([data-motion='reduced']) [data-ld-part='sheet-scroll'] {
-    scroll-behavior: smooth;
-  }
-}

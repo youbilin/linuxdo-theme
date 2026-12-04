@@ -1,3 +1,4 @@
+import { memo } from '@ld-shared/utils/memo';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { LdPostItem } from '@ld-shared/types/discourse';
 import {
@@ -27,7 +28,7 @@ interface ReplyDockProps {
   onToast: (text: string, tone?: 'default' | 'success' | 'error' | 'warning') => void;
 }
 
-export function ReplyDock({
+export const ReplyDock = memo(function ReplyDock({
   topicId,
   archetype,
   minPostLength = 16,
@@ -57,6 +58,11 @@ export function ReplyDock({
 
   // Load saved draft whenever topicId changes & flush previous topic draft
   useEffect(() => {
+    if (serverDraftTimerRef.current !== null) {
+      window.clearTimeout(serverDraftTimerRef.current);
+      serverDraftTimerRef.current = null;
+    }
+    serverDraftSeqRef.current = 0;
     const key = `reply:${topicId}`;
     const saved = loadDraft(key);
     latestRef.current = saved;
@@ -64,6 +70,10 @@ export function ReplyDock({
     openedAtRef.current = Date.now();
     firstTypedAtRef.current = saved.trim() ? Date.now() : null;
     return () => {
+      if (serverDraftTimerRef.current !== null) {
+        window.clearTimeout(serverDraftTimerRef.current);
+        serverDraftTimerRef.current = null;
+      }
       flushDraft(key, latestRef.current);
     };
   }, [topicId]);
@@ -138,10 +148,14 @@ export function ReplyDock({
     insertAtCursor(quoteInsert.markdown, true);
   }, [quoteInsert]);
 
-  // Smooth auto-resize textarea without triggering parent re-renders
+  // Smooth auto-resize textarea without forced layout reads when empty
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
+    if (!replyText) {
+      el.style.height = '44px';
+      return;
+    }
     el.style.height = 'auto';
     const nextH = Math.min(200, Math.max(44, el.scrollHeight));
     el.style.height = `${nextH}px`;
@@ -316,4 +330,4 @@ export function ReplyDock({
       </div>
     </div>
   );
-}
+});

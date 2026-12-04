@@ -353,13 +353,57 @@
   contain-intrinsic-size: auto 180px;
 }
 #{{MOUNT_ID}} .{{CLASS_PREFIX}}-post:last-child { border-bottom: none; }
+#{{MOUNT_ID}} .{{CLASS_PREFIX}}-post.is-solution {
+  margin: 0 -12px;
+  padding: 16px 12px;
+  border-radius: 10px;
+  box-shadow: inset 3px 0 0 var(--{{CLASS_PREFIX}}-success);
+  background: color-mix(in srgb, var(--{{CLASS_PREFIX}}-success) 8%, transparent);
+}
 #{{MOUNT_ID}} .{{CLASS_PREFIX}}-post.is-highlighted {
   content-visibility: visible;
+  margin: 0 -12px;
   padding: 16px 12px;
   border-radius: 10px;
   box-shadow: 0 0 0 2px var(--{{CLASS_PREFIX}}-accent);
   background: var(--{{CLASS_PREFIX}}-accent-soft);
 }
+#{{MOUNT_ID}} .{{CLASS_PREFIX}}-solved-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--{{CLASS_PREFIX}}-success) 14%, transparent);
+  color: var(--{{CLASS_PREFIX}}-success);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+#{{MOUNT_ID}} .{{CLASS_PREFIX}}-solution-box { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+#{{MOUNT_ID}} .{{CLASS_PREFIX}}-solution-card {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--{{CLASS_PREFIX}}-success) 9%, var(--{{CLASS_PREFIX}}-surface-alt));
+  box-shadow: inset 3px 0 0 var(--{{CLASS_PREFIX}}-success);
+}
+#{{MOUNT_ID}} .{{CLASS_PREFIX}}-solution-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; font-size: 12.5px; color: var(--{{CLASS_PREFIX}}-text-dim); }
+#{{MOUNT_ID}} .{{CLASS_PREFIX}}-solution-jump {
+  margin-left: auto;
+  height: 24px;
+  padding: 0 9px;
+  border: 0.5px solid var(--{{CLASS_PREFIX}}-line);
+  border-radius: 999px;
+  background: var(--{{CLASS_PREFIX}}-surface);
+  color: var(--{{CLASS_PREFIX}}-success);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+#{{MOUNT_ID}} .{{CLASS_PREFIX}}-solution-excerpt { margin-top: 8px; padding-top: 8px; border-top: 0.5px solid var(--{{CLASS_PREFIX}}-line); font-size: 13.5px; }
 
 #{{MOUNT_ID}} .{{CLASS_PREFIX}}-reader-title { margin: 0 0 6px; font-size: 21px; line-height: 1.35; }
 #{{MOUNT_ID}} .{{CLASS_PREFIX}}-reader-meta { margin: 6px 0 20px; font-size: 12.5px; color: var(--{{CLASS_PREFIX}}-text-dim); }
@@ -436,6 +480,7 @@
 #{{MOUNT_ID}} .{{CLASS_PREFIX}}-toast { padding: 9px 16px; border-radius: 999px; background: var(--{{CLASS_PREFIX}}-surface); font-size: 13px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); }
 #{{MOUNT_ID}} .{{CLASS_PREFIX}}-toast.is-error { color: var(--{{CLASS_PREFIX}}-danger); }
 #{{MOUNT_ID}} .{{CLASS_PREFIX}}-toast.is-success { color: var(--{{CLASS_PREFIX}}-success); }
+#{{MOUNT_ID}} .{{CLASS_PREFIX}}-toast.is-warning { color: var(--{{CLASS_PREFIX}}-warning); }
 
 /* ── Responsive + accessibility ─────────────────────────────────────────── */
 @media (max-width: 1080px) {

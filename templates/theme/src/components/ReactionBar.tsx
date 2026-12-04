@@ -1,3 +1,4 @@
+import { memo } from '@ld-shared/utils/memo';
 import { useMemo, useState } from 'preact/hooks';
 import type { LdPostItem, LdSiteCapabilities } from '@ld-shared/types/discourse';
 import { useSiteCapabilities } from '@ld-shared/hooks/useSiteCapabilities';
@@ -15,19 +16,13 @@ export interface ReactionBarProps {
   onToast: (text: string, tone?: 'default' | 'success' | 'error' | 'warning') => void;
 }
 
-/**
- * Reaction row for one post.
- *
- * Three things are easy to get wrong and are handled here instead of per theme:
- *   1. the enabled set comes from `useSiteCapabilities()`, never a hardcoded list;
- *   2. custom emoji render as images through `ReactionGlyph`;
- *   3. the server is authoritative — the optimistic count is replaced by the
- *      patch `apiToggleReaction` returns.
- */
-export function ReactionBar({ post, capabilities: propCaps, onPatch, onToast }: ReactionBarProps) {
+const ReactionBarInner = memo(function ReactionBarInner({
+  post,
+  capabilities,
+  onPatch,
+  onToast,
+}: ReactionBarProps & { capabilities: LdSiteCapabilities }) {
   const prefix = getThemeRuntime().classPrefix;
-  const fallback = useSiteCapabilities();
-  const capabilities = propCaps || fallback.capabilities;
   const [pendingId, setPendingId] = useState<string | null>(null);
 
   const options = useMemo(
@@ -35,7 +30,10 @@ export function ReactionBar({ post, capabilities: propCaps, onPatch, onToast }: 
     [capabilities.enabledReactions, capabilities.mainReactionId]
   );
 
-  const counts = new Map((post.reactions || []).map((r) => [r.id, r.count]));
+  const counts = useMemo(
+    () => new Map((post.reactions || []).map((r) => [r.id, r.count])),
+    [post.reactions]
+  );
   const mine = post.current_user_reaction?.id || null;
   const disabled = Boolean(post.yours) || !capabilities.reactionsEnabled || pendingId !== null;
 
@@ -80,4 +78,22 @@ export function ReactionBar({ post, capabilities: propCaps, onPatch, onToast }: 
       })}
     </div>
   );
+});
+
+function ReactionBarSubscribed(props: ReactionBarProps) {
+  const { capabilities } = useSiteCapabilities();
+  return <ReactionBarInner {...props} capabilities={capabilities} />;
 }
+
+/**
+ * Reaction row for one post.
+ *
+ * When the caller passes `capabilities`, renders directly without registering a
+ * per-post store subscription (avoiding N subscriptions for N posts).
+ */
+export const ReactionBar = memo(function ReactionBar(props: ReactionBarProps) {
+  if (props.capabilities) {
+    return <ReactionBarInner {...props} capabilities={props.capabilities} />;
+  }
+  return <ReactionBarSubscribed {...props} />;
+});

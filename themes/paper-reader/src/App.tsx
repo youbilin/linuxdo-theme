@@ -223,7 +223,13 @@ export function App() {
     (kind: LdFeedKind, categoryId?: number | null, tagSlug?: string, period?: LdTopPeriod) => {
       const prevKey = routeKey(feedStateRef.current);
       if (scrollerRef.current) {
-        scrollMemoryRef.current.set(prevKey, scrollerRef.current.scrollTop);
+        const mem = scrollMemoryRef.current;
+        mem.delete(prevKey);
+        mem.set(prevKey, scrollerRef.current.scrollTop);
+        if (mem.size > 32) {
+          const oldest = mem.keys().next().value;
+          if (oldest !== undefined) mem.delete(oldest);
+        }
       }
 
       const nextPeriod = period ?? feedStateRef.current.topPeriod;
@@ -433,7 +439,9 @@ export function App() {
       }),
     onOpenSelection: () => {
       const hit = visibleTopicsRef.current[selectedIndex];
-      if (hit) openTopic(hit.id, hit.last_read_post_number || undefined);
+      if (!hit) return false;
+      openTopic(hit.id, hit.last_read_post_number || undefined);
+      return true;
     },
     onPrevTopic: () => stepTopic(-1),
     onNextTopic: () => stepTopic(1),
@@ -441,17 +449,54 @@ export function App() {
       updateSettings({ topicSheetExpanded: !settingsRef.current.topicSheetExpanded }),
   });
 
+  const { reload: feedReload, loadMore: feedLoadMore, patchTopic: feedPatchTopic } = feed;
+
   const handleTopicLoaded = useCallback(
     (detail: LdTopicDetail) => {
       setReadMap(markTopicRead(detail.id, detail.posts_count));
       document.title = `${detail.title} - ${runtime.brand.name}`;
-      feed.patchTopic(detail.id, {
+      const highestLoaded = detail.posts[detail.posts.length - 1]?.post_number || 1;
+      feedPatchTopic(detail.id, {
         unseen: false,
         unread_posts: 0,
-        last_read_post_number: Math.max(detail.posts_count, detail.last_read_post_number || 0),
+        last_read_post_number: Math.max(highestLoaded, detail.last_read_post_number || 0),
       });
     },
-    [feed, runtime.brand.name]
+    [feedPatchTopic, runtime.brand.name]
+  );
+
+  const handleOpenSearch = useCallback(() => setSearchOpen(true), []);
+  const handleCloseSearch = useCallback(() => setSearchOpen(false), []);
+  const handleOpenSettings = useCallback(() => setSettingsOpen(true), []);
+  const handleCloseSettings = useCallback(() => setSettingsOpen(false), []);
+  const handleCloseSites = useCallback(() => setSitesOpen(false), []);
+  const handleToggleTheme = useCallback(
+    () => updateSettings({ theme: themeRef.current === 'dark' ? 'light' : 'dark' }),
+    [updateSettings]
+  );
+  const handleToggleExpand = useCallback(
+    () => updateSettings({ topicSheetExpanded: !settingsRef.current.topicSheetExpanded }),
+    [updateSettings, settingsRef]
+  );
+  const handleChangeSiteLinks = useCallback(
+    (next: typeof settings.siteLinks) => updateSettings({ siteLinks: next }),
+    [updateSettings]
+  );
+  const handleReloadFeed = useCallback(() => {
+    clearPending();
+    void feedReload({ force: true });
+  }, [clearPending, feedReload]);
+  const handleLoadMoreFeed = useCallback(() => {
+    void feedLoadMore();
+  }, [feedLoadMore]);
+  const handleBackToFeed = useCallback(() => navigateFeed('latest', null), [navigateFeed]);
+  const handleSelectCategory = useCallback(
+    (catId: number) => navigateFeed('category', catId),
+    [navigateFeed]
+  );
+  const handleSelectTag = useCallback(
+    (slug: string) => navigateFeed('tag', null, slug),
+    [navigateFeed]
   );
 
   const pinnedCategories = useMemo(() => {
@@ -496,12 +541,10 @@ export function App() {
         hasSites={hasSites}
         hasSearch={hasSearch}
         onSelectFeed={navigateFeed}
-        onOpenSearch={() => setSearchOpen(true)}
+        onOpenSearch={handleOpenSearch}
         onOpenSites={openSitesFromTrigger}
-        onToggleTheme={() =>
-          updateSettings({ theme: resolvedTheme === 'dark' ? 'light' : 'dark' })
-        }
-        onOpenSettings={() => setSettingsOpen(true)}
+        onToggleTheme={handleToggleTheme}
+        onOpenSettings={handleOpenSettings}
       />
 
       {feed.refreshing && <div class={`${prefix}-refresh-bar`} aria-hidden="true" />}
@@ -604,9 +647,9 @@ export function App() {
               page={communityPage}
               user={user}
               categories={categories}
-              onBackToFeed={() => navigateFeed('latest', null)}
-              onSelectCategory={(catId) => navigateFeed('category', catId)}
-              onSelectTag={(slug) => navigateFeed('tag', null, slug)}
+              onBackToFeed={handleBackToFeed}
+              onSelectCategory={handleSelectCategory}
+              onSelectTag={handleSelectTag}
               onSwitchPage={openCommunityPage}
             />
           ) : (
@@ -616,10 +659,7 @@ export function App() {
                   <button
                     type="button"
                     class={`${prefix}-live-pill`}
-                    onClick={() => {
-                      clearPending();
-                      void feed.reload({ force: true });
-                    }}
+                    onClick={handleReloadFeed}
                   >
                     ↑ 有 {pendingCount} 条新动态，点击刷新
                   </button>
@@ -640,11 +680,8 @@ export function App() {
                 onPrefetch={prefetch.schedule}
                 onEagerPrefetch={prefetch.eager}
                 onCancelPrefetch={prefetch.cancel}
-                onReload={() => {
-                  clearPending();
-                  void feed.reload({ force: true });
-                }}
-                onLoadMore={() => void feed.loadMore()}
+                onReload={handleReloadFeed}
+                onLoadMore={handleLoadMoreFeed}
               />
             </>
           )}
@@ -668,7 +705,7 @@ export function App() {
           user={user}
           showReactions={hasReactions}
           showComposer={hasComposer}
-          onToggleExpand={() => updateSettings({ topicSheetExpanded: !settings.topicSheetExpanded })}
+          onToggleExpand={handleToggleExpand}
           onClose={closeTopic}
           onToast={pushToast}
           onLoaded={handleTopicLoaded}
@@ -693,8 +730,8 @@ export function App() {
           prefs={settings.siteLinks}
           anchorPos={sitesAnchor}
           onNavigateRoute={handleInternalRoute}
-          onClose={() => setSitesOpen(false)}
-          onChangePrefs={(next) => updateSettings({ siteLinks: next })}
+          onClose={handleCloseSites}
+          onChangePrefs={handleChangeSiteLinks}
           onToast={pushToast}
         />
       )}
@@ -705,9 +742,10 @@ export function App() {
           categories={categories}
           loadedTopics={visibleTopics}
           sitePrefs={settings.siteLinks}
-          onClose={() => setSearchOpen(false)}
+          onNavigateRoute={handleInternalRoute}
+          onClose={handleCloseSearch}
           onOpenTopic={openTopic}
-          onSelectCategory={(catId) => navigateFeed('category', catId)}
+          onSelectCategory={handleSelectCategory}
         />
       )}
 
@@ -717,7 +755,7 @@ export function App() {
           categories={categories}
           onChange={updateSettings}
           onReset={resetSettings}
-          onClose={() => setSettingsOpen(false)}
+          onClose={handleCloseSettings}
           onDisable={disableTheme}
         />
       )}

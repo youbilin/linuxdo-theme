@@ -14,6 +14,15 @@ function countsFromUser(user: LdCurrentUser | null): LdUnreadCounts {
   };
 }
 
+function sameUnreadCounts(a: LdUnreadCounts, b: LdUnreadCounts): boolean {
+  return (
+    a.all === b.all &&
+    a.notifications === b.notifications &&
+    a.highPriority === b.highPriority &&
+    a.messages === b.messages
+  );
+}
+
 /**
  * Unread notification counter: combines instant MessageBus push on
  * `/notification/{userId}` with visibility-aware `usePolling` fallback.
@@ -33,7 +42,8 @@ export function useUnreadCounts(opts: {
   userIdRef.current = user?.id ?? null;
 
   useEffect(() => {
-    setUnreadCounts(countsFromUser(user));
+    const next = countsFromUser(user);
+    setUnreadCounts((prev) => (sameUnreadCounts(prev, next) ? prev : next));
   }, [
     user?.id,
     user?.all_unread_notifications_count,
@@ -54,12 +64,15 @@ export function useUnreadCounts(opts: {
       } | null;
       if (!payload || typeof payload !== 'object') return;
       if (typeof payload.all_unread_notifications_count === 'number') {
-        setUnreadCounts((prev) => ({
-          all: payload.all_unread_notifications_count ?? prev.all,
-          notifications: payload.unread_notifications ?? prev.notifications,
-          highPriority: payload.unread_high_priority_notifications ?? prev.highPriority,
-          messages: payload.unread_private_messages ?? prev.messages,
-        }));
+        setUnreadCounts((prev) => {
+          const next: LdUnreadCounts = {
+            all: payload.all_unread_notifications_count ?? prev.all,
+            notifications: payload.unread_notifications ?? prev.notifications,
+            highPriority: payload.unread_high_priority_notifications ?? prev.highPriority,
+            messages: payload.unread_private_messages ?? prev.messages,
+          };
+          return sameUnreadCounts(prev, next) ? prev : next;
+        });
       }
     });
   }, [enabled, user?.id]);
@@ -67,7 +80,10 @@ export function useUnreadCounts(opts: {
   const pollTask = useCallback(async () => {
     if (!userIdRef.current) return;
     const fresh = await fetchCurrentSession({ force: true });
-    if (fresh) setUnreadCounts(countsFromUser(fresh));
+    if (fresh) {
+      const next = countsFromUser(fresh);
+      setUnreadCounts((prev) => (sameUnreadCounts(prev, next) ? prev : next));
+    }
   }, []);
 
   usePolling(pollTask, {

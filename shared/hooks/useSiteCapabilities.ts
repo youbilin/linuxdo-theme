@@ -51,12 +51,31 @@ function notify(): void {
   for (const fn of listeners) fn();
 }
 
+function isSameUser(a: LdCurrentUser | null, b: LdCurrentUser | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.id === b.id &&
+    a.username === b.username &&
+    a.trust_level === b.trust_level &&
+    a.avatar_template === b.avatar_template &&
+    a.unread_notifications === b.unread_notifications &&
+    a.unread_high_priority_notifications === b.unread_high_priority_notifications &&
+    a.all_unread_notifications_count === b.all_unread_notifications_count &&
+    a.new_personal_messages_notifications_count === b.new_personal_messages_notifications_count &&
+    a.can_create_topic === b.can_create_topic &&
+    a.can_chat === b.can_chat
+  );
+}
+
 function loadSession(force = false): void {
   if (inFlightSession && !force) return;
   const run = fetchCurrentSession(force ? { force: true } : undefined)
     .then((session) => {
       if (!session) return;
-      snapshot = { ...getSnapshot(), user: session };
+      const prev = getSnapshot();
+      if (isSameUser(prev.user, session)) return;
+      snapshot = { ...prev, user: session };
       notify();
     })
     .catch(() => {
@@ -72,18 +91,22 @@ function ensureInitialized(): void {
   if (initialized) return;
   initialized = true;
   void whenPreloadedReady().then((payloads) => {
-    if (!payloads.raw) return;
-    // The preloaded payload just became readable; drop every memo that may
-    // have been populated from the empty first read (capabilities + the
-    // custom-emoji table that maps `tieba_087` to an image URL).
-    resetPreloadedCaches();
+    if (!payloads.ready) return;
+    // `readPreloaded()` only caches once `#data-preloaded` is actually parsed, so
+    // we do NOT reset/re-parse the huge JSON here — only recompute capabilities
+    // if the initial render had fallen back to defaults before preloaded landed.
     invalidateSiteCapabilities();
     const prev = getSnapshot();
-    const preloadedUser = userFromPreloaded();
-    snapshot = {
-      capabilities: getSiteCapabilities(),
-      user: prev.user || preloadedUser,
-    };
+    const nextCaps = getSiteCapabilities();
+    const nextUser = prev.user || userFromPreloaded();
+    const capsChanged =
+      prev.capabilities.mainReactionId !== nextCaps.mainReactionId ||
+      prev.capabilities.reactionsEnabled !== nextCaps.reactionsEnabled ||
+      prev.capabilities.boostsEnabled !== nextCaps.boostsEnabled ||
+      prev.capabilities.enabledReactions.length !== nextCaps.enabledReactions.length ||
+      prev.capabilities.enabledReactions.some((id, i) => id !== nextCaps.enabledReactions[i]);
+    if (!capsChanged && isSameUser(prev.user, nextUser)) return;
+    snapshot = { capabilities: nextCaps, user: nextUser };
     notify();
   });
   loadSession(false);

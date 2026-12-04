@@ -6,7 +6,6 @@ import type {
   LdChatChannel,
   LdChatMessage,
   LdChatUpload,
-  LdChatUser,
   LdCurrentUser,
 } from '@ld-shared/types/discourse';
 import {
@@ -21,15 +20,9 @@ import {
   fetchPublicChatChannels,
 } from '@ld-shared/services/chat-api';
 import { apiUploadImage, isAbortError } from '@ld-shared/services/discourse-api';
-import { siteUrl } from '@ld-shared/theme/runtime';
-import {
-  formatExactTime,
-  formatRelativeTime,
-  getReactionEmoji,
-  resolveAvatarUrl,
-  stripHtml,
-} from '@ld-shared/utils/format';
-import { ChatMessageRow } from './chat/ChatMessageRow';
+import { getThemeRuntime } from '@ld-shared/theme/runtime';
+import { resolveAvatarUrl } from '@ld-shared/utils/format';
+import { CHAT_GROUP_WINDOW_MS, ChatMessageRow } from './chat/ChatMessageRow';
 import { ChatChannelList, getDmPartner, getChannelDisplayName } from './chat/ChatChannelList';
 import { ChatComposer } from './chat/ChatComposer';
 import {
@@ -39,8 +32,6 @@ import {
   IconMessage,
   IconPlus,
   IconRefresh,
-  IconReply,
-  IconTrash,
 } from './Icons';
 
 interface ChatSheetProps {
@@ -114,6 +105,25 @@ export function ChatSheet({
   const newDmInputRef = useRef<HTMLInputElement>(null);
   const latestMsgIdRef = useRef<number>(0);
   const lastMarkedReadRef = useRef<number>(0);
+  const activeChannelIdRef = useRef<number | null>(activeChannelId);
+  activeChannelIdRef.current = activeChannelId;
+  const timersRef = useRef<number[]>([]);
+
+  const scheduleTimer = useCallback((ms: number, fn: () => void) => {
+    const id = window.setTimeout(() => {
+      timersRef.current = timersRef.current.filter((t) => t !== id);
+      fn();
+    }, ms);
+    timersRef.current.push(id);
+  }, []);
+
+  useEffect(
+    () => () => {
+      timersRef.current.forEach((id) => window.clearTimeout(id));
+      timersRef.current = [];
+    },
+    []
+  );
 
   const allMyChannels = useMemo(
     () => [...dmChannels, ...publicChannels],
@@ -206,7 +216,7 @@ export function ChatSheet({
         setMobileShowStage(true);
         setNewDmOpen(false);
         setNewDmName('');
-        window.setTimeout(() => textareaRef.current?.focus(), 80);
+        scheduleTimer(80, () => textareaRef.current?.focus());
       } catch (err) {
         onToast(err instanceof Error ? err.message : `无法向 @${clean} 发起聊天`, 'error');
       } finally {
@@ -264,7 +274,7 @@ export function ChatSheet({
             prev.map((c) => (c.id === activeChannelId ? { ...c, unread_count: 0, mention_count: 0 } : c))
           );
         }
-        window.setTimeout(() => scrollToBottom(false), 30);
+        scheduleTimer(30, () => scrollToBottom(false));
       })
       .catch((err) => {
         if (isAbortError(err)) return;
@@ -275,14 +285,15 @@ export function ChatSheet({
       });
 
     return () => ctrl.abort();
-  }, [activeChannelId, onToast, scrollToBottom, markChannelRead]);
+  }, [activeChannelId, onToast, scrollToBottom, markChannelRead, scheduleTimer]);
 
   // Real-time MessageBus push for active chat channel (instant message arrival)
   useEffect(() => {
     if (!activeChannelId || !user) return;
+    let alive = true;
     let refreshing = false;
-    return subscribeMessageBus(`/chat/${activeChannelId}`, () => {
-      if (refreshing || document.visibilityState === 'hidden') return;
+    const unsub = subscribeMessageBus(`/chat/${activeChannelId}`, () => {
+      if (!alive || refreshing || document.visibilityState === 'hidden') return;
       refreshing = true;
       const channelId = activeChannelId;
       void fetchChatMessages(channelId, {
@@ -291,18 +302,16 @@ export function ChatSheet({
         direction: latestMsgIdRef.current > 0 ? 'future' : undefined,
       })
         .then((res) => {
-          if (channelId !== activeChannelId || res.messages.length === 0) return;
+          if (!alive || channelId !== activeChannelIdRef.current || res.messages.length === 0) return;
           const wasNearBottom = isNearBottom();
-          setMessages((prev) => {
-            const map = new Map(prev.map((m) => [m.id, m]));
-            for (const m of res.messages) map.set(m.id, m);
-            return Array.from(map.values()).sort((a, b) => a.id - b.id);
-          });
+          setMessages((prev) =>
+            mergeMessages(prev, res.messages, wasNearBottom ? MAX_LIVE_MESSAGES : MAX_LIVE_MESSAGES * 2)
+          );
           const newestId = res.messages[res.messages.length - 1]?.id || 0;
           if (newestId > latestMsgIdRef.current) {
             latestMsgIdRef.current = newestId;
             markChannelRead(channelId, newestId);
-            if (wasNearBottom) window.setTimeout(() => scrollToBottom(true), 20);
+            if (wasNearBottom) scheduleTimer(20, () => scrollToBottom(true));
           }
         })
         .catch(() => {})
@@ -310,7 +319,11 @@ export function ChatSheet({
           refreshing = false;
         });
     });
-  }, [activeChannelId, user, isNearBottom, markChannelRead, scrollToBottom]);
+    return () => {
+      alive = false;
+      unsub();
+    };
+  }, [activeChannelId, user, isNearBottom, markChannelRead, scrollToBottom, scheduleTimer]);
 
   // Gentle live polling fallback while ChatSheet is open & tab visible.
   // `usePolling` pauses on hidden tabs, never overlaps runs, and backs off on
@@ -350,7 +363,7 @@ export function ChatSheet({
           const newest = res.messages[res.messages.length - 1]?.id || 0;
           markChannelRead(channelId, newest);
           if (shouldStick) {
-            window.setTimeout(() => scrollToBottom(true), 40);
+            scheduleTimer(40, () => scrollToBottom(true));
           }
         }
         return true;
@@ -366,10 +379,14 @@ export function ChatSheet({
     }
   );
 
-  // Auto-resize composer textarea
+  // Auto-resize composer textarea without forced reflow when empty
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
+    if (!draft) {
+      el.style.height = '36px';
+      return;
+    }
     el.style.height = 'auto';
     el.style.height = `${Math.min(140, Math.max(36, el.scrollHeight))}px`;
   }, [draft]);
@@ -388,11 +405,11 @@ export function ChatSheet({
       });
       setCanLoadOlder(res.canLoadMorePast);
       setMessages((prev) => mergeMessages(prev, res.messages));
-      window.setTimeout(() => {
+      scheduleTimer(20, () => {
         if (el) {
           el.scrollTop += el.scrollHeight - prevHeight;
         }
-      }, 20);
+      });
     } catch (err) {
       onToast(err instanceof Error ? err.message : '加载历史消息失败', 'error');
     } finally {
@@ -454,7 +471,7 @@ export function ChatSheet({
         });
         const newest = fresh.messages[fresh.messages.length - 1]?.id || 0;
         if (newest > 0) markChannelRead(activeChannelId, newest);
-        window.setTimeout(() => scrollToBottom(true), 40);
+        scheduleTimer(40, () => scrollToBottom(true));
       } catch {
         // ignore refresh failure
       }
@@ -466,69 +483,103 @@ export function ChatSheet({
     }
   };
 
-  const handleReactMessage = async (msg: LdChatMessage, emoji: string) => {
-    if (!activeChannelId) return;
-    const existing = msg.reactions.find((r) => r.emoji === emoji);
-    const action: 'add' | 'remove' = existing?.reacted ? 'remove' : 'add';
+  const handleReactMessage = useCallback(
+    async (msg: LdChatMessage, emoji: string) => {
+      const chId = activeChannelIdRef.current;
+      if (!chId) return;
+      const existing = msg.reactions.find((r) => r.emoji === emoji);
+      const action: 'add' | 'remove' = existing?.reacted ? 'remove' : 'add';
 
-    // Optimistic update
-    setMessages((prev) =>
-      prev.map((m) => {
-        if (m.id !== msg.id) return m;
-        const nextReactions = m.reactions.map((r) => ({ ...r }));
-        const idx = nextReactions.findIndex((r) => r.emoji === emoji);
-        if (action === 'add') {
-          if (idx >= 0) {
-            nextReactions[idx].count += 1;
-            nextReactions[idx].reacted = true;
-          } else {
-            nextReactions.push({ emoji, count: 1, reacted: true });
+      setMessages((prev) =>
+        prev.map((m) => {
+          if (m.id !== msg.id) return m;
+          const nextReactions = m.reactions.map((r) => ({ ...r }));
+          const idx = nextReactions.findIndex((r) => r.emoji === emoji);
+          if (action === 'add') {
+            if (idx >= 0) {
+              nextReactions[idx].count += 1;
+              nextReactions[idx].reacted = true;
+            } else {
+              nextReactions.push({ emoji, count: 1, reacted: true });
+            }
+          } else if (idx >= 0) {
+            nextReactions[idx].count = Math.max(0, nextReactions[idx].count - 1);
+            nextReactions[idx].reacted = false;
           }
-        } else if (idx >= 0) {
-          nextReactions[idx].count = Math.max(0, nextReactions[idx].count - 1);
-          nextReactions[idx].reacted = false;
-        }
-        return { ...m, reactions: nextReactions.filter((r) => r.count > 0) };
-      })
-    );
+          return { ...m, reactions: nextReactions.filter((r) => r.count > 0) };
+        })
+      );
 
-    try {
-      await apiReactChatMessage(activeChannelId, msg.id, emoji, action);
-    } catch (err) {
-      // Revert on failure
-      setMessages((prev) => prev.map((m) => (m.id === msg.id ? msg : m)));
-      onToast(err instanceof Error ? err.message : '表情回应失败', 'error');
-    }
-  };
+      try {
+        await apiReactChatMessage(chId, msg.id, emoji, action);
+      } catch (err) {
+        setMessages((prev) => prev.map((m) => (m.id === msg.id ? msg : m)));
+        onToast(err instanceof Error ? err.message : '表情回应失败', 'error');
+      }
+    },
+    [onToast]
+  );
 
-  const handleDeleteMessage = async (msg: LdChatMessage) => {
-    if (!activeChannelId) return;
-    const snapshotRef: { current: LdChatMessage[] | null } = { current: null };
-    setMessages((prev) => {
-      snapshotRef.current = prev;
-      return prev.filter((m) => m.id !== msg.id);
-    });
-    try {
-      await apiDeleteChatMessage(activeChannelId, msg.id);
-      onToast('已撤回消息', 'default');
-    } catch (err) {
-      if (snapshotRef.current) setMessages(snapshotRef.current);
-      onToast(err instanceof Error ? err.message : '撤回失败', 'error');
-    }
-  };
+  const handleDeleteMessage = useCallback(
+    async (msg: LdChatMessage) => {
+      const chId = activeChannelIdRef.current;
+      if (!chId) return;
+      const snapshotRef: { current: LdChatMessage[] | null } = { current: null };
+      setMessages((prev) => {
+        snapshotRef.current = prev;
+        return prev.filter((m) => m.id !== msg.id);
+      });
+      try {
+        await apiDeleteChatMessage(chId, msg.id);
+        onToast('已撤回消息', 'default');
+      } catch (err) {
+        if (snapshotRef.current) setMessages(snapshotRef.current);
+        onToast(err instanceof Error ? err.message : '撤回失败', 'error');
+      }
+    },
+    [onToast]
+  );
 
-  const handleJoinChannel = async (ch: LdChatChannel) => {
-    try {
-      await apiJoinChatChannel(ch.id);
-      setPublicChannels((prev) => (prev.some((x) => x.id === ch.id) ? prev : [...prev, ch]));
-      setSidebarMode('my');
-      setActiveChannelId(ch.id);
-      setMobileShowStage(true);
-      onToast(`已加入频道「${ch.unicode_title || ch.title}」`, 'success');
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : '加入频道失败', 'error');
-    }
-  };
+  const handleJoinChannel = useCallback(
+    async (ch: LdChatChannel) => {
+      try {
+        await apiJoinChatChannel(ch.id);
+        setPublicChannels((prev) => (prev.some((x) => x.id === ch.id) ? prev : [...prev, ch]));
+        setSidebarMode('my');
+        setActiveChannelId(ch.id);
+        setMobileShowStage(true);
+        onToast(`已加入频道「${ch.unicode_title || ch.title}」`, 'success');
+      } catch (err) {
+        onToast(err instanceof Error ? err.message : '加入频道失败', 'error');
+      }
+    },
+    [onToast]
+  );
+
+  const handleSelectChannel = useCallback((id: number) => {
+    setActiveChannelId(id);
+    setMobileShowStage(true);
+  }, []);
+
+  const handleJoinChannelAction = useCallback(
+    (ch: LdChatChannel) => {
+      void handleJoinChannel(ch);
+    },
+    [handleJoinChannel]
+  );
+
+  const handleReplyMessage = useCallback((m: LdChatMessage) => {
+    setReplyTo(m);
+    textareaRef.current?.focus();
+  }, []);
+
+  const handleOpenProfileFromChat = useCallback(
+    (username: string) => {
+      onClose();
+      onOpenProfile(username);
+    },
+    [onClose, onOpenProfile]
+  );
 
   const handleMessageAreaClick = (e: MouseEvent) => {
     const target = e.target as HTMLElement | null;
@@ -543,6 +594,20 @@ export function ChatSheet({
     const link = target.closest('a') as HTMLAnchorElement | null;
     if (!link) return;
     const href = link.getAttribute('href') || '';
+    const isSameOrigin =
+      (href.startsWith('/') && !href.startsWith('//')) ||
+      (() => {
+        try {
+          const parsed = new URL(href, location.origin);
+          return (
+            parsed.origin === location.origin ||
+            parsed.origin === new URL(getThemeRuntime().siteOrigin).origin
+          );
+        } catch {
+          return false;
+        }
+      })();
+    if (!isSameOrigin) return;
     const topicMatch = /^(?:https?:\/\/[^/]+)?\/t\/(?:[^/]+\/)?(\d+)(?:\/(\d+))?/i.exec(href);
     if (topicMatch) {
       e.preventDefault();
@@ -594,7 +659,7 @@ export function ChatSheet({
                   class={`ld-apple-icon-btn ${newDmOpen ? 'is-active' : ''}`}
                   onClick={() => {
                     setNewDmOpen((v) => !v);
-                    window.setTimeout(() => newDmInputRef.current?.focus(), 40);
+                    scheduleTimer(40, () => newDmInputRef.current?.focus());
                   }}
                   title="发起新私聊"
                 >
@@ -665,7 +730,6 @@ export function ChatSheet({
             </div>
 
             {/* Channel / DM List */}
-            {/* Channel / DM List */}
             <div class="ld-apple-chat-side-list">
               <ChatChannelList
                 mode={sidebarMode}
@@ -677,11 +741,8 @@ export function ChatSheet({
                 browseChannels={browseChannels}
                 joinedPublicIds={joinedPublicIds}
                 meUsername={user?.username}
-                onSelect={(id) => {
-                  setActiveChannelId(id);
-                  setMobileShowStage(true);
-                }}
-                onJoin={(ch) => void handleJoinChannel(ch)}
+                onSelect={handleSelectChannel}
+                onJoin={handleJoinChannelAction}
               />
             </div>
           </aside>
@@ -762,7 +823,7 @@ export function ChatSheet({
                           const lastId = res.messages[res.messages.length - 1]?.id || 0;
                           latestMsgIdRef.current = lastId;
                           if (lastId > 0) markChannelRead(activeChannelId, lastId);
-                          window.setTimeout(() => scrollToBottom(true), 30);
+                          scheduleTimer(30, () => scrollToBottom(true));
                         })
                         .catch((err) => {
                           onToast(err instanceof Error ? err.message : '刷新消息失败', 'error');
@@ -831,24 +892,28 @@ export function ChatSheet({
                       <div>还没有消息，打个招呼吧</div>
                     </div>
                   ) : (
-                    messages.map((msg, idx) => (
-                      <ChatMessageRow
-                        key={msg.id}
-                        msg={msg}
-                        prev={idx > 0 ? messages[idx - 1] : null}
-                        meUsername={user?.username}
-                        onReact={handleReactMessage}
-                        onReply={(m) => {
-                          setReplyTo(m);
-                          textareaRef.current?.focus();
-                        }}
-                        onDelete={handleDeleteMessage}
-                        onOpenProfile={(username) => {
-                          onClose();
-                          onOpenProfile(username);
-                        }}
-                      />
-                    ))
+                    messages.map((msg, idx) => {
+                      const prev = idx > 0 ? messages[idx - 1] : null;
+                      const prevTs = prev ? Date.parse(prev.created_at) : 0;
+                      const curTs = Date.parse(msg.created_at);
+                      const isGrouped =
+                        Boolean(prev) &&
+                        prev!.user.username === msg.user.username &&
+                        Number.isFinite(curTs - prevTs) &&
+                        curTs - prevTs < CHAT_GROUP_WINDOW_MS;
+                      return (
+                        <ChatMessageRow
+                          key={msg.id}
+                          msg={msg}
+                          isGrouped={isGrouped}
+                          meUsername={user?.username}
+                          onReact={handleReactMessage}
+                          onReply={handleReplyMessage}
+                          onDelete={handleDeleteMessage}
+                          onOpenProfile={handleOpenProfileFromChat}
+                        />
+                      );
+                    })
                   )}
                 </div>
 

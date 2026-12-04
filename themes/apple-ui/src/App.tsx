@@ -11,6 +11,7 @@ import type {
 } from '@ld-shared/types/discourse';
 import {
   clearReadingHistory,
+  flushStorage,
   loadReadingHistory,
   loadReadMap,
   loadSettings,
@@ -48,7 +49,7 @@ import { useToasts } from '@ld-shared/hooks/useToasts';
 import { useThemeMode } from '@ld-shared/hooks/useThemeMode';
 import { useFeedController } from '@ld-shared/hooks/useFeedController';
 import { useKeyboardCascade } from '@ld-shared/hooks/useKeyboardCascade';
-import { useChatUnread } from '@ld-shared/hooks/useChatUnread';
+import { syncChatUnreadCount, useChatUnread } from '@ld-shared/hooks/useChatUnread';
 import { useDocumentChrome } from '@ld-shared/hooks/useDocumentChrome';
 import { useLiveTopics } from '@ld-shared/hooks/useLiveTopics';
 
@@ -62,8 +63,7 @@ interface OverlayState {
 
 export function App() {
   const runtime = getThemeRuntime();
-  const initialRouteRef = useRef(parseCurrentRoute());
-  const initialRoute = initialRouteRef.current;
+  const initialRoute = useMemo(() => parseCurrentRoute(), []);
   const baseTitleRef = useRef(document.title || runtime.brand.name);
 
   const [settings, setSettings] = useState<LdSettings>(() => loadSettings());
@@ -227,7 +227,14 @@ export function App() {
   const navigateFeed = useCallback(
     (kind: LdFeedKind, catId: number | null = null, tagSlug?: string, period?: LdTopPeriod) => {
       if (feedScrollRef.current) {
-        scrollMemoryRef.current.set(feedScrollKey(feedStateRef.current), feedScrollRef.current.scrollTop);
+        const mem = scrollMemoryRef.current;
+        const prevKey = feedScrollKey(feedStateRef.current);
+        mem.delete(prevKey);
+        mem.set(prevKey, feedScrollRef.current.scrollTop);
+        if (mem.size > 32) {
+          const oldest = mem.keys().next().value;
+          if (oldest !== undefined) mem.delete(oldest);
+        }
       }
       const nextPeriod = period || feedStateRef.current.topPeriod;
       if (period) setTopPeriod(period);
@@ -379,12 +386,15 @@ export function App() {
           categoryId: detail.category_id,
         })
       );
+      const highestLoaded = detail.posts[detail.posts.length - 1]?.post_number || 1;
       patchTopic(detail.id, {
         unseen: false,
         unread_posts: 0,
+        has_accepted_answer: detail.has_accepted_answer,
         last_read_post_number: Math.max(
           topicsRef.current.find((t) => t.id === detail.id)?.last_read_post_number || 0,
-          detail.posts_count
+          detail.last_read_post_number || 0,
+          highestLoaded
         ),
         highest_post_number: Math.max(detail.highest_post_number, detail.posts_count),
       });
@@ -429,6 +439,7 @@ export function App() {
   // ── Overlay helpers ───────────────────────────────────────────────────────
   const disableTheme = useCallback(() => {
     updateSettings({ enabled: false });
+    flushStorage();
     location.reload();
   }, [updateSettings]);
 
@@ -539,7 +550,9 @@ export function App() {
       ),
     onOpenSelection: () => {
       const topic = visibleTopics[selectedIndex];
-      if (topic) openTopic(topic.id);
+      if (!topic) return false;
+      openTopic(topic.id, topic.last_read_post_number || undefined);
+      return true;
     },
     onPrevTopic: openPrevTopic,
     onNextTopic: openNextTopic,
@@ -589,6 +602,72 @@ export function App() {
     []
   );
 
+  const handleOpenSpotlight = useCallback(
+    () => setOverlays((prev) => ({ ...prev, spotlight: true })),
+    []
+  );
+  const handleCloseSpotlight = useCallback(
+    () => setOverlays((prev) => ({ ...prev, spotlight: false })),
+    []
+  );
+  const handleOpenComposer = useCallback(
+    () => setOverlays((prev) => ({ ...prev, composer: { open: true, recipient: null } })),
+    []
+  );
+  const handleOpenChat = useCallback(
+    () => setOverlays((prev) => ({ ...prev, chat: { open: true, username: null, channelId: null } })),
+    []
+  );
+  const handleOpenInbox = useCallback(
+    () => setOverlays((prev) => ({ ...prev, inbox: { open: true, tab: prev.inbox.tab } })),
+    []
+  );
+  const handleOpenEcosystem = useCallback(
+    (tab: EcosystemTab) =>
+      setOverlays((prev) => ({ ...prev, ecosystem: { open: true, tab, transferTo: null } })),
+    []
+  );
+  const handleOpenSettings = useCallback(() => setSettingsOpen(true), []);
+  const handleCloseSettings = useCallback(() => setSettingsOpen(false), []);
+  const handleCloseSites = useCallback(() => setSitesOpen(false), []);
+  const handleToggleTheme = useCallback(
+    () => updateSettings({ theme: resolvedThemeRef.current === 'dark' ? 'light' : 'dark' }),
+    [updateSettings]
+  );
+  const handleToggleExpand = useCallback(
+    () => updateSettings({ topicSheetExpanded: !settingsRef.current.topicSheetExpanded }),
+    [updateSettings]
+  );
+  const handleChangeTopPeriod = useCallback(
+    (period: LdTopPeriod) => navigateFeed('top', null, undefined, period),
+    [navigateFeed]
+  );
+  const handleSelectCategory = useCallback(
+    (catId: number) => navigateFeed('category', catId),
+    [navigateFeed]
+  );
+  const handleSelectTag = useCallback(
+    (slug: string) => navigateFeed('tag', null, slug),
+    [navigateFeed]
+  );
+  const handleBackToFeed = useCallback(() => navigateFeed('latest', null), [navigateFeed]);
+  const handleRefreshFeed = useCallback(() => {
+    clearPendingNew();
+    void reload({ force: true });
+  }, [clearPendingNew, reload]);
+  const handleLoadMoreFeed = useCallback(() => {
+    void loadMore();
+  }, [loadMore]);
+  const handleToggleShowHidden = useCallback(() => setTemporarilyShowHidden((v) => !v), []);
+  const handleOpenImages = useCallback(
+    (images: string[], index: number) => setLightboxState({ images, index }),
+    []
+  );
+  const handleChangeSiteLinks = useCallback(
+    (next: LdSettings['siteLinks']) => updateSettings({ siteLinks: next }),
+    [updateSettings]
+  );
+
   const dimAttrs = getDimensionAttributes(settings);
 
   return (
@@ -610,25 +689,15 @@ export function App() {
         chatUnreadCount={chatUnreadCount}
         onSelectFeed={navigateFeed}
         onOpenCommunityPage={openCommunityPage}
-        onOpenSpotlight={() => setOverlays((prev) => ({ ...prev, spotlight: true }))}
+        onOpenSpotlight={handleOpenSpotlight}
         onOpenSites={openSitesLauncher}
-        onOpenComposer={() =>
-          setOverlays((prev) => ({ ...prev, composer: { open: true, recipient: null } }))
-        }
-        onOpenChat={() =>
-          setOverlays((prev) => ({ ...prev, chat: { open: true, username: null, channelId: null } }))
-        }
-        onOpenInbox={() =>
-          setOverlays((prev) => ({ ...prev, inbox: { open: true, tab: prev.inbox.tab } }))
-        }
-        onOpenEcosystem={(tab) =>
-          setOverlays((prev) => ({ ...prev, ecosystem: { open: true, tab, transferTo: null } }))
-        }
+        onOpenComposer={handleOpenComposer}
+        onOpenChat={handleOpenChat}
+        onOpenInbox={handleOpenInbox}
+        onOpenEcosystem={handleOpenEcosystem}
         onOpenProfile={setProfileUsername}
-        onOpenSettings={() => setSettingsOpen(true)}
-        onToggleTheme={() =>
-          updateSettings({ theme: resolvedTheme === 'dark' ? 'light' : 'dark' })
-        }
+        onOpenSettings={handleOpenSettings}
+        onToggleTheme={handleToggleTheme}
         onDisableTheme={disableTheme}
       />
 
@@ -638,9 +707,9 @@ export function App() {
             page={communityPage}
             user={user}
             categories={categories}
-            onBackToFeed={() => navigateFeed('latest', null)}
-            onSelectCategory={(catId) => navigateFeed('category', catId)}
-            onSelectTag={(slug) => navigateFeed('tag', null, slug)}
+            onBackToFeed={handleBackToFeed}
+            onSelectCategory={handleSelectCategory}
+            onSelectTag={handleSelectTag}
             onOpenProfile={setProfileUsername}
             onSwitchPage={openCommunityPage}
           />
@@ -666,18 +735,15 @@ export function App() {
             readTopicIds={readTopicIds}
             selectedIndex={selectedIndex}
             temporarilyShowHidden={temporarilyShowHidden}
-            onChangeTopPeriod={(period) => navigateFeed('top', null, undefined, period)}
-            onSelectCategory={(catId) => navigateFeed('category', catId)}
-            onSelectTag={(slug) => navigateFeed('tag', null, slug)}
+            onChangeTopPeriod={handleChangeTopPeriod}
+            onSelectCategory={handleSelectCategory}
+            onSelectTag={handleSelectTag}
             onOpenTopic={openTopic}
             onOpenProfile={setProfileUsername}
-            onRefresh={() => {
-              clearPendingNew();
-              void reload({ force: true });
-            }}
-            onLoadMore={() => void loadMore()}
+            onRefresh={handleRefreshFeed}
+            onLoadMore={handleLoadMoreFeed}
             onUpdateSettings={updateSettings}
-            onToggleShowHidden={() => setTemporarilyShowHidden((v) => !v)}
+            onToggleShowHidden={handleToggleShowHidden}
           />
         )}
       </main>
@@ -693,14 +759,12 @@ export function App() {
         onClose={closeTopic}
         onPrevTopic={openPrevTopic}
         onNextTopic={openNextTopic}
-        onToggleExpand={() =>
-          updateSettings({ topicSheetExpanded: !settings.topicSheetExpanded })
-        }
-        onSelectCategory={(catId) => navigateFeed('category', catId)}
-        onSelectTag={(slug) => navigateFeed('tag', null, slug)}
+        onToggleExpand={handleToggleExpand}
+        onSelectCategory={handleSelectCategory}
+        onSelectTag={handleSelectTag}
         onOpenTopic={openTopic}
         onOpenProfile={setProfileUsername}
-        onOpenImages={(images, index) => setLightboxState({ images, index })}
+        onOpenImages={handleOpenImages}
         onTopicLoaded={handleTopicLoaded}
         onToast={pushToast}
       />
@@ -713,10 +777,10 @@ export function App() {
           history={history}
           sitePrefs={settings.siteLinks}
           onNavigateRoute={handleInternalRoute}
-          onClose={() => setOverlays((prev) => ({ ...prev, spotlight: false }))}
+          onClose={handleCloseSpotlight}
           onOpenTopic={openTopic}
-          onSelectCategory={(catId) => navigateFeed('category', catId)}
-          onSelectTag={(slug) => navigateFeed('tag', null, slug)}
+          onSelectCategory={handleSelectCategory}
+          onSelectTag={handleSelectTag}
           onOpenProfile={setProfileUsername}
           onClearHistory={handleClearHistory}
         />
@@ -759,8 +823,8 @@ export function App() {
           onClose={closeChat}
           onOpenProfile={setProfileUsername}
           onOpenTopic={openTopic}
-          onOpenImages={(images, index) => setLightboxState({ images, index })}
-          onUnreadTotalChange={() => {}}
+          onOpenImages={handleOpenImages}
+          onUnreadTotalChange={syncChatUnreadCount}
           onToast={pushToast}
         />
       )}
@@ -802,7 +866,7 @@ export function App() {
           categories={categories}
           onUpdate={updateSettings}
           onToast={pushToast}
-          onClose={() => setSettingsOpen(false)}
+          onClose={handleCloseSettings}
           onDisableTheme={disableTheme}
         />
       )}
@@ -813,8 +877,8 @@ export function App() {
         anchorPos={sitesAnchor}
         inAppActions={siteInAppActions}
         onNavigateRoute={handleInternalRoute}
-        onClose={() => setSitesOpen(false)}
-        onChangePrefs={(next) => updateSettings({ siteLinks: next })}
+        onClose={handleCloseSites}
+        onChangePrefs={handleChangeSiteLinks}
         onToast={pushToast}
       />
 

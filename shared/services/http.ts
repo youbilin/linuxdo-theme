@@ -285,6 +285,7 @@ async function performJson<T>(url: string, opts: JsonRequestOptions): Promise<T>
       }
 
       if (
+        needsCsrf &&
         (opts.retryCsrf ?? true) &&
         res.status === 403 &&
         (/csrf|authenticity/i.test(errText) || !errText.trim())
@@ -384,24 +385,42 @@ export interface TextResponse {
 
 function gmRequest(url: string, opts: TextRequestOptions): Promise<TextResponse> {
   const timeoutMs = opts.timeoutMs ?? defaultTimeoutMs;
+  if (opts.signal?.aborted) return Promise.reject(abortError());
   return new Promise<TextResponse>((resolve, reject) => {
     if (typeof GM_xmlhttpRequest !== 'function') {
       reject(new HttpError('当前运行环境缺少 GM_xmlhttpRequest 跨域权限', 0));
       return;
     }
     let settled = false;
+    let handle: { abort?: () => void } | undefined;
+    const onAbort = () => {
+      try {
+        handle?.abort?.();
+      } catch {
+        /* ignore abort errors */
+      }
+      finish(() => reject(abortError()));
+    };
     const finish = (fn: () => void) => {
       if (settled) return;
       settled = true;
       window.clearTimeout(timer);
+      opts.signal?.removeEventListener('abort', onAbort);
       fn();
     };
     const timer = window.setTimeout(() => {
+      try {
+        handle?.abort?.();
+      } catch {
+        /* ignore */
+      }
       finish(() => reject(new HttpError('请求超时，请稍后重试', 0)));
     }, timeoutMs);
 
+    opts.signal?.addEventListener('abort', onAbort, { once: true });
+
     try {
-      GM_xmlhttpRequest({
+      handle = GM_xmlhttpRequest({
         method: opts.method ?? 'GET',
         url,
         headers: {
@@ -421,7 +440,7 @@ function gmRequest(url: string, opts: TextRequestOptions): Promise<TextResponse>
         ontimeout: () => {
           finish(() => reject(new HttpError('请求超时，请稍后重试', 0)));
         },
-      });
+      }) as unknown as { abort?: () => void } | undefined;
     } catch {
       finish(() => reject(new HttpError('跨站请求初始化失败', 0)));
     }

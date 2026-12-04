@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { LdCurrentUser, LdMiniApp } from '../../types/discourse';
 import { fetchMiniApps, type MiniAppSort } from '../../services/community-api';
 import { isAbortError } from '../../services/http';
@@ -26,8 +26,14 @@ export function AppsGallery({ user }: { user: LdCurrentUser | null }) {
   const [query, setQuery] = useState('');
   const [favOnly, setFavOnly] = useState(false);
   const [tag, setTag] = useState('');
+  const queryEpochRef = useRef(0);
+  const loadMoreAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
+    queryEpochRef.current += 1;
+    loadMoreAbortRef.current?.abort();
+    loadMoreAbortRef.current = null;
+    setLoadingMore(false);
     const ctrl = new AbortController();
     const delay = query.trim() ? 240 : 0;
     const timer = window.setTimeout(() => {
@@ -56,12 +62,26 @@ export function AppsGallery({ user }: { user: LdCurrentUser | null }) {
     };
   }, [sort, query, favOnly, tag]);
 
+  useEffect(() => () => loadMoreAbortRef.current?.abort(), []);
+
   const loadMore = async () => {
     if (loadingMore || !hasMore) return;
+    const epoch = queryEpochRef.current;
+    loadMoreAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    loadMoreAbortRef.current = ctrl;
     setLoadingMore(true);
     try {
       const nextPage = page + 1;
-      const res = await fetchMiniApps({ sort, q: query, page: nextPage, favorite: favOnly, tag });
+      const res = await fetchMiniApps({
+        sort,
+        q: query,
+        page: nextPage,
+        favorite: favOnly,
+        tag,
+        signal: ctrl.signal,
+      });
+      if (ctrl.signal.aborted || queryEpochRef.current !== epoch) return;
       setApps((prev) => {
         const seen = new Set(prev.map((a) => a.app_id));
         const merged = [...prev, ...res.apps.filter((a) => !seen.has(a.app_id))];
@@ -70,9 +90,11 @@ export function AppsGallery({ user }: { user: LdCurrentUser | null }) {
       });
       setPage(nextPage);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '加载更多失败');
+      if (!ctrl.signal.aborted && !isAbortError(err) && queryEpochRef.current === epoch) {
+        setError(err instanceof Error ? err.message : '加载更多失败');
+      }
     } finally {
-      setLoadingMore(false);
+      if (queryEpochRef.current === epoch) setLoadingMore(false);
     }
   };
 

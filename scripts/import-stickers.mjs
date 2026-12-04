@@ -147,20 +147,39 @@ function syncRegistry() {
   const compactPacks = packs.map((p) => {
     const uniformSize =
       p.items.every((it) => it.width === p.items[0].width && it.height === p.items[0].height);
-    const hasUrls = p.items.some((it) => typeof it.url === 'string' && /^https?:\/\//i.test(it.url));
-    const coverItem = p.items.find((it) => it.file === p.cover) || p.items[0];
+    const rawUrls = p.items.map((it) => (typeof it.url === 'string' ? it.url : ''));
+    const validUrls = rawUrls.filter((u) => /^https?:\/\//i.test(u));
+    let urlBase;
+    if (validUrls.length > 1) {
+      let prefix = validUrls[0];
+      for (let i = 1; i < validUrls.length; i += 1) {
+        while (prefix && !validUrls[i].startsWith(prefix)) {
+          prefix = prefix.slice(0, -1);
+        }
+      }
+      const slash = prefix.lastIndexOf('/');
+      if (slash > 8) urlBase = prefix.slice(0, slash + 1);
+    }
+    const urls =
+      validUrls.length > 0
+        ? rawUrls.map((u) => (urlBase && u.startsWith(urlBase) ? u.slice(urlBase.length) : u))
+        : undefined;
+    const cover = p.cover || p.items[0].file;
+    const coverItem = p.items.find((it) => it.file === cover) || p.items[0];
+    const coverNeedsExplicitUrl = coverItem?.url && coverItem !== p.items[0];
     return {
       id: p.id,
       name: p.name,
       displaySize: p.displaySize || 120,
-      cover: p.cover || p.items[0].file,
-      ...(coverItem?.url ? { coverUrl: coverItem.url } : {}),
+      cover,
+      ...(coverNeedsExplicitUrl ? { coverUrl: coverItem.url } : {}),
       defaultWidth: uniformSize ? p.items[0].width : undefined,
       defaultHeight: uniformSize ? p.items[0].height : undefined,
       files: uniformSize
         ? p.items.map((it) => it.file)
         : p.items.map((it) => [it.file, it.width, it.height, it.label]),
-      ...(hasUrls ? { urls: p.items.map((it) => it.url || '') } : {}),
+      ...(urlBase ? { urlBase } : {}),
+      ...(urls ? { urls } : {}),
     };
   });
 
@@ -180,7 +199,9 @@ export interface BuiltinStickerPackSpec {
   defaultHeight?: number;
   /** Compact list: either filename strings (uniform dimensions) or [file, w, h, label]. */
   files: ReadonlyArray<string | readonly [string, number, number, string?]>;
-  /** Optional permanent CDN URLs (e.g. cdn3.ldstatic.com) indexed 1:1 with \`files\`. */
+  /** Optional shared URL prefix factored out of \`urls\` to keep bundles small. */
+  urlBase?: string;
+  /** Optional permanent CDN URLs (relative to \`urlBase\` if set) indexed 1:1 with \`files\`. */
   urls?: readonly string[];
 }
 

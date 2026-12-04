@@ -134,7 +134,7 @@ export function ComposerModal({
     };
   }, [isPm, tagMenuOpen, tagQuery, categoryId, selectedTags]);
 
-  // Close tag dropdown on outside click
+  // Close tag dropdown on outside click or Escape (without closing the whole modal)
   useEffect(() => {
     if (!tagMenuOpen) return;
     const onDown = (e: MouseEvent) => {
@@ -142,8 +142,19 @@ export function ComposerModal({
         setTagMenuOpen(false);
       }
     };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setTagMenuOpen(false);
+      }
+    };
     document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey, true);
+    };
   }, [tagMenuOpen]);
 
   const addTag = (rawName: string) => {
@@ -368,6 +379,8 @@ export function ComposerModal({
                       } else if (e.key === 'Backspace' && !tagQuery && selectedTags.length > 0) {
                         removeTag(selectedTags[selectedTags.length - 1]);
                       } else if (e.key === 'Escape') {
+                        e.preventDefault();
+                        e.stopPropagation();
                         setTagMenuOpen(false);
                       }
                     }}

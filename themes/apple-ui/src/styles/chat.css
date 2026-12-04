@@ -114,8 +114,8 @@
   height: 18px;
   padding: 0 5px;
   border-radius: var(--ld-radius-pill);
-  background: var(--ld-accent);
-  color: var(--ld-accent-text);
+  background: var(--ld-accent-fill);
+  color: var(--ld-accent-fill-text);
   font-size: 10.5px;
   font-weight: 700;
   line-height: 18px;
@@ -267,8 +267,8 @@
 }
 .ld-apple-chat-bubble.is-mine {
   border-radius: 17px 17px 6px 17px;
-  background: var(--ld-accent);
-  color: var(--ld-accent-text);
+  background: var(--ld-accent-fill);
+  color: var(--ld-accent-fill-text);
 }
 .ld-apple-chat-bubble.is-mine a {
   color: #ffffff !important;

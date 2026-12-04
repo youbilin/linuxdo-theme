@@ -6,6 +6,11 @@
   background: rgba(10, 10, 12, 0.9);
   display: flex;
   flex-direction: column;
+  animation: ldLightboxIn 140ms ease;
+}
+@keyframes ldLightboxIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 .ld-apple-lightbox-bar {
   position: fixed;
@@ -24,7 +29,33 @@
   font-size: 13px;
   display: inline-flex;
   align-items: center;
+  transition: background 120ms ease;
 }
+.ld-apple-lightbox-pill:hover {
+  background: rgba(255, 255, 255, 0.26);
+}
+.ld-apple-lightbox-nav {
+  position: fixed;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 5;
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font-size: 24px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 120ms ease, transform 120ms ease;
+}
+.ld-apple-lightbox-nav:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+.ld-apple-lightbox-nav.is-prev { left: 16px; }
+.ld-apple-lightbox-nav.is-next { right: 16px; }
 .ld-apple-lightbox-stage {
   flex: 1;
   display: flex;

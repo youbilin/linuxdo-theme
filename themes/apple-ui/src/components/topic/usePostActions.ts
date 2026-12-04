@@ -6,12 +6,14 @@ import type {
   LdSiteCapabilities,
 } from '@ld-shared/types/discourse';
 import {
+  apiAcceptSolution,
   apiCreateBookmark,
   apiCreateBoost,
   apiDeleteBookmark,
   apiDeleteBoost,
   apiEditPost,
   apiToggleReaction,
+  apiUnacceptSolution,
   fetchPostRaw,
 } from '@ld-shared/services/discourse-api';
 import { escapeHtml } from '@ld-shared/utils/html';
@@ -67,18 +69,20 @@ export interface UsePostActionsOptions {
   topicArchived: boolean;
   capabilities: LdSiteCapabilities;
   setPosts: (updater: (prev: LdPostItem[]) => LdPostItem[]) => void;
+  onSolutionChanged?: (post: LdPostItem, accepted: boolean) => void;
   onToast: (text: string, tone?: 'default' | 'success' | 'error' | 'warning') => void;
 }
 
 /**
- * Per-post mutations for TopicSheet: reactions, boosts, bookmarks, and inline
- * post editing. Extracted so TopicSheet stays focused on reader orchestration.
+ * Per-post mutations for TopicSheet: reactions, boosts, bookmarks, solutions,
+ * and inline post editing. Extracted so TopicSheet stays focused on reader orchestration.
  */
 export function usePostActions({
   user,
   topicArchived,
   capabilities,
   setPosts,
+  onSolutionChanged,
   onToast,
 }: UsePostActionsOptions) {
   const [pickerPostId, setPickerPostId] = useState<number | null>(null);
@@ -395,6 +399,43 @@ export function usePostActions({
     setEditingPostId(null);
   }, []);
 
+  const handleToggleSolution = useCallback(
+    async (post: LdPostItem) => {
+      if (!user || topicArchived) return;
+      const unaccepting = Boolean(post.accepted_answer);
+      try {
+        if (unaccepting) {
+          await apiUnacceptSolution(post.id, post.topic_id);
+          setPosts((prev) =>
+            prev.map((p) =>
+              p.id === post.id
+                ? { ...p, accepted_answer: false, can_accept_answer: true, can_unaccept_answer: false }
+                : p
+            )
+          );
+          onSolutionChanged?.(post, false);
+          onToast(`已取消 #${post.post_number} 的解决方案标记`, 'default');
+        } else {
+          await apiAcceptSolution(post.id, post.topic_id);
+          setPosts((prev) =>
+            prev.map((p) =>
+              p.id === post.id
+                ? { ...p, accepted_answer: true, can_accept_answer: false, can_unaccept_answer: true }
+                : p.accepted_answer
+                  ? { ...p, accepted_answer: false, can_accept_answer: true, can_unaccept_answer: false }
+                  : p
+            )
+          );
+          onSolutionChanged?.(post, true);
+          onToast(`已将 #${post.post_number} 采纳为解决方案`, 'success');
+        }
+      } catch (err) {
+        onToast(err instanceof Error ? err.message : '更新解决方案状态失败', 'error');
+      }
+    },
+    [user, topicArchived, setPosts, onSolutionChanged, onToast]
+  );
+
   return {
     pickerPostId,
     boostPostId,
@@ -412,6 +453,7 @@ export function usePostActions({
     handleCreateBoost,
     handleDeleteBoost,
     handleToggleBookmark,
+    handleToggleSolution,
     handleStartEdit,
     handleChangeEditingRaw,
     handleSaveEdit,

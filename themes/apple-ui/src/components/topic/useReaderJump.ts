@@ -1,6 +1,10 @@
-import { useCallback, useRef } from 'preact/hooks';
+import { useCallback, useEffect, useRef } from 'preact/hooks';
 import type { LdPostItem, LdTopicDetail } from '@ld-shared/types/discourse';
-import { fetchTopicDetail, fetchTopicPostsByIds } from '@ld-shared/services/discourse-api';
+import {
+  fetchTopicDetail,
+  fetchTopicPostsByIds,
+  isAbortError,
+} from '@ld-shared/services/discourse-api';
 
 export interface UseReaderJumpOptions {
   detail: LdTopicDetail | null;
@@ -47,8 +51,23 @@ export function useReaderJump(options: UseReaderJumpOptions) {
     onToast,
   } = options;
 
+  const detailRef = useRef(detail);
+  detailRef.current = detail;
   const postsRef = useRef(posts);
   postsRef.current = posts;
+  const loadingMoreRef = useRef(loadingMore);
+  loadingMoreRef.current = loadingMore;
+  const abortRef = useRef<AbortController | null>(null);
+
+  // Abort any in-flight jump when switching to a different topic or unmounting.
+  const currentTopicId = detail?.id ?? null;
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+      abortRef.current = null;
+      jumpingRef.current = false;
+    };
+  }, [currentTopicId]);
 
   // Guards a second jump while the first page is still in flight: pressing
   // Enter twice fired two requests and tripped Cloudflare's rate limit.
@@ -56,7 +75,8 @@ export function useReaderJump(options: UseReaderJumpOptions) {
 
   const jumpToFloor = useCallback(
     async (floorNum: number) => {
-      if (!detail || floorNum < 1) return;
+      const currentDetail = detailRef.current;
+      if (!currentDetail || floorNum < 1) return;
       const existing = bodyRef.current?.querySelector<HTMLElement>(
         `[data-post-number="${floorNum}"]`
       );
@@ -67,30 +87,33 @@ export function useReaderJump(options: UseReaderJumpOptions) {
         return;
       }
       if (jumpingRef.current) return;
+      const reqTopicId = currentDetail.id;
+      abortRef.current?.abort();
+      const ctrl = new AbortController();
+      abortRef.current = ctrl;
       jumpingRef.current = true;
       setLoadingMore(true);
       suppressAutoLoadUntilRef.current = Date.now() + 2400;
       try {
-        /**
-         * Floor numbers are not positions in `stream`.
-         *
-         * Observed on a live 3711-post thread: `posts_count = 3711`,
-         * `highest_post_number = 30201`, and loaded posts carry `post_number`
-         * values up to 24233. Deleted posts leave gaps in the numbering, so
-         * `posts_count` is a **count**, never a valid floor. Requesting
-         * `posts_count` as a floor lands near the top of a long thread; using
-         * `highest_post_number` as the upper bound and falling back only when the
-         * server returns an empty page is the correct pair of behaviours.
-         */
         const upperBound = Math.max(
-          detail.highest_post_number || 0,
-          detail.posts_count || 0,
-          detail.stream?.length || 0
+          currentDetail.highest_post_number || 0,
+          currentDetail.posts_count || 0,
+          currentDetail.stream?.length || 0
         );
 
-        let around = await fetchTopicDetail(detail.id, { postNumber: floorNum, force: true });
+        let around = await fetchTopicDetail(reqTopicId, {
+          postNumber: floorNum,
+          force: true,
+          signal: ctrl.signal,
+        });
+        if (ctrl.signal.aborted || detailRef.current?.id !== reqTopicId) return;
         if (around.posts.length === 0 && floorNum > upperBound) {
-          around = await fetchTopicDetail(detail.id, { postNumber: upperBound, force: true });
+          around = await fetchTopicDetail(reqTopicId, {
+            postNumber: upperBound,
+            force: true,
+            signal: ctrl.signal,
+          });
+          if (ctrl.signal.aborted || detailRef.current?.id !== reqTopicId) return;
         }
 
         if (around.posts.length === 0) {
@@ -104,8 +127,6 @@ export function useReaderJump(options: UseReaderJumpOptions) {
           return Array.from(map.values()).sort((a, b) => a.post_number - b.post_number);
         });
 
-        // The server decides which floor the returned page starts at, so land on
-        // the nearest floor it actually sent instead of the one requested.
         const landed = around.posts.reduce<number | null>((best, p) => {
           if (p.post_number === floorNum) return p.post_number;
           if (best === null) return p.post_number;
@@ -115,23 +136,28 @@ export function useReaderJump(options: UseReaderJumpOptions) {
         }, null);
         setHighlightedFloor(landed ?? floorNum);
         later(140, () => {
+          if (detailRef.current?.id !== reqTopicId) return;
           const el = bodyRef.current?.querySelector<HTMLElement>(
             `[data-post-number="${landed ?? floorNum}"]`
           );
           el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         });
       } catch (err) {
-        onToast(err instanceof Error ? err.message : `无法跳转到 #${floorNum}`, 'error');
+        if (!ctrl.signal.aborted && !isAbortError(err) && detailRef.current?.id === reqTopicId) {
+          onToast(err instanceof Error ? err.message : `无法跳转到 #${floorNum}`, 'error');
+        }
       } finally {
-        jumpingRef.current = false;
-        setLoadingMore(false);
+        if (detailRef.current?.id === reqTopicId) {
+          jumpingRef.current = false;
+          setLoadingMore(false);
+        }
       }
     },
-    [detail, bodyRef, setPosts, setLoadingMore, setHighlightedFloor, suppressAutoLoadUntilRef, later, onToast]
+    [bodyRef, setPosts, setLoadingMore, setHighlightedFloor, suppressAutoLoadUntilRef, later, onToast]
   );
 
   const jumpToTop = useCallback(async () => {
-    if (!detail) return;
+    if (!detailRef.current) return;
     suppressAutoLoadUntilRef.current = Date.now() + 1200;
     const hasFirst = postsRef.current.some((p) => p.post_number === 1);
     if (hasFirst && scrollRef?.current) {
@@ -140,43 +166,25 @@ export function useReaderJump(options: UseReaderJumpOptions) {
       return;
     }
     await jumpToFloor(1);
-  }, [detail, jumpToFloor, scrollRef, setHighlightedFloor, suppressAutoLoadUntilRef]);
+  }, [jumpToFloor, scrollRef, setHighlightedFloor, suppressAutoLoadUntilRef]);
 
   const jumpToBottom = useCallback(async () => {
-    if (!detail) return;
+    const currentDetail = detailRef.current;
+    if (!currentDetail) return;
     const currentPosts = postsRef.current;
 
-    /**
-     * The tail floor is `highest_post_number`, not `posts_count`.
-     *
-     * See the note in `jumpToFloor`: deleted posts leave gaps, so `posts_count`
-     * (a count of live posts) can be far below the last floor — asking for it
-     * would jump most of the way *back* in a long thread. The highest floor the
-     * server reports is the only value that targets the end.
-     */
     const lastLiveFloor =
       currentPosts.length > 0 ? currentPosts[currentPosts.length - 1].post_number : 1;
     const lastFloor = Math.max(
       1,
-      detail.highest_post_number || 0,
-      detail.posts_count || 0,
+      currentDetail.highest_post_number || 0,
+      currentDetail.posts_count || 0,
       lastLiveFloor
     );
 
-    /**
-     * "Already at the end" has two shapes and both must short-circuit.
-     *
-     *   1. the highest floor is loaded, or
-     *   2. every id in `stream` is accounted for — which is the real definition.
-     *
-     * Case 2 matters because `highest_post_number` can sit a few floors above
-     * the last *live* post (`posts_count = 3715` vs `highest = 30205` on a long
-     * thread; `396` vs `389` on a short one). Target `lastLiveFloor` when the
-     * trailing floor was deleted so `scrollIntoView` still hits a real DOM node.
-     */
     const loadedIds = new Set(currentPosts.map((p) => p.id));
     const streamFullyLoaded =
-      detail.stream.length > 0 && detail.stream.every((id) => loadedIds.has(id));
+      currentDetail.stream.length > 0 && currentDetail.stream.every((id) => loadedIds.has(id));
     const lastFloorLoaded = currentPosts.some((p) => p.post_number >= lastFloor);
 
     if (lastFloorLoaded || streamFullyLoaded) {
@@ -190,12 +198,21 @@ export function useReaderJump(options: UseReaderJumpOptions) {
       return;
     }
 
-    if (jumpingRef.current || loadingMore) return;
+    if (jumpingRef.current || loadingMoreRef.current) return;
+    const reqTopicId = currentDetail.id;
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
     jumpingRef.current = true;
     setLoadingMore(true);
     suppressAutoLoadUntilRef.current = Date.now() + 2400;
     try {
-      const tail = await fetchTopicDetail(detail.id, { postNumber: lastFloor, force: true });
+      const tail = await fetchTopicDetail(reqTopicId, {
+        postNumber: lastFloor,
+        force: true,
+        signal: ctrl.signal,
+      });
+      if (ctrl.signal.aborted || detailRef.current?.id !== reqTopicId) return;
       if (tail.posts.length === 0) {
         onToast('末尾楼层加载失败，请稍后重试', 'error');
         return;
@@ -205,24 +222,27 @@ export function useReaderJump(options: UseReaderJumpOptions) {
         for (const p of tail.posts) map.set(p.id, p);
         return Array.from(map.values()).sort((a, b) => a.post_number - b.post_number);
       });
-      // The server decides where the returned page starts, so land on the
-      // highest floor it actually sent rather than the one requested.
       const landed = tail.posts.reduce((max, p) => Math.max(max, p.post_number), 1);
       setHighlightedFloor(landed);
       suppressAutoLoadUntilRef.current = Date.now() + 2200;
       later(140, () => {
+        if (detailRef.current?.id !== reqTopicId) return;
         const el = bodyRef.current?.querySelector<HTMLElement>(
           `[data-post-number="${landed}"]`
         );
         el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       });
     } catch (err) {
-      onToast(err instanceof Error ? err.message : '加载末尾失败', 'error');
+      if (!ctrl.signal.aborted && !isAbortError(err) && detailRef.current?.id === reqTopicId) {
+        onToast(err instanceof Error ? err.message : '加载末尾失败', 'error');
+      }
     } finally {
-      jumpingRef.current = false;
-      setLoadingMore(false);
+      if (detailRef.current?.id === reqTopicId) {
+        jumpingRef.current = false;
+        setLoadingMore(false);
+      }
     }
-  }, [detail, bodyRef, setPosts, setLoadingMore, setHighlightedFloor, suppressAutoLoadUntilRef, later, onToast, loadingMore]);
+  }, [bodyRef, setPosts, setLoadingMore, setHighlightedFloor, suppressAutoLoadUntilRef, later, onToast]);
 
   return { jumpToFloor, jumpToTop, jumpToBottom };
 }
@@ -253,11 +273,19 @@ export function useReaderPaging(options: UseReaderPagingOptions) {
    * Once an id has been requested it is remembered; after a couple of empty
    * rounds the auto-extend stops and the tail switcher takes over.
    */
+  const detailRef = useRef(detail);
+  detailRef.current = detail;
+  const unloadedIdsRef = useRef(unloadedIds);
+  unloadedIdsRef.current = unloadedIds;
+  const loadingMoreRef = useRef(loadingMore);
+  loadingMoreRef.current = loadingMore;
+  const abortRef = useRef<AbortController | null>(null);
+
   const requestedIdsRef = useRef<Set<number>>(new Set());
   const emptyRoundsRef = useRef(0);
   const exhaustedRef = useRef(false);
 
-  // A different topic starts with a clean slate.
+  // A different topic starts with a clean slate and aborts any stale page load.
   const topicId = detail?.id ?? null;
   const lastTopicRef = useRef<number | null>(null);
   if (topicId !== lastTopicRef.current) {
@@ -267,32 +295,38 @@ export function useReaderPaging(options: UseReaderPagingOptions) {
     exhaustedRef.current = false;
   }
 
-  const loadNextPage = useCallback(async () => {
-    if (!detail || loadingMore || exhaustedRef.current) return;
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+      abortRef.current = null;
+    };
+  }, [topicId]);
 
-    /**
-     * Everything in `stream` is already loaded.
-     *
-     * `posts_count` / `highest_post_number` can both exceed what the stream can
-     * deliver, so `unloadedIds` is the honest signal. When it is empty there is
-     * nothing left to fetch and the watchdog must stop asking.
-     */
-    if (unloadedIds.length === 0) {
+  const loadNextPage = useCallback(async () => {
+    const currentDetail = detailRef.current;
+    if (!currentDetail || loadingMoreRef.current || exhaustedRef.current) return;
+
+    const remaining = unloadedIdsRef.current;
+    if (remaining.length === 0) {
       exhaustedRef.current = true;
       return;
     }
 
-    // Skip ids already asked for: retrying them is what made the spinner eternal.
-    const pending = unloadedIds.filter((id) => !requestedIdsRef.current.has(id)).slice(0, 20);
+    const pending = remaining.filter((id) => !requestedIdsRef.current.has(id)).slice(0, 20);
     if (pending.length === 0) {
       exhaustedRef.current = true;
       return;
     }
     for (const id of pending) requestedIdsRef.current.add(id);
 
+    const reqTopicId = currentDetail.id;
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
     setLoadingMore(true);
     try {
-      const more = await fetchTopicPostsByIds(detail.id, pending);
+      const more = await fetchTopicPostsByIds(reqTopicId, pending, ctrl.signal);
+      if (ctrl.signal.aborted || detailRef.current?.id !== reqTopicId) return;
 
       if (more.length === 0) {
         emptyRoundsRef.current += 1;
@@ -310,15 +344,14 @@ export function useReaderPaging(options: UseReaderPagingOptions) {
         return Array.from(map.values()).sort((a, b) => a.post_number - b.post_number);
       });
     } catch (err) {
-      // A failed request is also progress-less: count it so a persistent 429
-      // cannot turn the scroll handler into a request generator.
+      if (ctrl.signal.aborted || isAbortError(err) || detailRef.current?.id !== reqTopicId) return;
       emptyRoundsRef.current += 1;
       if (emptyRoundsRef.current >= 2) exhaustedRef.current = true;
       onToast(err instanceof Error ? err.message : '加载更多回复失败', 'error');
     } finally {
-      setLoadingMore(false);
+      if (detailRef.current?.id === reqTopicId) setLoadingMore(false);
     }
-  }, [detail, loadingMore, unloadedIds, setPosts, setLoadingMore, onToast]);
+  }, [setPosts, setLoadingMore, onToast]);
 
   return { loadNextPage, exhausted: exhaustedRef.current };
 }

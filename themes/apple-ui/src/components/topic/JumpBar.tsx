@@ -1,4 +1,4 @@
-import { memo } from 'preact/compat';
+import { memo } from '@ld-shared/utils/memo';
 import { useRef, useState } from 'preact/hooks';
 import { IconArrowDownToLine, IconArrowUpToLine } from '../Icons';
 

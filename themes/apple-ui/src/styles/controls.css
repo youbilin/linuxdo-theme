@@ -58,7 +58,7 @@
   transition: background var(--ld-dur-fast) ease, color var(--ld-dur-fast) ease;
 }
 .ld-apple-chip-btn:hover { background: var(--ld-bg-hover); color: var(--ld-text-primary); }
-.ld-apple-chip-btn.is-active { background: var(--ld-accent-soft); color: var(--ld-accent-ink); box-shadow: 0 0 0 0.5px rgba(0, 113, 227, 0.3); font-weight: 600; }
+.ld-apple-chip-btn.is-active { background: var(--ld-accent-soft); color: var(--ld-accent-ink); box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ld-accent) 32%, transparent); font-weight: 600; }
 
 .ld-apple-kbd {
   display: inline-flex;

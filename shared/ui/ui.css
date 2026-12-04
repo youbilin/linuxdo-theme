@@ -55,6 +55,8 @@
 
 [data-ld-theme-root] [class*='-modal-foot'] {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   justify-content: flex-end;
   padding: 12px 16px;
@@ -215,14 +217,14 @@
 }
 
 [data-ld-theme-root] [class*='-chip-btn'].is-active {
-  background: color-mix(in srgb, #0071e3 16%, transparent);
-  color: #0059b3;
+  background: var(--ld-dim-accent-soft, color-mix(in srgb, #0071e3 16%, transparent));
+  color: var(--ld-dim-accent-ink, #0059b3);
   font-weight: 600;
 }
 
 [data-ld-theme-root][data-theme='dark'] [class*='-chip-btn'].is-active {
-  background: color-mix(in srgb, #0a84ff 22%, transparent);
-  color: #7cc0ff;
+  background: var(--ld-dim-accent-soft, color-mix(in srgb, #0a84ff 22%, transparent));
+  color: var(--ld-dim-accent-ink, #7cc0ff);
 }
 
 [data-ld-theme-root] [class*='-btn'] {
@@ -238,13 +240,13 @@
 }
 
 [data-ld-theme-root] [class*='-btn-primary'] {
-  background: #0071e3;
+  background: var(--ld-dim-accent-fill, #0071e3);
   border-color: transparent;
   color: #fff;
 }
 
 [data-ld-theme-root][data-theme='dark'] [class*='-btn-primary'] {
-  background: #0a6ed1;
+  background: var(--ld-dim-accent-fill, #0a6ed1);
 }
 
 [data-ld-theme-root] [class*='-icon-btn'] {

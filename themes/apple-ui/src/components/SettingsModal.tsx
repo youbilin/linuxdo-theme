@@ -26,12 +26,21 @@ interface SettingsModalProps {
   onDisableTheme: () => void;
 }
 
-function Toggle({ on, onChange }: { on: boolean; onChange: (next: boolean) => void }) {
+function Toggle({
+  on,
+  label,
+  onChange,
+}: {
+  on: boolean;
+  label: string;
+  onChange: (next: boolean) => void;
+}) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
+      aria-label={label}
       class={`ld-apple-switch ${on ? 'is-on' : ''}`}
       onClick={() => onChange(!on)}
     />
@@ -60,8 +69,10 @@ export function SettingsModal({
     const a = document.createElement('a');
     a.href = url;
     a.download = `linuxdo-apple-ui-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 2000);
     onToast('已导出全部主题配置与自定义子站备份', 'success');
   };
 
@@ -176,6 +187,7 @@ export function SettingsModal({
                 </div>
                 <Toggle
                   on={settings.showTopBarTrustLevel}
+                  label="顶栏显示信任等级徽章"
                   onChange={(v) => onUpdate({ showTopBarTrustLevel: v })}
                 />
               </div>
@@ -187,6 +199,7 @@ export function SettingsModal({
                 </div>
                 <Toggle
                   on={settings.lowMemoryMode}
+                  label="省内存模式"
                   onChange={(v) => onUpdate({ lowMemoryMode: v })}
                 />
               </div>
@@ -363,6 +376,7 @@ export function SettingsModal({
                 </div>
                 <Toggle
                   on={settings.syncReadTimings}
+                  label="同步 Discourse 阅读时长与已读进度"
                   onChange={(v) => onUpdate({ syncReadTimings: v })}
                 />
               </div>
@@ -374,6 +388,7 @@ export function SettingsModal({
                 </div>
                 <Toggle
                   on={settings.autoFoldLongCode}
+                  label="自动折叠超长代码块"
                   onChange={(v) => onUpdate({ autoFoldLongCode: v })}
                 />
               </div>
@@ -460,6 +475,7 @@ export function SettingsModal({
                       <span>{r.isRegex ? `/${r.pattern}/` : r.pattern}</span>
                       <button
                         type="button"
+                        aria-label={`删除过滤规则 ${r.pattern}`}
                         onClick={() =>
                           onUpdate({
                             keywordFilters: settings.keywordFilters.filter((x) => x.id !== r.id),
@@ -496,6 +512,7 @@ export function SettingsModal({
                       @{u}
                       <button
                         type="button"
+                        aria-label={`取消屏蔽用户 @${u}`}
                         onClick={() =>
                           onUpdate({
                             blockedUsersLocal: settings.blockedUsersLocal.filter((x) => x !== u),

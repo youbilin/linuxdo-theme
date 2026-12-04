@@ -88,6 +88,7 @@ export const READER_MODES = ['sheet', 'centered', 'split'];
 export const DENSITY_MODES = ['compact', 'comfortable', 'spacious'];
 export const MOTION_PROFILES = ['silky', 'snappy', 'reduced'];
 export const ACCENT_PRESETS = ['theme', 'ocean', 'emerald', 'violet', 'amber', 'rose'];
+export const FONT_SCALES = ['sm', 'md', 'lg'];
 
 export const ALL_FEATURES = ['sites', 'search', 'reactions', 'composer', 'stickers', 'ecosystem'];
 export const DEFAULT_FEATURES = ['sites', 'search', 'reactions', 'composer'];
@@ -123,7 +124,8 @@ export function formatDimensionsTable() {
     `  4. 列表密度 (--density=<mode>，默认 comfortable): ${DENSITY_MODES.join(' | ')}`,
     `  5. 动效档位 (--motion=<mode>，默认 silky): ${MOTION_PROFILES.join(' | ')}`,
     `  6. 强调色系 (--accent=<name>，默认 theme): ${ACCENT_PRESETS.join(' | ')}`,
-    `  7. 功能模块 (--features=<a,b|all|minimal>，默认 ${DEFAULT_FEATURES.join(',')}):`,
+    `  7. 正文字号 (--font-scale=<size>，默认 md): ${FONT_SCALES.join(' | ')}`,
+    `  8. 功能模块 (--features=<a,b|all|minimal>，默认 ${DEFAULT_FEATURES.join(',')}):`,
     '     - sites      官方全量 LINUX DO 子站聚合面板 + 自定义跳转管理',
     '     - search     ⌘K / / 全局快速搜索（本地 + 远程 + 子站直达）',
     '     - reactions  Discourse 表情回应条（含自定义表情图片）',

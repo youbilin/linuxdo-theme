@@ -209,6 +209,7 @@ try {
       '--density=compact',
       '--accent=emerald',
       '--motion=snappy',
+      '--font-scale=lg',
       '--features=all',
       '--quiet',
     ],
@@ -224,6 +225,7 @@ try {
       multiManifest.runtime?.defaults?.density === 'compact' &&
       multiManifest.runtime?.defaults?.accentPreset === 'emerald' &&
       multiManifest.runtime?.defaults?.motionProfile === 'snappy' &&
+      multiManifest.runtime?.defaults?.fontScale === 'lg' &&
       Array.isArray(multiManifest.userscript?.connect) &&
       multiManifest.userscript.connect.includes('credit.linux.do');
     steps.push({

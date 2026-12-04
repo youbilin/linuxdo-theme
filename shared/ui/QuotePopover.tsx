@@ -1,5 +1,5 @@
 import type { RefObject } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { getThemeRuntime } from '../theme/runtime';
 
 export interface QuoteSelection {
@@ -25,23 +25,29 @@ interface QuotePopoverProps {
 export function QuotePopover({ containerRef, topicId, enabled, onQuote }: QuotePopoverProps) {
   const prefix = getThemeRuntime().classPrefix;
   const [quote, setQuote] = useState<QuoteSelection | null>(null);
+  const quoteRef = useRef<QuoteSelection | null>(null);
+  quoteRef.current = quote;
 
   useEffect(() => {
     if (!enabled || !topicId) {
-      setQuote(null);
+      if (quoteRef.current !== null) setQuote(null);
       return;
     }
+
+    const clearQuote = () => {
+      if (quoteRef.current !== null) setQuote(null);
+    };
 
     const updateSelection = () => {
       const container = containerRef.current;
       const sel = window.getSelection();
       if (!container || !sel || sel.isCollapsed || sel.rangeCount === 0) {
-        setQuote(null);
+        clearQuote();
         return;
       }
       const text = sel.toString().trim();
       if (text.length < 2 || text.length > 1200) {
-        setQuote(null);
+        clearQuote();
         return;
       }
       const range = sel.getRangeAt(0);
@@ -50,20 +56,20 @@ export function QuotePopover({ containerRef, topicId, enabled, onQuote }: QuoteP
           ? (range.commonAncestorContainer as HTMLElement)
           : range.commonAncestorContainer.parentElement;
       if (!anchor || !container.contains(anchor)) {
-        setQuote(null);
+        clearQuote();
         return;
       }
       const prose = anchor.closest(`[data-ld-part="prose"], .${prefix}-prose`);
       const postBlock = anchor.closest<HTMLElement>('[data-post-number]');
       if (!prose || !postBlock) {
-        setQuote(null);
+        clearQuote();
         return;
       }
       const postNumber = Number(postBlock.dataset.postNumber || 1);
       const username = postBlock.dataset.postUsername || '';
       const rect = range.getBoundingClientRect();
       if ((rect.width === 0 && rect.height === 0) || rect.bottom < 0 || rect.top > window.innerHeight) {
-        setQuote(null);
+        clearQuote();
         return;
       }
       const left = Math.max(70, Math.min(window.innerWidth - 70, rect.left + rect.width / 2));
@@ -81,12 +87,13 @@ export function QuotePopover({ containerRef, topicId, enabled, onQuote }: QuoteP
     };
     const onMouseUp = () => schedule(15);
     const onSelectionChange = () => schedule(110);
-    const onScroll = () => setQuote(null);
+    // Passive scroll listener that short-circuits immediately when no selection pill is active.
+    const onScroll = () => clearQuote();
 
     document.addEventListener('mouseup', onMouseUp);
     document.addEventListener('keyup', onMouseUp);
     document.addEventListener('selectionchange', onSelectionChange);
-    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('scroll', onScroll, { capture: true, passive: true });
     return () => {
       if (timer !== null) window.clearTimeout(timer);
       document.removeEventListener('mouseup', onMouseUp);
@@ -94,7 +101,7 @@ export function QuotePopover({ containerRef, topicId, enabled, onQuote }: QuoteP
       document.removeEventListener('selectionchange', onSelectionChange);
       window.removeEventListener('scroll', onScroll, true);
     };
-  }, [containerRef, topicId, enabled]);
+  }, [containerRef, topicId, enabled, prefix]);
 
   if (!quote || !topicId) return null;
 

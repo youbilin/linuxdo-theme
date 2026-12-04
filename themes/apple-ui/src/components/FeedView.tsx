@@ -1,4 +1,4 @@
-import { memo } from 'preact/compat';
+import { memo } from '@ld-shared/utils/memo';
 import { useEffect, useMemo, useRef } from 'preact/hooks';
 import type {
   LdBookmarkItem,
@@ -15,6 +15,7 @@ import {
   stripHtml,
 } from '@ld-shared/utils/format';
 import { useTopicPrefetch } from '@ld-shared/hooks/useTopicPrefetch';
+import { themeScrollElement } from '@ld-shared/theme/dom';
 import { IconBookmark, IconCheck, IconRefresh } from './Icons';
 
 interface FeedViewProps {
@@ -277,7 +278,7 @@ export const FeedView = memo(function FeedView({
           onLoadMore();
         }
       },
-      { rootMargin: '280px 0px' }
+      { root: themeScrollElement(), rootMargin: '280px 0px' }
     );
     obs.observe(el);
     return () => obs.disconnect();

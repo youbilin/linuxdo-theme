@@ -46,7 +46,7 @@
     "dev:smoke": "node scripts/dev-smoke.mjs",
     "dev:a11y": "node scripts/dev-a11y.mjs",
     "verify:browser": "node scripts/verify-browser.mjs",
-    "verify": "node scripts/check-architecture.mjs && node scripts/run-tests.mjs && node scripts/check-harness.mjs && node scripts/check-scaffold.mjs && node scripts/typecheck-all.mjs && node scripts/build-all.mjs",
+    "verify": "node scripts/check-architecture.mjs && node scripts/run-tests.mjs && node scripts/check-harness.mjs && node scripts/check-scaffold.mjs && node scripts/typecheck-all.mjs && node scripts/build-all.mjs --skip-typecheck",
     "probe:reader": "node scripts/probe-reader.mjs"
   },
   "dependencies": {

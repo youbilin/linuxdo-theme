@@ -1,6 +1,9 @@
+import { memo } from '@ld-shared/utils/memo';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import type {
+  LdAcceptedAnswer,
   LdCurrentUser,
+  LdPostItem,
   LdReaderMode,
   LdSiteCapabilities,
   LdTopicDetail,
@@ -34,14 +37,96 @@ interface TopicReaderProps {
   onToggleExpand?: () => void;
 }
 
+interface ReaderPostRowProps {
+  prefix: string;
+  post: LdPostItem;
+  isHighlighted: boolean;
+  isSolution: boolean;
+  opSolutions?: LdAcceptedAnswer[];
+  showReactions: boolean;
+  capabilities?: LdSiteCapabilities;
+  onJumpToFloor: (floor: number) => void;
+  onPatch: (postId: number, patch: Partial<LdPostItem>) => void;
+  onToast: (text: string, tone?: ToastTone) => void;
+}
+
+/** Memoized post row so typing in the reply dock or floor input never re-renders all posts. */
+const ReaderPostRow = memo(function ReaderPostRow({
+  prefix,
+  post,
+  isHighlighted,
+  isSolution,
+  opSolutions,
+  showReactions,
+  capabilities,
+  onJumpToFloor,
+  onPatch,
+  onToast,
+}: ReaderPostRowProps) {
+  return (
+    <div
+      class={`${prefix}-post${isSolution ? ' is-solution' : ''}${isHighlighted ? ' is-highlighted' : ''}`}
+      data-post-number={post.post_number}
+      data-post-username={post.username}
+      data-ld-part="post-block"
+    >
+      <div class={`${prefix}-post-author`}>
+        @{post.username}
+        <span>#{post.post_number}</span>
+        {isSolution && <span class={`${prefix}-solved-badge`} data-ld-part="solution-badge">✓ 解决方案</span>}
+      </div>
+      <div
+        class={`${prefix}-prose`}
+        data-ld-part="prose"
+        dangerouslySetInnerHTML={{ __html: post.cooked }}
+      />
+      {opSolutions && opSolutions.length > 0 && (
+        <div class={`${prefix}-solution-box`} data-ld-part="solution-box">
+          {opSolutions.map((ans) => (
+            <aside key={ans.post_number} class={`${prefix}-solution-card`} aria-label={`解决方案 #${ans.post_number}`}>
+              <div class={`${prefix}-solution-head`}>
+                <span class={`${prefix}-solved-badge`}>✓ 解决方案</span>
+                <span>
+                  由 {ans.name || (ans.username ? `@${ans.username}` : '坛友')} 在 #{ans.post_number} 楼解决
+                </span>
+                <button
+                  type="button"
+                  class={`${prefix}-solution-jump`}
+                  onClick={() => onJumpToFloor(ans.post_number)}
+                >
+                  跳转 #{ans.post_number} →
+                </button>
+              </div>
+              {ans.excerpt && (
+                <div
+                  class={`${prefix}-solution-excerpt ${prefix}-prose`}
+                  dangerouslySetInnerHTML={{ __html: ans.excerpt }}
+                />
+              )}
+            </aside>
+          ))}
+        </div>
+      )}
+      {showReactions && (
+        <ReactionBar
+          post={post}
+          capabilities={capabilities}
+          onPatch={onPatch}
+          onToast={onToast}
+        />
+      )}
+    </div>
+  );
+});
+
 /**
  * Multi-mode reading surface (`sheet` | `centered` | `split`):
  * - Floor-based pagination & jumpToFloor / loadTail via `useTopicReader`
  * - Incremental O(1) prose enhancement via `enhanceDiscourseProse`
- * - Optional ReactionBar + quick reply dock (`apiCreateReply`)
+ * - Memoized post rows + optional ReactionBar + quick reply dock (`apiCreateReply`)
  * - GPU-composited transitions & focus trap when displayed as an overlay
  */
-export function TopicReader({
+export const TopicReader = memo(function TopicReader({
   topicId,
   onClose,
   onToast,
@@ -218,6 +303,14 @@ export function TopicReader({
 
   const totalFloors = detail ? Math.max(detail.highest_post_number || 0, detail.posts_count) : 0;
   const lastLoadedFloor = posts.length > 0 ? posts[posts.length - 1].post_number : 0;
+  const acceptedAnswers = (detail?.accepted_answers || []).map((ans) => {
+    if (ans.excerpt) return ans;
+    const hit = posts.find((p) => p.post_number === ans.post_number);
+    return hit ? { ...ans, excerpt: hit.cooked } : ans;
+  });
+  const opSolutions = acceptedAnswers.filter((a) => a.post_number !== 1);
+  const solvedFloors = new Set(acceptedAnswers.map((a) => a.post_number));
+  const hasOp = posts.some((p) => p.post_number === 1);
   const canReply = Boolean(
     showComposer && detail && user && detail.can_create_post && !detail.closed && !detail.archived
   );
@@ -334,33 +427,60 @@ export function TopicReader({
             </h1>
             <p class={`${prefix}-reader-meta`}>
               {detail.posts_count} 楼 · {detail.views} 浏览 · {detail.like_count} 赞
+              {acceptedAnswers.length > 0 && (
+                <>
+                  {' · '}
+                  <button
+                    type="button"
+                    class={`${prefix}-solved-badge`}
+                    onClick={() => void jumpToFloor(acceptedAnswers[0].post_number)}
+                  >
+                    ✓ 已解决 #{acceptedAnswers[0].post_number}
+                  </button>
+                </>
+              )}
             </p>
-            {posts.map((post) => (
-              <div
-                key={post.id}
-                class={`${prefix}-post${highlighted === post.post_number ? ' is-highlighted' : ''}`}
-                data-post-number={post.post_number}
-                data-post-username={post.username}
-                data-ld-part="post-block"
-              >
-                <div class={`${prefix}-post-author`}>
-                  @{post.username}
-                  <span>#{post.post_number}</span>
-                </div>
-                <div
-                  class={`${prefix}-prose`}
-                  data-ld-part="prose"
-                  dangerouslySetInnerHTML={{ __html: post.cooked }}
-                />
-                {showReactions && (
-                  <ReactionBar
-                    post={post}
-                    capabilities={capabilities}
-                    onPatch={reader.patchPost}
-                    onToast={onToast}
-                  />
-                )}
+            {!hasOp && acceptedAnswers.length > 0 && (
+              <div class={`${prefix}-solution-box`} data-ld-part="solution-box">
+                {acceptedAnswers.map((ans) => (
+                  <aside key={ans.post_number} class={`${prefix}-solution-card`} aria-label={`解决方案 #${ans.post_number}`}>
+                    <div class={`${prefix}-solution-head`}>
+                      <span class={`${prefix}-solved-badge`}>✓ 解决方案</span>
+                      <span>
+                        由 {ans.name || (ans.username ? `@${ans.username}` : '坛友')} 在 #{ans.post_number} 楼解决
+                      </span>
+                      <button
+                        type="button"
+                        class={`${prefix}-solution-jump`}
+                        onClick={() => void jumpToFloor(ans.post_number)}
+                      >
+                        跳转 #{ans.post_number} →
+                      </button>
+                    </div>
+                    {ans.excerpt && (
+                      <div
+                        class={`${prefix}-solution-excerpt ${prefix}-prose`}
+                        dangerouslySetInnerHTML={{ __html: ans.excerpt }}
+                      />
+                    )}
+                  </aside>
+                ))}
               </div>
+            )}
+            {posts.map((post) => (
+              <ReaderPostRow
+                key={post.id}
+                prefix={prefix}
+                post={post}
+                isHighlighted={highlighted === post.post_number}
+                isSolution={Boolean(post.accepted_answer || solvedFloors.has(post.post_number))}
+                opSolutions={post.post_number === 1 ? opSolutions : undefined}
+                showReactions={showReactions}
+                capabilities={capabilities}
+                onJumpToFloor={jumpToFloor}
+                onPatch={reader.patchPost}
+                onToast={onToast}
+              />
             ))}
 
             {unloadedCount > 0 && !exhausted && (
@@ -483,4 +603,4 @@ export function TopicReader({
       {panel}
     </div>
   );
-}
+});

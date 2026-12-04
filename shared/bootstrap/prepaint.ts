@@ -69,27 +69,11 @@ export function bootstrapLinuxDoTheme(options: LdThemeBootstrapOptions): void {
     if (document.getElementById(prepaintStyleId)) return;
     const style = document.createElement('style');
     style.id = prepaintStyleId;
-    style.textContent = `
-      html.${prepaintClass},
-      html.${prepaintClass} body {
-        background: ${lightBg} !important;
-        background-image: none !important;
-      }
-      html.${prepaintClass}[data-ld-theme="dark"],
-      html.${prepaintClass}[data-ld-theme="dark"] body {
-        background: ${darkBg} !important;
-        background-image: none !important;
-      }
-      html.${prepaintClass} body > *:not(#${mountId}) {
-        opacity: 0 !important;
-        visibility: hidden !important;
-      }
-      html.${activeClass} body > section#main,
-      html.${activeClass} body > .d-modal,
-      html.${activeClass} body > #d-splash {
-        display: none !important;
-      }
-    `;
+    style.textContent =
+      `html.${prepaintClass},html.${prepaintClass} body{background:${lightBg}!important;background-image:none!important}` +
+      `html.${prepaintClass}[data-ld-theme="dark"],html.${prepaintClass}[data-ld-theme="dark"] body{background:${darkBg}!important;background-image:none!important}` +
+      `html.${prepaintClass} body>*:not(#${mountId}){opacity:0!important;visibility:hidden!important}` +
+      `html.${activeClass} body>section#main,html.${activeClass} body>.d-modal,html.${activeClass} body>#d-splash{display:none!important}`;
     (document.head || document.documentElement).appendChild(style);
   };
 
@@ -319,10 +303,16 @@ export function bootstrapLinuxDoTheme(options: LdThemeBootstrapOptions): void {
   };
 
   if (flushStorage) {
-    window.addEventListener('pagehide', flushStorage);
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') flushStorage();
-    });
+    // Avoid duplicate pagehide/visibilitychange registration when the caller passes
+    // storage.ts's already-hooked flush function (or bootstrap runs twice in dev).
+    const tagged = flushStorage as (() => void) & { __ldFlushHooked?: boolean };
+    if (!tagged.__ldFlushHooked) {
+      tagged.__ldFlushHooked = true;
+      window.addEventListener('pagehide', flushStorage);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') flushStorage();
+      });
+    }
   }
 
   installPrePaintGuard();

@@ -34,12 +34,23 @@ export function enhanceDiscourseProse(
 
     // 1. Code blocks: copy + fold for long snippets
     container.querySelectorAll<HTMLPreElement>('pre').forEach((pre) => {
-      if (pre.dataset.ldEnhanced === '1') return;
+      if (pre.dataset.ldEnhanced === '1') {
+        // Live-update folding state when user toggles `autoFoldLongCode` while reading.
+        const lines = Number(pre.dataset.ldLines || 0);
+        const foldBtn = pre.nextElementSibling?.querySelector<HTMLButtonElement>('[data-ld-fold-btn]');
+        if (lines >= 18) {
+          pre.classList.toggle('is-folded', opts.autoFoldLongCode);
+          if (foldBtn) {
+            foldBtn.textContent = opts.autoFoldLongCode ? `展开 (${lines} 行)` : '收起代码';
+          }
+        }
+        return;
+      }
       pre.dataset.ldEnhanced = '1';
 
-      const codeEl = pre.querySelector('code');
-      const text = codeEl?.textContent || pre.textContent || '';
-      const lineCount = text.split('\n').length;
+      const rawText = pre.querySelector('code')?.textContent || pre.textContent || '';
+      const lineCount = rawText.split('\n').length;
+      pre.dataset.ldLines = String(lineCount);
 
       const toolbar = document.createElement('div');
       toolbar.className = `${prefix}-code-toolbar`;
@@ -48,10 +59,13 @@ export function enhanceDiscourseProse(
       copyBtn.type = 'button';
       copyBtn.className = `${prefix}-code-btn`;
       copyBtn.textContent = '复制代码';
+      // Read DOM text lazily on click so we never retain duplicate copies of every
+      // code snippet in closure memory across long threads.
       copyBtn.onclick = async (ev) => {
         ev.stopPropagation();
+        const codeText = pre.querySelector('code')?.textContent || pre.textContent || '';
         try {
-          await navigator.clipboard.writeText(text);
+          await navigator.clipboard.writeText(codeText);
           copyBtn.textContent = '已复制';
           opts.onToast?.('代码已复制到剪贴板', 'success');
           window.setTimeout(() => {
@@ -63,12 +77,13 @@ export function enhanceDiscourseProse(
       };
       toolbar.appendChild(copyBtn);
 
-      if (opts.autoFoldLongCode && lineCount >= 18) {
-        pre.classList.add('is-folded');
+      if (lineCount >= 18) {
+        if (opts.autoFoldLongCode) pre.classList.add('is-folded');
         const foldBtn = document.createElement('button');
         foldBtn.type = 'button';
         foldBtn.className = `${prefix}-code-btn`;
-        foldBtn.textContent = `展开 (${lineCount} 行)`;
+        foldBtn.setAttribute('data-ld-fold-btn', '');
+        foldBtn.textContent = opts.autoFoldLongCode ? `展开 (${lineCount} 行)` : '收起代码';
         foldBtn.onclick = (ev) => {
           ev.stopPropagation();
           const folded = pre.classList.toggle('is-folded');
@@ -108,7 +123,7 @@ export function enhanceDiscourseProse(
         img.classList.contains('avatar') ||
         img.classList.contains('site-icon') ||
         img.src.includes('/images/emoji/') ||
-        img.src.includes('emoji');
+        img.src.includes('/emoji/');
       if (isEmoji) {
         img.classList.add(`${prefix}-emoji`);
       } else {

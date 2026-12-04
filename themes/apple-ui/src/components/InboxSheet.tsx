@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useFocusTrap } from '@ld-shared/hooks/useFocusTrap';
 import type {
   LdCurrentUser,
@@ -44,6 +44,14 @@ export function InboxSheet({
   const [notifications, setNotifications] = useState<LdNotificationItem[]>([]);
   const [messages, setMessages] = useState<LdTopicListItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const mountedRef = useRef(true);
+
+  useEffect(
+    () => () => {
+      mountedRef.current = false;
+    },
+    []
+  );
 
   const loadData = useCallback(async () => {
     if (!user) return;
@@ -53,12 +61,15 @@ export function InboxSheet({
         fetchNotifications(50),
         fetchPrivateMessages(user.username).catch(() => []),
       ]);
+      if (!mountedRef.current) return;
       setNotifications(notifs);
       setMessages(pms);
     } catch (err) {
-      onToast(err instanceof Error ? err.message : '加载通知失败', 'error');
+      if (mountedRef.current) {
+        onToast(err instanceof Error ? err.message : '加载通知失败', 'error');
+      }
     } finally {
-      setLoading(false);
+      if (mountedRef.current) setLoading(false);
     }
   }, [user, onToast]);
 
@@ -230,7 +241,7 @@ export function InboxSheet({
                         height={34}
                       />
                       <div class="ld-apple-topic-body">
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '3px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '3px', minWidth: 0 }}>
                           {!n.read && (
                             <span
                               style={{
@@ -242,8 +253,17 @@ export function InboxSheet({
                               }}
                             />
                           )}
-                          <strong style={{ fontSize: '13.5px' }}>{actor || '系统'}</strong>
-                          <span style={{ fontSize: '12.5px', color: 'var(--ld-text-secondary)' }}>
+                          <strong style={{ fontSize: '13.5px', flexShrink: 0 }}>{actor || '系统'}</strong>
+                          <span
+                            style={{
+                              fontSize: '12.5px',
+                              color: 'var(--ld-text-secondary)',
+                              minWidth: 0,
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
                             {desc}
                           </span>
                           <span

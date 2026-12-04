@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   cacheDelete,
+  cachedFetch,
   cacheGet,
   cacheGetStale,
   cacheSet,
@@ -50,5 +51,32 @@ test('cache supports fresh hits, SWR stale hits, prefix invalidation, and budget
   cacheDelete('k:29');
   assert.equal(cacheGet('k:29'), null);
   configureCacheMode(false);
+  invalidateCache();
+});
+
+test('cachedFetch coalesces concurrent misses and handles deep objects safely', async () => {
+  invalidateCache();
+  let calls = 0;
+  const loader = async () => {
+    calls += 1;
+    await new Promise((r) => setTimeout(r, 15));
+    return { ok: true, count: calls };
+  };
+
+  const [a, b, c] = await Promise.all([
+    cachedFetch('coalesce:1', 10_000, loader),
+    cachedFetch('coalesce:1', 10_000, loader),
+    cachedFetch('coalesce:1', 10_000, loader),
+  ]);
+  assert.equal(calls, 1);
+  assert.deepEqual(a, { ok: true, count: 1 });
+  assert.deepEqual(b, a);
+  assert.deepEqual(c, a);
+
+  // Cyclic object should not overflow stack in estimateBytes
+  const cyclic: Record<string, unknown> = { name: 'loop' };
+  cyclic.self = cyclic;
+  assert.doesNotThrow(() => cacheSet('cyclic:1', cyclic, 10_000));
+  assert.equal(cacheGet<{ name: string }>('cyclic:1')?.name, 'loop');
   invalidateCache();
 });

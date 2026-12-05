@@ -34,6 +34,13 @@ test('isExcludedPath blocks auth, admin, preferences, and Cloudflare cdn-cgi', (
 test('Cloudflare challenge detection and pause bus coordinate cleanly', () => {
   assert.equal(isChallengePage('<!DOCTYPE html><html><title>Just a moment...</title></html>'), true);
   assert.equal(isChallengePage('<html><title>稍等片刻...</title><script src="/cdn-cgi/challenge-platform/x"></script></html>'), true);
+  // Real Discourse HTML containing passive Cloudflare JSD script must NOT be treated as a CF challenge.
+  assert.equal(
+    isChallengePage(
+      '<!DOCTYPE html><html><head><meta name="generator" content="Discourse 3.5"><script src="/cdn-cgi/challenge-platform/scripts/jsd/main.js"></script></head></html>'
+    ),
+    false
+  );
   assert.equal(isChallengePage('{"topics": []}'), false);
 
   const events: boolean[] = [];

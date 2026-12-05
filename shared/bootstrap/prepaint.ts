@@ -30,27 +30,44 @@ export interface LdThemeBootstrapOptions {
 const CF_VERIFY_PARAM = 'ld_cf_verify';
 const CF_VERIFIED_STORAGE_KEY = 'ld_cf_verified_at';
 const CF_TITLE_RE =
-  /just a moment|attention required|checking your browser|one more step|verify you are human|请稍候|稍等片刻|正在验证|安全验证/i;
+  /just a moment|attention required|checking your browser|one more step|verify you are human|请稍候|稍等片刻/i;
 const CF_DOM_SELECTOR = [
   '#challenge-running',
   '#challenge-form',
   '#challenge-stage',
-  '#turnstile-wrapper',
   '#cf-wrapper',
   '.cf-browser-verification',
-  'script[src*="/cdn-cgi/challenge-platform"]',
-  'iframe[src*="challenges.cloudflare.com"]',
   'meta[http-equiv="refresh"][content*="__cf_chl"]',
 ].join(',');
 
+function hasDiscourseMarkers(): boolean {
+  if (typeof document === 'undefined') return false;
+  return Boolean(
+    document.querySelector('meta[name="generator"][content*="Discourse"]') ||
+      document.querySelector('section#main') ||
+      document.querySelector('meta[name="csrf-token"]') ||
+      document.getElementById('data-preloaded')
+  );
+}
+
+/**
+ * Detects a standalone Cloudflare Managed Challenge interstitial page.
+ *
+ * IMPORTANT: Normal Discourse pages behind Cloudflare carry Cloudflare's JS
+ * Detection script (`/cdn-cgi/challenge-platform/scripts/jsd/main.js`) AND
+ * post-challenge redirects carry `?__cf_chl_tk=...` in `location.search`.
+ * Matching either of those would falsely suppress the theme on real Linux.do
+ * pages — so Discourse markers ALWAYS take precedence and only dedicated
+ * challenge-page containers/titles count as an active interstitial.
+ */
 export function isCloudflareChallengeDocument(): boolean {
   try {
     if (location.pathname.startsWith('/cdn-cgi/')) return true;
-    if (/__cf_chl_/i.test(location.search)) return true;
   } catch {
     /* ignore */
   }
   if (typeof document === 'undefined') return false;
+  if (hasDiscourseMarkers()) return false;
   if (document.title && CF_TITLE_RE.test(document.title)) return true;
   return Boolean(document.querySelector(CF_DOM_SELECTOR));
 }
@@ -413,13 +430,8 @@ export function bootstrapLinuxDoTheme(options: LdThemeBootstrapOptions): void {
     if (window.top !== window.self) return false;
     if (location.protocol !== 'https:' && location.protocol !== 'http:') return false;
     if (isExcludedPath(location.pathname)) return false;
-    if (isCloudflareChallengeDocument()) return false;
-
-    return Boolean(
-      document.querySelector('meta[name="generator"][content*="Discourse"]') ||
-        document.querySelector('section#main') ||
-        document.querySelector('meta[name="csrf-token"]')
-    );
+    if (!hasDiscourseMarkers()) return false;
+    return true;
   };
 
   let menuRegistered = false;

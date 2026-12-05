@@ -268,6 +268,11 @@ export function subscribeCfChallenge(
 export function isChallengePage(text: string): boolean {
   if (!looksLikeHtml(text)) return false;
   const head = text.slice(0, 4000).toLowerCase();
+  // Normal Discourse HTML (e.g. session-expired login page) includes Cloudflare's
+  // passive JSD script; never misclassify a genuine Discourse document as a CF challenge.
+  if (head.includes('content="discourse') || head.includes('id="data-preloaded"')) {
+    return false;
+  }
   return (
     head.includes('just a moment') ||
     head.includes('challenge-platform') ||

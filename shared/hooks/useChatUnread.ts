@@ -38,7 +38,7 @@ export function useChatUnread(userId: number | undefined, intervalMs = 120_000):
   const poll = useCallback(async (signal: AbortSignal) => {
     if (!userId) return true;
     try {
-      const res = await fetchMyChatChannels(signal);
+      const res = await fetchMyChatChannels(signal, { surfaceChallenge: false });
       if (!signal.aborted) setTotal(res.totalUnread);
       return true;
     } catch {

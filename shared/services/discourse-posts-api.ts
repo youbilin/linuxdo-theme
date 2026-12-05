@@ -240,6 +240,8 @@ export async function apiPreviewMarkdown(
     dedupe: false,
     signal,
     timeoutMs: 12_000,
+    // Typing preview must fall back locally instead of covering the composer.
+    surfaceChallenge: false,
   });
   const cooked = res.cooked ?? res.html ?? res.preview;
   return typeof cooked === 'string' ? cooked : '';

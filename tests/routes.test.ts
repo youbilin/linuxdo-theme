@@ -42,6 +42,13 @@ test('Cloudflare challenge detection and pause bus coordinate cleanly', () => {
     false
   );
   assert.equal(isChallengePage('{"topics": []}'), false);
+  // Passive JSD plus the words “请稍候” in body copy is not an interstitial.
+  assert.equal(
+    isChallengePage(
+      '<html><title>LINUX DO</title><script src="/cdn-cgi/challenge-platform/scripts/jsd/main.js"></script><p>请稍候</p></html>'
+    ),
+    false
+  );
 
   const events: boolean[] = [];
   const unsub = subscribeCfChallenge((active) => events.push(active));

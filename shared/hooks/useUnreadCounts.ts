@@ -79,7 +79,7 @@ export function useUnreadCounts(opts: {
 
   const pollTask = useCallback(async () => {
     if (!userIdRef.current) return;
-    const fresh = await fetchCurrentSession({ force: true });
+    const fresh = await fetchCurrentSession({ force: true, surfaceChallenge: false });
     if (fresh) {
       const next = countsFromUser(fresh);
       setUnreadCounts((prev) => (sameUnreadCounts(prev, next) ? prev : next));

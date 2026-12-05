@@ -45,6 +45,7 @@ function renderBlock(block: string): string {
 function inlineFormat(text: string): string {
   return text
     .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, label: string, url: string) => renderImage(label, url))
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/~~([^~]+)~~/g, '<s>$1</s>')
     .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>')
@@ -52,4 +53,37 @@ function inlineFormat(text: string): string {
       /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
       '<a href="$2" rel="noopener noreferrer" target="_blank">$1</a>'
     );
+}
+
+/** Turns a cooked or local preview image into a URL the browser can actually load. */
+export function absolutizePreviewUrl(raw: string, origin = 'https://linux.do'): string {
+  const url = raw.trim();
+  if (!url || url.startsWith('upload://') || url.startsWith('data:')) return url.startsWith('data:') ? url : '';
+  if (url.startsWith('//')) return `https:${url}`;
+  if (url.startsWith('/')) return `${origin.replace(/\/+$/, '')}${url}`;
+  if (/^https?:\/\//i.test(url)) return url;
+  return '';
+}
+
+function renderImage(label: string, url: string): string {
+  const src = absolutizePreviewUrl(url.replace(/&amp;/g, '&'));
+  if (!src) return '';
+  const alt = label.replace(/\|.*$/, '').replace(/"/g, '');
+  return `<img src="${src}" alt="${alt}" loading="eager" decoding="async">`;
+}
+
+/** Rewrites preview <img> tags so lazy/upload placeholders still paint. */
+export function hydratePreviewImages(root: ParentNode, origin = 'https://linux.do'): void {
+  root.querySelectorAll('img').forEach((img) => {
+    const current = img.getAttribute('src') || '';
+    const fromData = img.getAttribute('data-src') || img.getAttribute('data-large-src') || '';
+    let src = absolutizePreviewUrl(current, origin) || absolutizePreviewUrl(fromData, origin);
+    if (!src) {
+      const href = img.closest('a')?.getAttribute('href') || '';
+      src = absolutizePreviewUrl(href, origin);
+    }
+    if (src) img.src = src;
+    img.loading = 'eager';
+    img.decoding = 'async';
+  });
 }

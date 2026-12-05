@@ -26,6 +26,31 @@
   animation: ldPopIn 200ms var(--ld-ease-spring);
 }
 .ld-apple-modal-card.is-wide { max-width: min(880px, calc(100vw - 32px)); }
+.ld-apple-modal-card.is-composer {
+  width: min(1080px, calc(100vw - 24px));
+  max-width: min(1080px, calc(100vw - 24px));
+  min-height: min(760px, calc(100vh - 24px));
+  max-height: calc(100vh - 24px);
+}
+.ld-apple-modal-card.is-composer.is-fullscreen {
+  width: calc(100vw - 12px);
+  max-width: none;
+  height: calc(100vh - 12px);
+  min-height: 0;
+  max-height: none;
+}
+.ld-apple-modal-layer:has(.is-composer.is-fullscreen) {
+  padding: 0;
+  align-items: center;
+}
+.ld-apple-modal-card.is-composer .ld-apple-edit-pane {
+  min-height: 300px;
+  max-height: none;
+  flex: 1;
+}
+.ld-apple-modal-card.is-composer.is-fullscreen .ld-apple-edit-textarea {
+  min-height: 48vh;
+}
 .ld-apple-modal-card.is-spotlight-wide { max-width: min(760px, calc(100vw - 32px)); }
 
 .ld-apple-spotlight-input-row {

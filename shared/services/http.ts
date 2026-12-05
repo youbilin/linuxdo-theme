@@ -195,6 +195,12 @@ export interface JsonRequestOptions {
   retryCsrf?: boolean;
   /** Coalesce identical in-flight requests. Default: GET without a signal. */
   dedupe?: boolean;
+  /**
+   * Show the Cloudflare verification dialog. Background polls and the composer
+   * preview pass `false`: they still pause, but they must not cover the page.
+   * Default: true.
+   */
+  surfaceChallenge?: boolean;
 }
 
 function parseJsonText(text: string): Record<string, unknown> {
@@ -216,30 +222,31 @@ function looksLikeHtml(text: string): boolean {
 // pause background polling/prefetch and surface a native verification bridge
 // so the user can pass Turnstile cleanly without disabling the theme.
 let cfChallengeUntil = 0;
+let cfModalVisible = false;
 const cfListeners = new Set<(active: boolean, sourceUrl?: string) => void>();
 
 export function isCfChallengeActive(): boolean {
   return cfChallengeUntil > Date.now();
 }
 
-export function notifyCfChallenge(sourceUrl?: string): void {
-  const wasActive = isCfChallengeActive();
+export function notifyCfChallenge(sourceUrl?: string, surface = true): void {
   cfChallengeUntil = Date.now() + 90_000;
-  if (!wasActive) {
-    for (const fn of cfListeners) {
-      try {
-        fn(true, sourceUrl);
-      } catch {
-        /* ignore subscriber error */
-      }
+  if (!surface || cfModalVisible) return;
+  cfModalVisible = true;
+  for (const fn of cfListeners) {
+    try {
+      fn(true, sourceUrl);
+    } catch {
+      /* ignore subscriber error */
     }
   }
 }
 
 export function clearCfChallenge(): void {
-  const wasActive = cfChallengeUntil > 0;
+  const wasVisible = cfModalVisible;
   cfChallengeUntil = 0;
-  if (wasActive) {
+  cfModalVisible = false;
+  if (wasVisible) {
     for (const fn of cfListeners) {
       try {
         fn(false);
@@ -265,23 +272,19 @@ export function subscribeCfChallenge(
  * error message honest without importing the challenge DOM ids the bootstrap
  * guard already owns.
  */
-export function isChallengePage(text: string): boolean {
+export function isChallengePage(text: string, headerBlob = ''): boolean {
+  if (/cf-mitigated\s*[:=]\s*challenge/i.test(headerBlob)) return true;
   if (!looksLikeHtml(text)) return false;
-  const head = text.slice(0, 4000).toLowerCase();
-  // Normal Discourse HTML (e.g. session-expired login page) includes Cloudflare's
-  // passive JSD script; never misclassify a genuine Discourse document as a CF challenge.
-  if (head.includes('content="discourse') || head.includes('id="data-preloaded"')) {
-    return false;
+  const head = text.slice(0, 8000);
+  const lower = head.toLowerCase();
+  // A normal page behind Cloudflare still embeds the passive JSD script, and
+  // Chinese copy can contain “请稍候”. Neither of those is an interstitial.
+  if (lower.includes('content="discourse') || lower.includes('id="data-preloaded"')) return false;
+  const title = /<title[^>]*>([^<]{0,160})<\/title>/i.exec(head)?.[1] || '';
+  if (/just a moment|attention required|checking your browser|verify you are human|请稍候|稍等片刻/i.test(title)) {
+    return true;
   }
-  return (
-    head.includes('just a moment') ||
-    head.includes('challenge-platform') ||
-    head.includes('cf-chl') ||
-    head.includes('__cf_chl') ||
-    head.includes('challenges.cloudflare.com') ||
-    head.includes('请稍候') ||
-    head.includes('稍等片刻')
-  );
+  return /id=["'](?:challenge-running|challenge-form|challenge-stage|cf-wrapper|turnstile-wrapper)["']/i.test(head);
 }
 
 /** Internal signal: the request must be replayed with a fresh CSRF token. */
@@ -317,6 +320,9 @@ async function performJson<T>(url: string, opts: JsonRequestOptions): Promise<T>
     if (res.status === 204) return {} as T;
 
     const text = await res.text();
+    const headerBlob = Array.from(res.headers.entries())
+      .map(([key, value]) => `${key}: ${value}`)
+      .join('\n');
     const parsed = parseJsonText(text);
 
     if (!res.ok) {
@@ -335,8 +341,8 @@ async function performJson<T>(url: string, opts: JsonRequestOptions): Promise<T>
       // `Just a moment...` title. Reporting that as "请求过于频繁" hides the real
       // cause and sends the user retrying instead of solving the challenge, so
       // this case gets its own message.
-      if (isChallengePage(text)) {
-        notifyCfChallenge(url);
+      if (isChallengePage(text, headerBlob)) {
+        notifyCfChallenge(url, opts.surfaceChallenge !== false);
         throw new DiscourseApiError('被 Cloudflare 人机验证拦截，请在弹窗中完成验证后重试', 0);
       }
 
@@ -368,8 +374,8 @@ async function performJson<T>(url: string, opts: JsonRequestOptions): Promise<T>
     if (looksLikeHtml(text) && Object.keys(parsed).length === 0) {
       // A challenge served with 200 is not an expired session; saying so sends
       // the user to /login for no reason.
-      if (isChallengePage(text)) {
-        notifyCfChallenge(url);
+      if (isChallengePage(text, headerBlob)) {
+        notifyCfChallenge(url, opts.surfaceChallenge !== false);
         throw new DiscourseApiError('被 Cloudflare 人机验证拦截，请在弹窗中完成验证后重试', 0);
       }
       throw new DiscourseApiError('登录状态已失效，请刷新页面重新登录', 401);

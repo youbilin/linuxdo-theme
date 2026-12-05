@@ -16,6 +16,7 @@ import { useTopicReader } from '@ld-shared/hooks/useTopicReader';
 import { insertTextAtCursor } from '@ld-shared/theme/dom';
 import { getThemeRuntime } from '@ld-shared/theme/runtime';
 import { EmojiBar } from '@ld-shared/ui/EmojiBar';
+import { MarkdownComposer } from '@ld-shared/ui/MarkdownComposer';
 import { QuotePopover } from '@ld-shared/ui/QuotePopover';
 import { scrollFloorIntoView, type PostStreamGap } from '@ld-shared/utils/post-stream';
 import { enhanceDiscourseProse } from '@ld-shared/utils/rich-render';
@@ -658,20 +659,16 @@ export const TopicReader = memo(function TopicReader({
               />
             )}
           </div>
-          <textarea
-            ref={replyInputRef}
-            class={`${prefix}-reply-input`}
-            rows={2}
-            placeholder="快速回复此话题（Ctrl+Enter 发送）…"
-            aria-label="回复内容"
+          <MarkdownComposer
             value={replyText}
-            onInput={(e) => setReplyText((e.target as HTMLTextAreaElement).value)}
-            onKeyDown={(e) => {
-              if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                e.preventDefault();
-                void sendReply();
-              }
-            }}
+            onChange={setReplyText}
+            textareaRef={replyInputRef}
+            topicId={detail?.id}
+            sourceLabel="回复 Markdown"
+            placeholder="快速回复此话题（Ctrl+Enter 发送）…"
+            minHeight={96}
+            layout="dock"
+            onSubmitShortcut={() => void sendReply()}
           />
           <button
             type="button"

@@ -156,6 +156,17 @@ function isCfVerifyBypassTab(): boolean {
   }
 }
 
+/** Names the request that actually tripped Cloudflare, instead of blaming "the background". */
+export function describeCfRequest(sourceUrl?: string): string {
+  const path = sourceUrl || '当前页面上的一次请求';
+  let kind = '一次前台操作';
+  if (/\/session\/current/i.test(path)) kind = '后台未读数轮询';
+  else if (/\/chat\//i.test(path)) kind = '后台聊天未读轮询';
+  else if (/\/posts\/preview/i.test(path)) kind = '发帖预览';
+  else if (/\/t\/\d+/i.test(path)) kind = '话题预取';
+  return `${kind}（${path}）碰到了 Cloudflare 验证页，后台轮询已暂停，避免继续触发。这不代表你没登录。打开验证窗口通过后会自动恢复；如果页面本身还能用，直接点「已完成，继续」。`;
+}
+
 function buildCfVerifyUrl(): string {
   try {
     const url = new URL('/latest', location.origin);
@@ -400,7 +411,7 @@ export function bootstrapLinuxDoTheme(options: LdThemeBootstrapOptions): void {
       document.getElementById(modalId)?.remove();
     };
 
-    const showModal = () => {
+    const showModal = (sourceUrl?: string) => {
       if (document.getElementById(modalId) || !document.body) return;
       const isDark = document.documentElement.getAttribute('data-ld-theme') === 'dark';
       const layer = document.createElement('div');
@@ -438,8 +449,7 @@ export function bootstrapLinuxDoTheme(options: LdThemeBootstrapOptions): void {
       title.style.cssText = 'font-size:16px;font-weight:700;margin-bottom:8px;';
 
       const desc = document.createElement('p');
-      desc.textContent =
-        'LINUX DO 当前请求触发了 Cloudflare 安全校验（已自动暂停后台轮询避免反复触发）。请打开原生验证窗口通过校验，完成后将自动恢复。';
+      desc.textContent = describeCfRequest(sourceUrl);
       desc.style.cssText = `margin:0 0 16px;font-size:13px;color:${isDark ? '#a1a1a6' : '#5c5c61'};`;
 
       const actions = document.createElement('div');
@@ -492,8 +502,8 @@ export function bootstrapLinuxDoTheme(options: LdThemeBootstrapOptions): void {
       document.body.appendChild(layer);
     };
 
-    subscribeCfChallenge((active) => {
-      if (active) showModal();
+    subscribeCfChallenge((active, sourceUrl) => {
+      if (active) showModal(sourceUrl);
       else removeModal();
     });
 

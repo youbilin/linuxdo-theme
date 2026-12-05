@@ -116,7 +116,9 @@ export function enhanceDiscourseProse(
       // `display: block`, which breaks the reaction pill layout.
       if (/-reaction-img\b/.test(img.className)) return;
       img.dataset.ldImg = '1';
-      if (!img.loading) img.loading = 'lazy';
+      const eager = Boolean(container.closest('[data-ld-preview]') || container.hasAttribute('data-ld-preview'));
+      if (eager) img.loading = 'eager';
+      else if (!img.loading) img.loading = 'lazy';
       img.decoding = 'async';
       const isEmoji =
         img.classList.contains('emoji') ||

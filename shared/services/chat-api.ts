@@ -13,6 +13,7 @@ async function chatFetch<T>(
     method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
     body?: Record<string, unknown>;
     signal?: AbortSignal;
+    surfaceChallenge?: boolean;
   }
 ): Promise<T> {
   const method = opts?.method ?? 'GET';
@@ -20,6 +21,7 @@ async function chatFetch<T>(
     method,
     body: opts?.body,
     signal: opts?.signal,
+    surfaceChallenge: opts?.surfaceChallenge,
     csrf: method !== 'GET',
     retryCsrf: method !== 'GET',
     dedupe: method === 'GET' && !opts?.signal,
@@ -125,8 +127,14 @@ export interface MyChatChannelsResult {
   totalUnread: number;
 }
 
-export async function fetchMyChatChannels(signal?: AbortSignal): Promise<MyChatChannelsResult> {
-  const raw = await chatFetch<Record<string, unknown>>('/chat/api/me/channels.json', { signal });
+export async function fetchMyChatChannels(
+  signal?: AbortSignal,
+  opts?: { surfaceChallenge?: boolean }
+): Promise<MyChatChannelsResult> {
+  const raw = await chatFetch<Record<string, unknown>>('/chat/api/me/channels.json', {
+    signal,
+    surfaceChallenge: opts?.surfaceChallenge,
+  });
   const trackingRoot = (raw.tracking || {}) as Record<string, unknown>;
   const channelTracking = (trackingRoot.channel_tracking || {}) as Record<
     string,

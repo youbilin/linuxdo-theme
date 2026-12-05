@@ -47,4 +47,7 @@ test('renderMarkdownFallback escapes HTML and renders the common Discourse subse
   assert.doesNotMatch(html, /<script>/);
   assert.match(html, /<ul><li>一<\/li><li>二<\/li><\/ul>/);
   assert.match(html, /<blockquote>/);
+  const withImage = renderMarkdownFallback('看图\n\n![图|100x80](https://linux.do/uploads/a.png)');
+  assert.match(withImage, /<img src="https:\/\/linux\.do\/uploads\/a\.png"/);
+  assert.match(withImage, /loading="eager"/);
 });

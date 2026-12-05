@@ -257,12 +257,23 @@ export function ComposerModal({
   };
 
   const cardRef = useFocusTrap<HTMLDivElement>(true);
+  const [fullscreen, setFullscreen] = useState(false);
+  const backdropPressed = useRef(false);
 
   return (
-    <div class="ld-apple-modal-layer" onClick={onClose}>
+    <div
+      class="ld-apple-modal-layer"
+      onMouseDown={(e) => {
+        backdropPressed.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && backdropPressed.current) onClose();
+        backdropPressed.current = false;
+      }}
+    >
       <div
         ref={cardRef}
-        class="ld-apple-modal-card is-wide"
+        class={`ld-apple-modal-card is-wide is-composer${fullscreen ? ' is-fullscreen' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={isPm ? `发送私信给 @${recipient}` : '发布新话题'}
@@ -271,6 +282,13 @@ export function ComposerModal({
       >
         <div class="ld-apple-sheet-header">
           <strong style={{ fontSize: '15px' }}>{isPm ? `发送私信给 @${recipient}` : '发布新话题'}</strong>
+          <button
+            type="button"
+            class="ld-apple-btn ld-apple-btn-ghost ld-apple-btn-sm"
+            onClick={() => setFullscreen((open) => !open)}
+          >
+            {fullscreen ? '退出全屏' : '全屏'}
+          </button>
           <button type="button" class="ld-apple-icon-btn" onClick={onClose} aria-label="关闭">
             <IconClose size={17} />
           </button>
@@ -421,7 +439,7 @@ export function ComposerModal({
               textareaRef={textareaRef}
               sourceLabel="Markdown"
               placeholder="支持完整 Discourse Markdown 语法，可直接 Ctrl+V 粘贴截图上传…"
-              minHeight={220}
+              minHeight={fullscreen ? 460 : 320}
               onPasteImage={(file) => void uploadFile(file)}
               onSubmitShortcut={() => void handleSubmit()}
             />

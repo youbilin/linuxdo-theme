@@ -107,8 +107,14 @@ const dedupe = withDedupe;
 const CAT_PERSIST_KEY = 'ld_site_categories_swr_v1';
 const CAT_PERSIST_MAX_AGE_MS = 12 * 60 * 60_000;
 
-function fetchJson<T>(url: string, opts?: { signal?: AbortSignal }): Promise<T> {
-  return requestJson<T>(url, { signal: opts?.signal });
+function fetchJson<T>(
+  url: string,
+  opts?: { signal?: AbortSignal; surfaceChallenge?: boolean }
+): Promise<T> {
+  return requestJson<T>(url, {
+    signal: opts?.signal,
+    surfaceChallenge: opts?.surfaceChallenge,
+  });
 }
 
 function normalizePost(p: Record<string, unknown>): LdPostItem {
@@ -125,13 +131,17 @@ export function invalidateSessionCache(): void {
 export async function fetchCurrentSession(opts?: {
   force?: boolean;
   ttlMs?: number;
+  /** Background unread polling must not raise the Cloudflare dialog. */
+  surfaceChallenge?: boolean;
 }): Promise<LdCurrentUser | null> {
   const ttl = opts?.ttlMs ?? 5_000;
   if (!opts?.force && sessionCache && Date.now() - sessionCache.at < ttl) {
     return sessionCache.user;
   }
   try {
-    const res = await fetchJson<{ current_user?: Record<string, unknown> }>('/session/current.json');
+    const res = await fetchJson<{ current_user?: Record<string, unknown> }>('/session/current.json', {
+      surfaceChallenge: opts?.surfaceChallenge,
+    });
     const u = res.current_user;
     if (!u || !u.id) {
       sessionCache = { user: null, at: Date.now() };
@@ -423,7 +433,7 @@ export async function fetchBookmarks(username: string, page = 0): Promise<LdBook
 // ── Topic Detail & Stream Windowing ──────────────────────────────────────────
 export async function fetchTopicDetail(
   topicId: number,
-  opts?: { postNumber?: number; force?: boolean; signal?: AbortSignal }
+  opts?: { postNumber?: number; force?: boolean; signal?: AbortSignal; surfaceChallenge?: boolean }
 ): Promise<LdTopicDetail> {
   const postNum = opts?.postNumber && opts.postNumber > 1 ? opts.postNumber : undefined;
   const key = `topic:${topicId}:${postNum || 1}`;
@@ -433,7 +443,10 @@ export async function fetchTopicDetail(
   }
   const run = async (): Promise<LdTopicDetail> => {
     const url = postNum ? `/t/${topicId}/${postNum}.json` : `/t/${topicId}.json`;
-    const raw = await fetchJson<Record<string, unknown>>(url, { signal: opts?.signal });
+    const raw = await fetchJson<Record<string, unknown>>(url, {
+      signal: opts?.signal,
+      surfaceChallenge: opts?.surfaceChallenge,
+    });
     const ps = (raw.post_stream || {}) as Record<string, unknown>;
     const stream = Array.isArray(ps.stream) ? (ps.stream as number[]) : [];
     const rawPosts = Array.isArray(ps.posts) ? (ps.posts as Array<Record<string, unknown>>) : [];
@@ -499,7 +512,7 @@ export function prefetchTopic(topicId: number, postNumber?: number): void {
   const postNum = postNumber && postNumber > 1 ? postNumber : undefined;
   const key = `topic:${topicId}:${postNum || 1}`;
   if (cacheGet(key)) return;
-  void fetchTopicDetail(topicId, { postNumber: postNum }).catch(() => {});
+  void fetchTopicDetail(topicId, { postNumber: postNum, surfaceChallenge: false }).catch(() => {});
 }
 
 export async function fetchTopicPostsByIds(

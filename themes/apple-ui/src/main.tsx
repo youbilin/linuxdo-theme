@@ -12,6 +12,7 @@ import { resolveStickerBases } from '@ld-shared/stickers/registry';
 import communityPagesCss from '@ld-shared/ui/community-pages.css?inline';
 import dimensionsCss from '@ld-shared/ui/dimensions.css?inline';
 import emojiBarCss from '@ld-shared/ui/emoji-bar.css?inline';
+import markdownComposerCss from '@ld-shared/ui/markdown-composer.css?inline';
 import siteLauncherCss from '@ld-shared/ui/site-launcher.css?inline';
 import {
   displayName,
@@ -44,6 +45,7 @@ configureStorageNamespace(runtime.storagePrefix);
 let currentTokensCss = tokensCss;
 let currentDimensionsCss = dimensionsCss;
 let currentEmojiBarCss = emojiBarCss;
+let currentMarkdownComposerCss = markdownComposerCss;
 let currentSiteLauncherCss = siteLauncherCss;
 let currentCommunityPagesCss = communityPagesCss;
 let currentShellCss = shellCss;
@@ -58,6 +60,7 @@ bootstrapLinuxDoTheme({
         currentTokensCss,
         currentDimensionsCss,
         currentEmojiBarCss,
+        currentMarkdownComposerCss,
         currentSiteLauncherCss,
         currentCommunityPagesCss,
         currentShellCss
@@ -73,14 +76,16 @@ if (import.meta.hot) {
       './styles/tokens.css?inline',
       '@ld-shared/ui/dimensions.css?inline',
       '@ld-shared/ui/emoji-bar.css?inline',
+      '@ld-shared/ui/markdown-composer.css?inline',
       '@ld-shared/ui/site-launcher.css?inline',
       '@ld-shared/ui/community-pages.css?inline',
       './styles/shell.css?inline',
     ],
-    ([nextTokens, nextDims, nextEmoji, nextSites, nextPages, nextShell]) => {
+    ([nextTokens, nextDims, nextEmoji, nextMarkdown, nextSites, nextPages, nextShell]) => {
       if (nextTokens && typeof nextTokens.default === 'string') currentTokensCss = nextTokens.default;
       if (nextDims && typeof nextDims.default === 'string') currentDimensionsCss = nextDims.default;
       if (nextEmoji && typeof nextEmoji.default === 'string') currentEmojiBarCss = nextEmoji.default;
+      if (nextMarkdown && typeof nextMarkdown.default === 'string') currentMarkdownComposerCss = nextMarkdown.default;
       if (nextSites && typeof nextSites.default === 'string') currentSiteLauncherCss = nextSites.default;
       if (nextPages && typeof nextPages.default === 'string') currentCommunityPagesCss = nextPages.default;
       if (nextShell && typeof nextShell.default === 'string') currentShellCss = nextShell.default;
@@ -89,6 +94,7 @@ if (import.meta.hot) {
           currentTokensCss,
           currentDimensionsCss,
           currentEmojiBarCss,
+          currentMarkdownComposerCss,
           currentSiteLauncherCss,
           currentCommunityPagesCss,
           currentShellCss

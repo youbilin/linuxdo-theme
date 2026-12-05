@@ -426,6 +426,16 @@
 
 #{{MOUNT_ID}} .{{CLASS_PREFIX}}-prose { font-size: var(--ld-dim-prose-size, 15px); line-height: var(--ld-dim-prose-lh, 1.72); word-break: break-word; }
 #{{MOUNT_ID}} .{{CLASS_PREFIX}}-prose :where(img, video) { max-width: 100%; height: auto; border-radius: 10px; }
+#{{MOUNT_ID}} [data-ld-preview] img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: 360px;
+  margin: 8px 0;
+  object-fit: contain;
+  border-radius: 10px;
+}
 #{{MOUNT_ID}} .{{CLASS_PREFIX}}-prose pre { overflow-x: auto; padding: 12px 14px; border-radius: 10px; background: var(--{{CLASS_PREFIX}}-surface-alt); }
 #{{MOUNT_ID}} .{{CLASS_PREFIX}}-prose pre.is-folded { max-height: 280px; overflow: hidden; }
 #{{MOUNT_ID}} .{{CLASS_PREFIX}}-prose a { color: var(--{{CLASS_PREFIX}}-accent-ink); }
@@ -449,12 +459,23 @@
 /* ── Reply dock & Reactions ─────────────────────────────────────────────── */
 #{{MOUNT_ID}} .{{CLASS_PREFIX}}-reply-dock {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: 8px;
   padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
   flex-shrink: 0;
   border-top: 0.5px solid var(--{{CLASS_PREFIX}}-line);
   background: var(--{{CLASS_PREFIX}}-surface);
+}
+#{{MOUNT_ID}} .{{CLASS_PREFIX}}-reply-dock .{{CLASS_PREFIX}}-md-composer {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+#{{MOUNT_ID}} .{{CLASS_PREFIX}}-reply-dock:has(.{{CLASS_PREFIX}}-md-composer.is-preview) {
+  align-items: stretch;
+}
+#{{MOUNT_ID}} .{{CLASS_PREFIX}}-reply-dock .{{CLASS_PREFIX}}-md-composer.is-preview {
+  flex: 1 1 100%;
 }
 #{{MOUNT_ID}} .{{CLASS_PREFIX}}-reply-input {
   flex: 1;

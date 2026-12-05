@@ -665,10 +665,11 @@ export const TopicReader = memo(function TopicReader({
             textareaRef={replyInputRef}
             topicId={detail?.id}
             sourceLabel="回复 Markdown"
-            placeholder="快速回复此话题（Ctrl+Enter 发送）…"
+            placeholder="快速回复此话题（Ctrl+Enter 发送，可粘贴或点「图片」上传）…"
             minHeight={96}
             layout="dock"
             onSubmitShortcut={() => void sendReply()}
+            onToast={onToast}
           />
           <button
             type="button"

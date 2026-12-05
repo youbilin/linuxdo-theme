@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren, RefObject } from 'preact';
-import { apiPreviewMarkdown } from '../services/discourse-posts-api';
+import { apiLookupUploadUrls, apiPreviewMarkdown, apiUploadImage } from '../services/discourse-posts-api';
 import { isAbortError } from '../services/http';
+import { insertTextAtCursor } from '../theme/dom';
 import {
   applyMarkdownLinePrefix,
   applyMarkdownLink,
@@ -9,7 +10,12 @@ import {
   type MarkdownEditResult,
   type MarkdownWrapSpec,
 } from '../utils/markdown-edit';
-import { hydratePreviewImages, renderMarkdownFallback } from '../utils/markdown-preview';
+import {
+  applyResolvedUploadUrls,
+  collectPreviewShortUrls,
+  hydratePreviewImages,
+  renderMarkdownFallback,
+} from '../utils/markdown-preview';
 import { enhanceDiscourseProse } from '../utils/rich-render';
 import { getThemeRuntime } from '../theme/runtime';
 
@@ -36,6 +42,7 @@ export interface MarkdownComposerProps {
   onPreviewOpenChange?: (open: boolean) => void;
   onPasteImage?: (file: File) => void;
   onSubmitShortcut?: () => void;
+  onToast?: (text: string, tone?: 'default' | 'success' | 'error' | 'warning') => void;
   toolbarExtra?: ComponentChildren;
 }
 
@@ -52,20 +59,37 @@ export function MarkdownComposer({
   onPreviewOpenChange,
   onPasteImage,
   onSubmitShortcut,
+  onToast,
   toolbarExtra,
 }: MarkdownComposerProps) {
   const prefix = getThemeRuntime().classPrefix;
   const previewRef = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const valueRef = useRef(value);
   const syncLock = useRef<'source' | 'preview' | null>(null);
+  const seenUploads = useRef<number | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [html, setHtml] = useState('');
   const [phase, setPhase] = useState<PreviewPhase>('idle');
   const [fullscreen, setFullscreen] = useState(false);
   const [internalPreview, setInternalPreview] = useState(layout === 'split');
+  valueRef.current = value;
   const showPreview = previewOpen ?? internalPreview;
   const setShowPreview = (open: boolean) => {
     onPreviewOpenChange?.(open);
     if (previewOpen === undefined) setInternalPreview(open);
   };
+  const uploadCount = (value.match(/upload:\/\//g) || []).length;
+
+  useEffect(() => {
+    if (seenUploads.current === null) {
+      seenUploads.current = uploadCount;
+      if (uploadCount > 0) setShowPreview(true);
+      return;
+    }
+    if (uploadCount > seenUploads.current) setShowPreview(true);
+    seenUploads.current = uploadCount;
+  }, [uploadCount]);
 
   useEffect(() => {
     if (!showPreview || !value.trim()) {
@@ -89,7 +113,7 @@ export function MarkdownComposer({
           if (ctrl.signal.aborted || isAbortError(err)) return;
         }
         if (!ctrl.signal.aborted) {
-          setHtml(renderMarkdownFallback(value));
+          setHtml(renderMarkdownFallback(value, getThemeRuntime().siteOrigin || location.origin));
           setPhase('local');
         }
       })();
@@ -103,9 +127,22 @@ export function MarkdownComposer({
   useEffect(() => {
     const el = previewRef.current;
     if (!el || !html) return;
+    const origin = getThemeRuntime().siteOrigin || location.origin;
     delete el.dataset.ldProseDone;
-    hydratePreviewImages(el, getThemeRuntime().siteOrigin || location.origin);
+    hydratePreviewImages(el, origin);
     enhanceDiscourseProse(el, { autoFoldLongCode: false });
+    const shorts = collectPreviewShortUrls(el);
+    if (shorts.length === 0) return;
+    const ctrl = new AbortController();
+    void apiLookupUploadUrls(shorts, ctrl.signal)
+      .then((resolved) => {
+        if (ctrl.signal.aborted || !el.isConnected) return;
+        applyResolvedUploadUrls(el, resolved);
+      })
+      .catch((err) => {
+        if (ctrl.signal.aborted || isAbortError(err)) return;
+      });
+    return () => ctrl.abort();
   }, [html]);
 
   const apply = (edit: MarkdownEditResult) => {
@@ -120,6 +157,29 @@ export function MarkdownComposer({
         /* ignore */
       }
     });
+  };
+
+  const uploadOwn = async (file: File) => {
+    setUploading(true);
+    try {
+      const res = await apiUploadImage(file);
+      onChange(insertTextAtCursor(textareaRef.current, valueRef.current, res.markdown, true));
+      setShowPreview(true);
+      onToast?.('图片已上传并插入', 'success');
+    } catch (err) {
+      onToast?.(err instanceof Error ? err.message : '图片上传失败', 'error');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleImageFile = (file: File) => {
+    setShowPreview(true);
+    if (onPasteImage) {
+      onPasteImage(file);
+      return;
+    }
+    void uploadOwn(file);
   };
 
   const withSelection = (fn: (value: string, start: number, end: number) => MarkdownEditResult) => {
@@ -163,6 +223,28 @@ export function MarkdownComposer({
         <button type="button" class={`${prefix}-md-tool`} title="链接" onMouseDown={keepCaret} onClick={() => withSelection(applyMarkdownLink)}>链接</button>
         <button
           type="button"
+          class={`${prefix}-md-tool`}
+          title="上传图片"
+          disabled={uploading}
+          onMouseDown={keepCaret}
+          onClick={() => fileRef.current?.click()}
+        >
+          {uploading ? '上传中…' : '图片'}
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(e) => {
+            const input = e.target as HTMLInputElement;
+            const file = input.files?.[0];
+            input.value = '';
+            if (file) handleImageFile(file);
+          }}
+        />
+        <button
+          type="button"
           class={`${prefix}-md-tool${showPreview ? ' is-on' : ''}`}
           title={showPreview ? '关闭预览' : '打开预览'}
           aria-pressed={showPreview}
@@ -198,9 +280,9 @@ export function MarkdownComposer({
             onScroll={() => syncScroll('source')}
             onPaste={(e) => {
               const file = Array.from(e.clipboardData?.files || []).find((item) => item.type.startsWith('image/'));
-              if (!file || !onPasteImage) return;
+              if (!file) return;
               e.preventDefault();
-              onPasteImage(file);
+              handleImageFile(file);
             }}
             onKeyDown={(e) => {
               if (e.isComposing || e.keyCode === 229 || !onSubmitShortcut) return;
@@ -221,7 +303,7 @@ export function MarkdownComposer({
               data-ld-preview="1"
               onScroll={() => syncScroll('preview')}
               dangerouslySetInnerHTML={{
-                __html: html || '<p class="ld-apple-edit-empty">输入 Markdown 后在这里实时对照</p>',
+                __html: html || `<p class="${prefix}-edit-empty">输入 Markdown 后在这里实时对照</p>`,
               }}
             />
           </div>

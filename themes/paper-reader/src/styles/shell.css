@@ -426,6 +426,16 @@
 
 #ld-paper-reader-host .ld-paper-reader-prose { font-size: var(--ld-dim-prose-size, 15px); line-height: var(--ld-dim-prose-lh, 1.72); word-break: break-word; }
 #ld-paper-reader-host .ld-paper-reader-prose :where(img, video) { max-width: 100%; height: auto; border-radius: 10px; }
+#ld-paper-reader-host [data-ld-preview] img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: 360px;
+  margin: 8px 0;
+  object-fit: contain;
+  border-radius: 10px;
+}
 #ld-paper-reader-host .ld-paper-reader-prose pre { overflow-x: auto; padding: 12px 14px; border-radius: 10px; background: var(--ld-paper-reader-surface-alt); }
 #ld-paper-reader-host .ld-paper-reader-prose pre.is-folded { max-height: 280px; overflow: hidden; }
 #ld-paper-reader-host .ld-paper-reader-prose a { color: var(--ld-paper-reader-accent-ink); }
@@ -449,12 +459,23 @@
 /* ── Reply dock & Reactions ─────────────────────────────────────────────── */
 #ld-paper-reader-host .ld-paper-reader-reply-dock {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: 8px;
   padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
   flex-shrink: 0;
   border-top: 0.5px solid var(--ld-paper-reader-line);
   background: var(--ld-paper-reader-surface);
+}
+#ld-paper-reader-host .ld-paper-reader-reply-dock .ld-paper-reader-md-composer {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+#ld-paper-reader-host .ld-paper-reader-reply-dock:has(.ld-paper-reader-md-composer.is-preview) {
+  align-items: stretch;
+}
+#ld-paper-reader-host .ld-paper-reader-reply-dock .ld-paper-reader-md-composer.is-preview {
+  flex: 1 1 100%;
 }
 #ld-paper-reader-host .ld-paper-reader-reply-input {
   flex: 1;

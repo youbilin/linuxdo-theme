@@ -1,6 +1,7 @@
 import { memo } from '@ld-shared/utils/memo';
 import type { LdChatMessage, LdCurrentUser } from '@ld-shared/types/discourse';
-import { siteUrl } from '@ld-shared/theme/runtime';
+import { getThemeRuntime, siteUrl } from '@ld-shared/theme/runtime';
+import { absolutizePreviewUrl } from '@ld-shared/utils/markdown-preview';
 import {
   formatExactTime,
   formatRelativeTime,
@@ -104,7 +105,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
                 {msg.uploads.map((u) => (
                   <img
                     key={u.id || u.url}
-                    src={u.url.startsWith('/') ? siteUrl(u.url) : u.url}
+                    src={absolutizePreviewUrl(u.url, getThemeRuntime().siteOrigin) || siteUrl(u.url)}
                     alt={u.original_filename || ''}
                     class="ld-apple-chat-upload-img"
                     loading="lazy"

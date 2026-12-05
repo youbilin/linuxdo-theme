@@ -215,6 +215,7 @@ export const ReplyDock = memo(function ReplyDock({
           onPreviewOpenChange={setPreviewOpen}
           onPasteImage={(file) => void uploadImageFile(file)}
           onSubmitShortcut={() => void handleSubmit()}
+          onToast={onToast}
         />
 
         <div class="ld-apple-composer-bar">

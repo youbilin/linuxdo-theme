@@ -442,6 +442,7 @@ export function ComposerModal({
               minHeight={fullscreen ? 460 : 320}
               onPasteImage={(file) => void uploadFile(file)}
               onSubmitShortcut={() => void handleSubmit()}
+              onToast={onToast}
             />
 
             <div class="ld-apple-composer-bar">

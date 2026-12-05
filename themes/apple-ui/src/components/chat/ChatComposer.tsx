@@ -1,8 +1,9 @@
 import type { RefObject } from 'preact';
 import type { LdChatMessage } from '@ld-shared/types/discourse';
-import { siteUrl } from '@ld-shared/theme/runtime';
+import { getThemeRuntime, siteUrl } from '@ld-shared/theme/runtime';
 import { EmojiBar } from '@ld-shared/ui/EmojiBar';
 import { stripHtml } from '@ld-shared/utils/format';
+import { absolutizePreviewUrl } from '@ld-shared/utils/markdown-preview';
 import { IconClose, IconImage, IconSend, IconSmile } from '../Icons';
 
 export interface PendingChatUpload {
@@ -66,7 +67,7 @@ export function ChatComposer({
         <div class="ld-apple-chat-pending-uploads">
           {pendingUploads.map((u) => (
             <div key={u.id} class="ld-apple-chat-pending-thumb">
-              <img src={u.url.startsWith('/') ? siteUrl(u.url) : u.url} alt="" />
+              <img src={absolutizePreviewUrl(u.url, getThemeRuntime().siteOrigin) || siteUrl(u.url)} alt="" />
               <button
                 type="button"
                 aria-label="移除图片"

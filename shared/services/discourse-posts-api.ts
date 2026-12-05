@@ -4,10 +4,10 @@
 
 import type { LdBoostItem, LdPostItem } from '../types/discourse';
 import { escapeHtml } from '../utils/html';
-import { getThemeRuntime } from '../theme/runtime';
+import { getThemeRuntime, siteUrl } from '../theme/runtime';
 import { invalidateCache } from './cache';
 import { normalizeBoost, normalizePost as normalizePostWithCaps } from './discourse-normalizers';
-import { DiscourseApiError, requestJson, requestMutation } from './http';
+import { DiscourseApiError, isAbortError, requestJson, requestMutation } from './http';
 import { getSiteCapabilities } from './site-capabilities';
 
 export type LdPostReactionPatch = Pick<
@@ -245,6 +245,67 @@ export async function apiPreviewMarkdown(
   });
   const cooked = res.cooked ?? res.html ?? res.preview;
   return typeof cooked === 'string' ? cooked : '';
+}
+
+const uploadUrlCache = new Map<string, string>();
+
+function readUploadRows(payload: unknown): Array<{ short_url?: string; url?: string }> {
+  let value = payload;
+  if (typeof value === 'string') {
+    try {
+      value = JSON.parse(value) as unknown;
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(value)) return [];
+  return value.filter((row): row is { short_url?: string; url?: string } => !!row && typeof row === 'object');
+}
+
+/**
+ * Resolves `upload://` ids the way Discourse's composer does.
+ * `POST /uploads/lookup-urls` returns the canonical file URL (often the CDN).
+ * Failures stay uncached so the short-url fallback can be upgraded later.
+ */
+export async function apiLookupUploadUrls(
+  shortUrls: string[],
+  signal?: AbortSignal
+): Promise<Map<string, string>> {
+  const unique = [
+    ...new Set(shortUrls.map((url) => url.trim()).filter((url) => /^upload:\/\//i.test(url))),
+  ].slice(0, 100);
+  const pending = unique.filter((url) => !uploadUrlCache.has(url));
+  if (pending.length > 0) {
+    const form = new FormData();
+    for (const url of pending) form.append('short_urls[]', url);
+    try {
+      const res = await requestJson<unknown>('/uploads/lookup-urls.json', {
+        method: 'POST',
+        body: form,
+        csrf: true,
+        dedupe: false,
+        signal,
+        timeoutMs: 8_000,
+        surfaceChallenge: false,
+      });
+      for (const row of readUploadRows(res)) {
+        const key = typeof row.short_url === 'string' ? row.short_url : '';
+        const url = typeof row.url === 'string' ? row.url.trim() : '';
+        if (!key || !url || url === 'missing' || /\/images\/transparent\./i.test(url)) continue;
+        const abs = siteUrl(url);
+        if (abs) uploadUrlCache.set(key, abs);
+      }
+      if (signal?.aborted) return new Map();
+    } catch (err) {
+      if (isAbortError(err) || signal?.aborted) throw err;
+    }
+  }
+  const resolved = new Map<string, string>();
+  for (const key of unique) {
+    const hit = uploadUrlCache.get(key);
+    if (hit) resolved.set(key, hit);
+  }
+  return resolved;
 }
 
 export async function apiEditPost(

@@ -134,7 +134,11 @@ export function enhanceDiscourseProse(
         // attributes to prevent scroll jump (CLS) while lazy images decode.
         const w = Number(img.getAttribute('width') || 0);
         const h = Number(img.getAttribute('height') || 0);
-        if (w > 20 && h > 20 && !img.style.aspectRatio) {
+        // Preview images must use their real bitmap size. An aspect-ratio box
+        // reserved for Discourse's transparent placeholder collapses to nothing
+        // until the upload URL resolves.
+        if (eager) img.style.aspectRatio = '';
+        else if (w > 20 && h > 20 && !img.style.aspectRatio) {
           img.style.aspectRatio = `${w} / ${h}`;
         }
       }

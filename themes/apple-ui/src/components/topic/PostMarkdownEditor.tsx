@@ -20,6 +20,7 @@ export function PostMarkdownEditor({
   onChange,
   onCancel,
   onSave,
+  onToast,
 }: PostMarkdownEditorProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -32,6 +33,7 @@ export function PostMarkdownEditor({
         topicId={topicId}
         sourceLabel={`Markdown · #${postNumber}`}
         minHeight={220}
+        onToast={onToast}
       />
 
       <div class="ld-apple-composer-bar">

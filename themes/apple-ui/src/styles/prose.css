@@ -587,7 +587,7 @@
 }
 .ld-apple-md-composer.is-dock.is-preview .ld-apple-edit-split,
 .ld-apple-md-composer.is-preview.is-dock .ld-apple-edit-pane {
-  max-height: 34vh;
+  max-height: 46vh;
 }
 .ld-apple-md-composer.is-dock.is-preview .ld-apple-edit-pane {
   box-shadow: 0 0 0 0.5px var(--ld-border-subtle);
@@ -675,6 +675,22 @@
   font: 13.5px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 .ld-apple-edit-preview { padding: 10px 12px 14px; }
+.ld-apple-edit-preview img,
+.ld-apple-prose[data-ld-preview] img.ld-apple-content-img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: min(420px, 42vh);
+  object-fit: contain;
+}
+.ld-apple-edit-preview :is(.lightbox-wrapper, .aspect-image, .aspect-image-full-size) {
+  max-width: 100%;
+}
+.ld-apple-edit-preview :is(.lightbox-wrapper, .aspect-image, .aspect-image-full-size) img {
+  position: static;
+  inset: auto;
+}
 .ld-apple-edit-empty { color: var(--ld-text-tertiary); }
 .ld-apple-edit-hint {
   font-size: 12px;

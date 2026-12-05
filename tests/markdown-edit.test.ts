@@ -5,7 +5,11 @@ import {
   applyMarkdownLink,
   applyMarkdownWrap,
 } from '../shared/utils/markdown-edit';
-import { renderMarkdownFallback } from '../shared/utils/markdown-preview';
+import {
+  absolutizePreviewUrl,
+  pickPreviewImageSrc,
+  renderMarkdownFallback,
+} from '../shared/utils/markdown-preview';
 
 test('applyMarkdownWrap wraps a selection and placeholders an empty caret', () => {
   const wrapped = applyMarkdownWrap('hello world', 6, 11, {
@@ -50,4 +54,34 @@ test('renderMarkdownFallback escapes HTML and renders the common Discourse subse
   const withImage = renderMarkdownFallback('看图\n\n![图|100x80](https://linux.do/uploads/a.png)');
   assert.match(withImage, /<img src="https:\/\/linux\.do\/uploads\/a\.png"/);
   assert.match(withImage, /loading="eager"/);
+});
+
+test('uploaded images preview through the Discourse short-url instead of disappearing', () => {
+  const html = renderMarkdownFallback('![图|100x80](upload://abcABC.png)');
+  assert.match(html, /src="https:\/\/linux\.do\/uploads\/short-url\/abcABC\.png"/);
+  assert.match(html, /data-orig-src="upload:\/\/abcABC\.png"/);
+  assert.match(html, /alt="图"/);
+  assert.equal(
+    absolutizePreviewUrl('upload://abcABC.jpeg', 'https://example.com'),
+    'https://example.com/uploads/short-url/abcABC.jpeg'
+  );
+});
+
+test('pickPreviewImageSrc ignores Discourse transparent placeholders', () => {
+  assert.equal(
+    pickPreviewImageSrc({
+      src: '/images/transparent.png',
+      dataOrigSrc: 'upload://abcABC.jpeg',
+      href: 'https://linux.do/t/topic/1',
+    }),
+    'https://linux.do/uploads/short-url/abcABC.jpeg'
+  );
+  assert.equal(
+    pickPreviewImageSrc({
+      src: 'https://cdn.ldstatic.com/original/1X/a.png',
+      dataOrigSrc: 'upload://abcABC.png',
+    }),
+    'https://cdn.ldstatic.com/original/1X/a.png'
+  );
+  assert.equal(absolutizePreviewUrl('//cdn.ldstatic.com/a.png'), 'https://cdn.ldstatic.com/a.png');
 });

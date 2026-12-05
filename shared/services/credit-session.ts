@@ -5,7 +5,8 @@
  * theme opens the real Credit page and reads the session from there.
  */
 
-export const CREDIT_BRIDGE_SOURCE = 'ld-credit-bridge';
+/** postMessage channel. Not a CSS class, so it must not use an `ld-*` token. */
+export const CREDIT_BRIDGE_SOURCE = 'linuxdo-credit-bridge';
 export const CREDIT_BRIDGE_PARAM = 'ld_credit_bridge';
 
 export interface CreditBridgePayload {

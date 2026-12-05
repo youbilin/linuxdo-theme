@@ -1,15 +1,17 @@
 /* ==========================================================================
    Shared Zero-FOUC Pre-Paint Guard & Theme Bootstrapper for LINUX DO (Discourse)
    - Runs synchronously at @run-at document-start BEFORE the first paint
-   - Hides the native Ember app until the theme is mounted (2.2s failsafe)
-   - Backs off on login/auth/admin/preferences/Cloudflare challenge pages
-   - Runtime config comes from the theme manifest, so this file has no
-     hardcoded theme id, mount id or storage prefix
+   - Only hides Discourse's own shell containers (`section#main`, `#d-splash`,
+     `.d-modal`) — NEVER hides Cloudflare Managed Challenge / Turnstile widgets
+   - Immediately strips prepaint the microsecond any CF challenge marker parses
+   - Provides a built-in native Cloudflare verification popup/tab bridge when an
+     in-app API request hits CF Managed Challenge, auto-resuming once verified
    ========================================================================== */
 
 import type { LdSettings } from '../types/discourse';
 import type {} from '../types/gm';
 import { isExcludedPath, isSupportedThemeRoute, resolveTheme } from '../router/routes';
+import { clearCfChallenge, subscribeCfChallenge } from '../services/http';
 import { getThemeRuntime } from '../theme/runtime';
 
 export interface LdThemeBootstrapOptions {
@@ -25,14 +27,55 @@ export interface LdThemeBootstrapOptions {
   flushStorage?: () => void;
 }
 
+const CF_VERIFY_PARAM = 'ld_cf_verify';
+const CF_VERIFIED_STORAGE_KEY = 'ld_cf_verified_at';
+const CF_TITLE_RE =
+  /just a moment|attention required|checking your browser|one more step|verify you are human|请稍候|稍等片刻|正在验证|安全验证/i;
+const CF_DOM_SELECTOR = [
+  '#challenge-running',
+  '#challenge-form',
+  '#challenge-stage',
+  '#turnstile-wrapper',
+  '#cf-wrapper',
+  '.cf-browser-verification',
+  'script[src*="/cdn-cgi/challenge-platform"]',
+  'iframe[src*="challenges.cloudflare.com"]',
+  'meta[http-equiv="refresh"][content*="__cf_chl"]',
+].join(',');
+
+export function isCloudflareChallengeDocument(): boolean {
+  try {
+    if (location.pathname.startsWith('/cdn-cgi/')) return true;
+    if (/__cf_chl_/i.test(location.search)) return true;
+  } catch {
+    /* ignore */
+  }
+  if (typeof document === 'undefined') return false;
+  if (document.title && CF_TITLE_RE.test(document.title)) return true;
+  return Boolean(document.querySelector(CF_DOM_SELECTOR));
+}
+
+function isCfVerifyBypassTab(): boolean {
+  try {
+    return new URLSearchParams(location.search).get(CF_VERIFY_PARAM) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function buildCfVerifyUrl(): string {
+  try {
+    const url = new URL('/latest', location.origin);
+    url.searchParams.set(CF_VERIFY_PARAM, '1');
+    return url.toString();
+  } catch {
+    return `/latest?${CF_VERIFY_PARAM}=1`;
+  }
+}
+
 export function bootstrapLinuxDoTheme(options: LdThemeBootstrapOptions): void {
   const runtime = getThemeRuntime();
-  const {
-    loadSettings,
-    saveSettings,
-    mountApp,
-    flushStorage,
-  } = options;
+  const { loadSettings, saveSettings, mountApp, flushStorage } = options;
 
   const classPrefix = options.classPrefix || runtime.classPrefix;
   const mountId = options.mountId || runtime.mountId;
@@ -46,6 +89,7 @@ export function bootstrapLinuxDoTheme(options: LdThemeBootstrapOptions): void {
 
   let failsafeTimer: number | null = null;
   let prepaintObserver: MutationObserver | null = null;
+  let cfWatchObserver: MutationObserver | null = null;
 
   const clearPrePaint = (stripAll = false): void => {
     if (failsafeTimer !== null) {
@@ -56,23 +100,35 @@ export function bootstrapLinuxDoTheme(options: LdThemeBootstrapOptions): void {
       prepaintObserver.disconnect();
       prepaintObserver = null;
     }
+    if (cfWatchObserver !== null) {
+      cfWatchObserver.disconnect();
+      cfWatchObserver = null;
+    }
     const html = document.documentElement;
-    html.classList.remove(prepaintClass);
+    html?.classList.remove(prepaintClass);
     if (stripAll) {
-      html.classList.remove(activeClass);
+      html?.classList.remove(activeClass);
       document.getElementById(prepaintStyleId)?.remove();
     }
   };
 
-  /** (Re)installs the stylesheet; also required for the `activeClass` hide rules. */
+  /**
+   * Installs Zero-FOUC hide rules scoped STRICTLY to Discourse's native shell
+   * containers (`section#main`, `#d-splash`, `.d-modal`, `#discourse-modal`).
+   *
+   * Never uses a wildcard `body > *` hide rule: on Cloudflare Managed Challenge
+   * pages, hiding Turnstile's container with `visibility: hidden` / `opacity: 0`
+   * breaks Cloudflare's visibility & anti-tamper checks and traps users in an
+   * unpassable challenge loop.
+   */
   const ensurePrepaintStyle = (): void => {
     if (document.getElementById(prepaintStyleId)) return;
     const style = document.createElement('style');
     style.id = prepaintStyleId;
     style.textContent =
-      `html.${prepaintClass},html.${prepaintClass} body{background:${lightBg}!important;background-image:none!important}` +
-      `html.${prepaintClass}[data-ld-theme="dark"],html.${prepaintClass}[data-ld-theme="dark"] body{background:${darkBg}!important;background-image:none!important}` +
-      `html.${prepaintClass} body>*:not(#${mountId}){opacity:0!important;visibility:hidden!important}` +
+      `html.${prepaintClass} body>section#main,html.${prepaintClass} body>#d-splash,html.${prepaintClass} body>.d-modal,html.${prepaintClass} body>#discourse-modal{opacity:0!important;visibility:hidden!important}` +
+      `html.${activeClass},html.${activeClass} body{background:${lightBg}!important;background-image:none!important}` +
+      `html.${activeClass}[data-ld-theme="dark"],html.${activeClass}[data-ld-theme="dark"] body{background:${darkBg}!important;background-image:none!important}` +
       `html.${activeClass} body>section#main,html.${activeClass} body>.d-modal,html.${activeClass} body>#d-splash{display:none!important}`;
     (document.head || document.documentElement).appendChild(style);
   };
@@ -91,21 +147,37 @@ export function bootstrapLinuxDoTheme(options: LdThemeBootstrapOptions): void {
   const applyToHtml = (settings: LdSettings): boolean => {
     const html = document.documentElement;
     if (!html) return false;
+    if (isCloudflareChallengeDocument()) {
+      clearPrePaint(true);
+      return true;
+    }
     html.setAttribute('data-ld-theme', resolveTheme(settings.theme));
     html.classList.toggle('ld-low-memory', Boolean(settings.lowMemoryMode));
-    html.classList.add(prepaintClass, activeClass);
+    html.classList.add(prepaintClass);
     ensurePrepaintStyle();
-    ensureCdnPreconnect();
+
+    // Watch <head>/<body> mutations during initial parse so the very first
+    // Cloudflare challenge <title> or `/cdn-cgi/challenge-platform` script
+    // immediately aborts prepaint before Turnstile renders.
+    if (!cfWatchObserver) {
+      cfWatchObserver = new MutationObserver(() => {
+        if (isCloudflareChallengeDocument()) {
+          clearPrePaint(true);
+        }
+      });
+      cfWatchObserver.observe(html, { childList: true, subtree: true });
+    }
 
     failsafeTimer = window.setTimeout(() => {
+      if (isCloudflareChallengeDocument()) {
+        clearPrePaint(true);
+        return;
+      }
       const isDiscourse = Boolean(
         document.querySelector('meta[name="generator"][content*="Discourse"]') ||
           document.querySelector('section#main') ||
           document.querySelector('meta[name="csrf-token"]')
       );
-      // If this is Discourse, keep the active class: the theme is still coming.
-      // Stripping it here was the cause of native + themed UI double-rendering
-      // on slow connections.
       clearPrePaint(!isDiscourse);
     }, 2_200);
     return true;
@@ -114,6 +186,7 @@ export function bootstrapLinuxDoTheme(options: LdThemeBootstrapOptions): void {
   const installPrePaintGuard = (): void => {
     if (window.top !== window.self) return;
     if (location.protocol !== 'https:' && location.protocol !== 'http:') return;
+    if (isCfVerifyBypassTab() || isCloudflareChallengeDocument()) return;
     if (!isSupportedThemeRoute(location.pathname)) return;
 
     const settings = loadSettings();
@@ -166,7 +239,7 @@ export function bootstrapLinuxDoTheme(options: LdThemeBootstrapOptions): void {
     const link = document.createElement('a');
     link.href = '/latest';
     link.textContent = `← 返回 ${runtime.displayName}`;
-    link.style.cssText = `color:inherit;text-decoration:none;white-space:nowrap;`;
+    link.style.cssText = 'color:inherit;text-decoration:none;white-space:nowrap;';
     link.addEventListener('click', (e) => {
       e.preventDefault();
       window.location.assign('/latest');
@@ -195,9 +268,6 @@ export function bootstrapLinuxDoTheme(options: LdThemeBootstrapOptions): void {
     wrap.append(link, closeBtn);
     document.body.appendChild(wrap);
 
-    // If native Ember SPA navigates back to a supported theme route (e.g. clicking
-    // the Discourse header logo `/` or a topic link `/t/...`), reload cleanly so
-    // the themed shell takes over seamlessly.
     const watchRouteReturn = () => {
       if (isSupportedThemeRoute(location.pathname) && !document.getElementById(mountId)) {
         window.location.reload();
@@ -211,19 +281,139 @@ export function bootstrapLinuxDoTheme(options: LdThemeBootstrapOptions): void {
     };
   };
 
+  /**
+   * Surfaces a clean verification modal whenever an in-app API request gets
+   * intercepted by Cloudflare Managed Challenge. Opens a hands-off native
+   * verification window (`?ld_cf_verify=1`) that notifies this tab and closes
+   * automatically once `cf_clearance` is granted.
+   */
+  let cfBridgeInstalled = false;
+  const installCfChallengeBridge = (): void => {
+    if (cfBridgeInstalled) return;
+    cfBridgeInstalled = true;
+    const modalId = `${classPrefix}-cf-modal`;
+    let verifyWin: Window | null = null;
+
+    const removeModal = () => {
+      document.getElementById(modalId)?.remove();
+    };
+
+    const showModal = () => {
+      if (document.getElementById(modalId) || !document.body) return;
+      const isDark = document.documentElement.getAttribute('data-ld-theme') === 'dark';
+      const layer = document.createElement('div');
+      layer.id = modalId;
+      layer.setAttribute('data-ld-cf-modal', '');
+      layer.setAttribute('role', 'dialog');
+      layer.setAttribute('aria-modal', 'true');
+      layer.setAttribute('aria-label', 'Cloudflare 人机验证');
+      layer.style.cssText = [
+        'position:fixed',
+        'inset:0',
+        'z-index:99999',
+        'display:flex',
+        'align-items:center',
+        'justify-content:center',
+        'padding:20px',
+        'background:rgba(0,0,0,0.42)',
+        'backdrop-filter:blur(8px)',
+        'font:400 14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif',
+      ].join(';');
+
+      const card = document.createElement('div');
+      card.style.cssText = [
+        'width:min(420px,100%)',
+        'padding:22px 22px 18px',
+        'border-radius:18px',
+        `background:${isDark ? '#1c1c1e' : '#ffffff'}`,
+        `color:${isDark ? '#f5f5f7' : '#1d1d1f'}`,
+        `border:0.5px solid ${isDark ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.1)'}`,
+        'box-shadow:0 24px 64px rgba(0,0,0,0.34)',
+      ].join(';');
+
+      const title = document.createElement('div');
+      title.textContent = '🛡️ 需要完成 Cloudflare 人机验证';
+      title.style.cssText = 'font-size:16px;font-weight:700;margin-bottom:8px;';
+
+      const desc = document.createElement('p');
+      desc.textContent =
+        'LINUX DO 当前请求触发了 Cloudflare 安全校验（已自动暂停后台轮询避免反复触发）。请打开原生验证窗口通过校验，完成后将自动恢复。';
+      desc.style.cssText = `margin:0 0 16px;font-size:13px;color:${isDark ? '#a1a1a6' : '#5c5c61'};`;
+
+      const actions = document.createElement('div');
+      actions.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;';
+
+      const makeBtn = (label: string, primary: boolean, onClick: () => void) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = label;
+        b.style.cssText = [
+          'height:34px',
+          'padding:0 14px',
+          'border-radius:999px',
+          'font:600 13px/1 inherit',
+          'cursor:pointer',
+          primary
+            ? `border:none;background:${isDark ? '#0a6ed1' : '#0066cc'};color:#ffffff;`
+            : `border:0.5px solid ${isDark ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.14)'};background:transparent;color:inherit;`,
+        ].join(';');
+        b.addEventListener('click', onClick);
+        return b;
+      };
+
+      const dismissBtn = makeBtn('已完成，继续', false, () => {
+        clearCfChallenge();
+        removeModal();
+      });
+
+      const reloadBtn = makeBtn('本页刷新验证', false, () => {
+        clearCfChallenge();
+        removeModal();
+        window.location.reload();
+      });
+
+      const verifyBtn = makeBtn('打开验证窗口', true, () => {
+        const url = buildCfVerifyUrl();
+        try {
+          verifyWin = window.open(url, 'ld_cf_verify', 'width=520,height=680');
+        } catch {
+          verifyWin = null;
+        }
+        if (!verifyWin) {
+          window.open(url, '_blank');
+        }
+      });
+
+      actions.append(dismissBtn, reloadBtn, verifyBtn);
+      card.append(title, desc, actions);
+      layer.append(card);
+      document.body.appendChild(layer);
+    };
+
+    subscribeCfChallenge((active) => {
+      if (active) showModal();
+      else removeModal();
+    });
+
+    // Auto-resume when the helper `?ld_cf_verify=1` window completes Turnstile.
+    window.addEventListener('storage', (e) => {
+      if (e.key !== CF_VERIFIED_STORAGE_KEY || !e.newValue) return;
+      clearCfChallenge();
+      removeModal();
+      try {
+        verifyWin?.close();
+      } catch {
+        /* ignore */
+      }
+      verifyWin = null;
+    });
+  };
+
   const isDiscourseDocument = (): boolean => {
     if (window.top !== window.self) return false;
     if (location.protocol !== 'https:' && location.protocol !== 'http:') return false;
     if (isExcludedPath(location.pathname)) return false;
-
-    if (
-      document.title.includes('Just a moment') ||
-      document.title.includes('请稍候') ||
-      document.getElementById('challenge-running') ||
-      document.getElementById('challenge-form')
-    ) {
-      return false;
-    }
+    if (isCloudflareChallengeDocument()) return false;
 
     return Boolean(
       document.querySelector('meta[name="generator"][content*="Discourse"]') ||
@@ -251,14 +441,38 @@ export function bootstrapLinuxDoTheme(options: LdThemeBootstrapOptions): void {
   };
 
   const bootstrap = (): void => {
+    // Dedicated native Cloudflare verification window: never mount theme UI;
+    // once Discourse loads (meaning Turnstile succeeded), signal the opener tab
+    // and close automatically.
+    if (isCfVerifyBypassTab()) {
+      clearPrePaint(true);
+      if (isDiscourseDocument()) {
+        try {
+          localStorage.setItem(CF_VERIFIED_STORAGE_KEY, String(Date.now()));
+        } catch {
+          /* ignore */
+        }
+        try {
+          if (window.opener) window.close();
+        } catch {
+          /* ignore */
+        }
+        if (document.body) {
+          const done = document.createElement('div');
+          done.style.cssText =
+            'position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:99999;padding:10px 18px;border-radius:999px;background:#1a7d33;color:#fff;font:600 13px/1.3 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,0.22);';
+          done.textContent = '✓ Cloudflare 验证已通过，可关闭此窗口返回原标签页';
+          document.body.appendChild(done);
+        }
+      }
+      return;
+    }
+
     if (!isDiscourseDocument()) {
       clearPrePaint(true);
       return;
     }
 
-    // Always register the GM toggle menu on valid Discourse pages, even when
-    // disabled — otherwise turning a theme off removes the only way to turn it
-    // back on from Tampermonkey.
     registerMenu();
 
     const settings = loadSettings();
@@ -267,26 +481,23 @@ export function bootstrapLinuxDoTheme(options: LdThemeBootstrapOptions): void {
       return;
     }
 
-    // Unhandled Discourse plugin/sub-routes (`/apps/<uuid>`, `/boards`,
-    // `/upcoming-events`, `/pub/resources`, `/u/*/activity/drafts`, …) pass
-    // straight through natively with an unobtrusive return pill.
     if (!isSupportedThemeRoute(location.pathname)) {
       clearPrePaint(true);
       mountNativeBridge(settings);
       return;
     }
     if (document.getElementById(mountId)) {
-      // Another instance (bookmarklet/dev reload) already mounted.
       document.documentElement.classList.add(activeClass);
       ensurePrepaintStyle();
       clearPrePaint(false);
       return;
     }
 
-    // Re-assert the hide rule even if the failsafe stripped it before the
-    // page was recognisable as Discourse.
+    // Only activate full-screen canvas hide + CDN preconnect once we've
+    // confirmed this document is genuine Discourse (never a CF challenge page).
     document.documentElement.classList.add(activeClass);
     ensurePrepaintStyle();
+    ensureCdnPreconnect();
 
     const host = document.createElement('div');
     host.id = mountId;
@@ -299,12 +510,11 @@ export function bootstrapLinuxDoTheme(options: LdThemeBootstrapOptions): void {
       host.remove();
       return;
     }
+    installCfChallengeBridge();
     requestAnimationFrame(() => clearPrePaint(false));
   };
 
   if (flushStorage) {
-    // Avoid duplicate pagehide/visibilitychange registration when the caller passes
-    // storage.ts's already-hooked flush function (or bootstrap runs twice in dev).
     const tagged = flushStorage as (() => void) & { __ldFlushHooked?: boolean };
     if (!tagged.__ldFlushHooked) {
       tagged.__ldFlushHooked = true;

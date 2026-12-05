@@ -11,6 +11,7 @@ export const EXCLUDED_PREFIXES = [
   '/invites',
   '/password-reset',
   '/email/',
+  '/cdn-cgi/',
 ] as const;
 
 /** Paths that need a real page and must NEVER have any theme chrome injected. */

@@ -8,12 +8,47 @@ import {
   isSupportedThemeRoute,
   parseCurrentRoute,
 } from '../shared/router/routes';
+import {
+  clearCfChallenge,
+  isCfChallengeActive,
+  isChallengePage,
+  notifyCfChallenge,
+  subscribeCfChallenge,
+} from '../shared/services/http';
 
-test('isExcludedPath blocks auth, admin, and preferences', () => {
-  for (const p of ['/login', '/signup', '/admin', '/admin/users', '/my/preferences', '/u/neo/preferences/account']) {
+test('isExcludedPath blocks auth, admin, preferences, and Cloudflare cdn-cgi', () => {
+  for (const p of [
+    '/login',
+    '/signup',
+    '/admin',
+    '/admin/users',
+    '/my/preferences',
+    '/u/neo/preferences/account',
+    '/cdn-cgi/challenge-platform/h/b/orchestrate',
+  ]) {
     assert.equal(isExcludedPath(p), true, `expected excluded: ${p}`);
     assert.equal(isSupportedThemeRoute(p), false, `expected unsupported: ${p}`);
   }
+});
+
+test('Cloudflare challenge detection and pause bus coordinate cleanly', () => {
+  assert.equal(isChallengePage('<!DOCTYPE html><html><title>Just a moment...</title></html>'), true);
+  assert.equal(isChallengePage('<html><title>稍等片刻...</title><script src="/cdn-cgi/challenge-platform/x"></script></html>'), true);
+  assert.equal(isChallengePage('{"topics": []}'), false);
+
+  const events: boolean[] = [];
+  const unsub = subscribeCfChallenge((active) => events.push(active));
+  clearCfChallenge();
+  assert.equal(isCfChallengeActive(), false);
+  notifyCfChallenge('/latest.json');
+  assert.equal(isCfChallengeActive(), true);
+  // Duplicate triggers while active do not spam duplicate modal events.
+  notifyCfChallenge('/t/1.json');
+  assert.deepEqual(events, [true]);
+  clearCfChallenge();
+  assert.equal(isCfChallengeActive(), false);
+  assert.deepEqual(events, [true, false]);
+  unsub();
 });
 
 test('isSupportedThemeRoute allows core feeds, topics, and handled community pages', () => {

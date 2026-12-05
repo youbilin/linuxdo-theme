@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'preact/hooks';
 import { prefetchTopic } from '../services/discourse-api';
+import { isCfChallengeActive } from '../services/http';
 
 export interface TopicPrefetchOptions {
   /** Skip prefetching (e.g. low-memory mode). */
@@ -48,11 +49,11 @@ export function useTopicPrefetch(options: TopicPrefetchOptions = {}): TopicPrefe
 
   const schedule = useCallback(
     (topicId: number, postNumber?: number) => {
-      if (disabled || isSaveDataEnabled()) return;
+      if (disabled || isSaveDataEnabled() || isCfChallengeActive()) return;
       cancel();
       timerRef.current = window.setTimeout(() => {
         timerRef.current = null;
-        prefetchTopic(topicId, postNumber);
+        if (!isCfChallengeActive()) prefetchTopic(topicId, postNumber);
       }, delayMs);
     },
     [disabled, delayMs, cancel]
@@ -60,7 +61,7 @@ export function useTopicPrefetch(options: TopicPrefetchOptions = {}): TopicPrefe
 
   const eager = useCallback(
     (topicId: number, postNumber?: number) => {
-      if (disabled || isSaveDataEnabled()) return;
+      if (disabled || isSaveDataEnabled() || isCfChallengeActive()) return;
       cancel();
       prefetchTopic(topicId, postNumber);
     },

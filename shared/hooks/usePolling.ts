@@ -1,10 +1,13 @@
 import { useEffect, useRef } from 'preact/hooks';
+import { isCfChallengeActive } from '../services/http';
 
 export interface PollingOptions {
   intervalMs: number;
   enabled?: boolean;
   /** Run once immediately after mount instead of waiting a full interval. */
   immediate?: boolean;
+  /** Optional staggered delay before the first run (avoids boot-time request bursts). */
+  initialDelayMs?: number;
   maxIntervalMs?: number;
   /**
    * Restart (and abort the in-flight run) when this value changes, e.g. the
@@ -30,6 +33,7 @@ export function usePolling(
     intervalMs,
     enabled = true,
     immediate = false,
+    initialDelayMs,
     maxIntervalMs = 5 * 60_000,
     resetKey,
   } = options;
@@ -51,7 +55,7 @@ export function usePolling(
 
     const tick = async () => {
       if (cancelled || controller.signal.aborted) return;
-      if (document.visibilityState !== 'visible') {
+      if (document.visibilityState !== 'visible' || isCfChallengeActive()) {
         schedule(Math.max(1_000, intervalMs));
         return;
       }
@@ -75,7 +79,7 @@ export function usePolling(
     };
 
     const onVisibility = () => {
-      if (document.visibilityState !== 'visible' || cancelled) return;
+      if (document.visibilityState !== 'visible' || cancelled || isCfChallengeActive()) return;
       const base = Math.max(1_000, intervalMs);
       delay = base;
       const elapsed = Date.now() - lastRunAt;
@@ -87,7 +91,13 @@ export function usePolling(
     };
 
     document.addEventListener('visibilitychange', onVisibility);
-    schedule(immediate ? 0 : Math.max(1_000, intervalMs));
+    const firstWait =
+      typeof initialDelayMs === 'number'
+        ? Math.max(0, initialDelayMs)
+        : immediate
+          ? 0
+          : Math.max(1_000, intervalMs);
+    schedule(firstWait);
 
     return () => {
       cancelled = true;
@@ -95,5 +105,5 @@ export function usePolling(
       if (timer !== null) window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [enabled, intervalMs, immediate, maxIntervalMs, resetKey]);
+  }, [enabled, intervalMs, immediate, initialDelayMs, maxIntervalMs, resetKey]);
 }

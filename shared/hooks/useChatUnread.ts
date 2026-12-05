@@ -49,7 +49,9 @@ export function useChatUnread(userId: number | undefined, intervalMs = 120_000):
   usePolling(poll, {
     enabled: Boolean(userId),
     intervalMs,
-    immediate: true,
+    // Stagger slightly after boot so initial page load doesn't burst extra API
+    // calls alongside Discourse hydration and trip Cloudflare rate limits.
+    initialDelayMs: 4_500,
     maxIntervalMs: 5 * 60_000,
     resetKey: userId ?? 0,
   });

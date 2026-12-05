@@ -91,25 +91,28 @@ function ensureInitialized(): void {
   if (initialized) return;
   initialized = true;
   void whenPreloadedReady().then((payloads) => {
-    if (!payloads.ready) return;
-    // `readPreloaded()` only caches once `#data-preloaded` is actually parsed, so
-    // we do NOT reset/re-parse the huge JSON here — only recompute capabilities
-    // if the initial render had fallen back to defaults before preloaded landed.
-    invalidateSiteCapabilities();
-    const prev = getSnapshot();
-    const nextCaps = getSiteCapabilities();
-    const nextUser = prev.user || userFromPreloaded();
-    const capsChanged =
-      prev.capabilities.mainReactionId !== nextCaps.mainReactionId ||
-      prev.capabilities.reactionsEnabled !== nextCaps.reactionsEnabled ||
-      prev.capabilities.boostsEnabled !== nextCaps.boostsEnabled ||
-      prev.capabilities.enabledReactions.length !== nextCaps.enabledReactions.length ||
-      prev.capabilities.enabledReactions.some((id, i) => id !== nextCaps.enabledReactions[i]);
-    if (!capsChanged && isSameUser(prev.user, nextUser)) return;
-    snapshot = { capabilities: nextCaps, user: nextUser };
-    notify();
+    if (payloads.ready) {
+      invalidateSiteCapabilities();
+      const prev = getSnapshot();
+      const nextCaps = getSiteCapabilities();
+      const nextUser = prev.user || userFromPreloaded();
+      const capsChanged =
+        prev.capabilities.mainReactionId !== nextCaps.mainReactionId ||
+        prev.capabilities.reactionsEnabled !== nextCaps.reactionsEnabled ||
+        prev.capabilities.boostsEnabled !== nextCaps.boostsEnabled ||
+        prev.capabilities.enabledReactions.length !== nextCaps.enabledReactions.length ||
+        prev.capabilities.enabledReactions.some((id, i) => id !== nextCaps.enabledReactions[i]);
+      if (capsChanged || !isSameUser(prev.user, nextUser)) {
+        snapshot = { capabilities: nextCaps, user: nextUser };
+        notify();
+      }
+      // `#data-preloaded` already supplies `currentUser` on every logged-in
+      // page load; skip redundant `/session/current.json` boot requests to
+      // avoid unnecessary Cloudflare pressure on page reloads.
+      if (nextUser) return;
+    }
+    loadSession(false);
   });
-  loadSession(false);
 }
 
 /**

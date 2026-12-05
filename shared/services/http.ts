@@ -211,6 +211,54 @@ function looksLikeHtml(text: string): boolean {
   return head.startsWith('<!doctype') || head.startsWith('<html') || head.startsWith('<');
 }
 
+// ── Cloudflare Challenge Coordination ───────────────────────────────────────
+// When an in-app API request hits Cloudflare's Managed Challenge HTML page,
+// pause background polling/prefetch and surface a native verification bridge
+// so the user can pass Turnstile cleanly without disabling the theme.
+let cfChallengeUntil = 0;
+const cfListeners = new Set<(active: boolean, sourceUrl?: string) => void>();
+
+export function isCfChallengeActive(): boolean {
+  return cfChallengeUntil > Date.now();
+}
+
+export function notifyCfChallenge(sourceUrl?: string): void {
+  const wasActive = isCfChallengeActive();
+  cfChallengeUntil = Date.now() + 90_000;
+  if (!wasActive) {
+    for (const fn of cfListeners) {
+      try {
+        fn(true, sourceUrl);
+      } catch {
+        /* ignore subscriber error */
+      }
+    }
+  }
+}
+
+export function clearCfChallenge(): void {
+  const wasActive = cfChallengeUntil > 0;
+  cfChallengeUntil = 0;
+  if (wasActive) {
+    for (const fn of cfListeners) {
+      try {
+        fn(false);
+      } catch {
+        /* ignore subscriber error */
+      }
+    }
+  }
+}
+
+export function subscribeCfChallenge(
+  listener: (active: boolean, sourceUrl?: string) => void
+): () => void {
+  cfListeners.add(listener);
+  return () => {
+    cfListeners.delete(listener);
+  };
+}
+
 /**
  * Cloudflare's managed challenge answers API calls with an HTML page titled
  * `Just a moment...` using 403 / 429 / 503. Detecting it by title keeps the
@@ -225,7 +273,9 @@ export function isChallengePage(text: string): boolean {
     head.includes('challenge-platform') ||
     head.includes('cf-chl') ||
     head.includes('__cf_chl') ||
-    head.includes('请稍候')
+    head.includes('challenges.cloudflare.com') ||
+    head.includes('请稍候') ||
+    head.includes('稍等片刻')
   );
 }
 
@@ -281,7 +331,8 @@ async function performJson<T>(url: string, opts: JsonRequestOptions): Promise<T>
       // cause and sends the user retrying instead of solving the challenge, so
       // this case gets its own message.
       if (isChallengePage(text)) {
-        throw new DiscourseApiError('被 Cloudflare 人机验证拦截，请在标签页完成验证后重试', 0);
+        notifyCfChallenge(url);
+        throw new DiscourseApiError('被 Cloudflare 人机验证拦截，请在弹窗中完成验证后重试', 0);
       }
 
       if (
@@ -313,10 +364,12 @@ async function performJson<T>(url: string, opts: JsonRequestOptions): Promise<T>
       // A challenge served with 200 is not an expired session; saying so sends
       // the user to /login for no reason.
       if (isChallengePage(text)) {
-        throw new DiscourseApiError('被 Cloudflare 人机验证拦截，请在标签页完成验证后重试', 0);
+        notifyCfChallenge(url);
+        throw new DiscourseApiError('被 Cloudflare 人机验证拦截，请在弹窗中完成验证后重试', 0);
       }
       throw new DiscourseApiError('登录状态已失效，请刷新页面重新登录', 401);
     }
+    if (isCfChallengeActive()) clearCfChallenge();
     return parsed as T;
   } catch (err) {
     if (err instanceof CsrfRetryError) throw err;

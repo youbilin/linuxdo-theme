@@ -440,6 +440,11 @@ export interface LdCreditSnapshot {
   myRank: LdCreditMyRank | null;
   gamificationScore: number | null;
   errorMsg?: string;
+  /**
+   * The Credit API returned an active Cloudflare interstitial.
+   * A logged-in page that only includes the passive JSD script does not set this.
+   */
+  challenged?: boolean;
   fetchedAt: number;
 }
 
@@ -570,7 +575,6 @@ export interface LdSettings {
   pinnedCategoryIds: number[];
   hidePinnedTopics: boolean;
   hideReadTopics: boolean;
-  hideClosedTopics: boolean;
   autoFoldLongCode: boolean;
   showTopBarTrustLevel: boolean;
   defaultMdExportMode: ExportMdMode;

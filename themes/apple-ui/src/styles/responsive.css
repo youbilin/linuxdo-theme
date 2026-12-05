@@ -19,7 +19,7 @@
     transform: translate3d(0, 0, 0);
   }
   .ld-apple-sheet-scroll { padding: 16px 16px 28px; }
-  .ld-apple-mega-grid, .ld-apple-eco-kpi-grid, .ld-apple-eco-stat-split, .ld-apple-compliance-grid { grid-template-columns: 1fr; }
+  .ld-apple-mega-grid, .ld-apple-eco-kpi-grid, .ld-apple-eco-stat-split, .ld-apple-compliance-grid, .ld-apple-edit-split { grid-template-columns: 1fr; }
   .ld-apple-chat-sidebar { width: 100%; border-right: none; }
   .ld-apple-sheet-panel.is-chat .ld-apple-chat-stage { display: none; }
   .ld-apple-sheet-panel.is-chat.is-mobile-stage .ld-apple-chat-sidebar { display: none; }

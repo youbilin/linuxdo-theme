@@ -443,6 +443,8 @@ export interface TextResponse {
   status: number;
   text: string;
   finalUrl?: string;
+  /** Raw response headers from `GM_xmlhttpRequest`, when the manager provides them. */
+  headers?: string;
 }
 
 function gmRequest(url: string, opts: TextRequestOptions): Promise<TextResponse> {
@@ -497,7 +499,14 @@ function gmRequest(url: string, opts: TextRequestOptions): Promise<TextResponse>
         nocache: Boolean(opts.nocache),
         revalidate: Boolean(opts.nocache),
         onload: (res) => {
-          finish(() => resolve({ status: res.status, text: res.responseText || '', finalUrl: res.finalUrl }));
+          finish(() =>
+            resolve({
+              status: res.status,
+              text: res.responseText || '',
+              finalUrl: res.finalUrl,
+              headers: res.responseHeaders,
+            })
+          );
         },
         onerror: () => {
           finish(() => reject(new HttpError('跨站请求失败，请检查网络或油猴跨域权限', 0)));

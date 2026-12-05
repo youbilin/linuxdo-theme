@@ -77,7 +77,6 @@ export const DEFAULT_SETTINGS: LdSettings = {
   pinnedCategoryIds: [...DEFAULT_PINNED_CATEGORY_IDS],
   hidePinnedTopics: false,
   hideReadTopics: false,
-  hideClosedTopics: false,
   autoFoldLongCode: true,
   showTopBarTrustLevel: true,
   defaultMdExportMode: 'op-replies',

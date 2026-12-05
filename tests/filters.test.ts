@@ -49,7 +49,6 @@ test('filterTopicList filters pinned, closed, muted, blocked, and keyword rules'
   const settings = {
     ...DEFAULT_SETTINGS,
     hidePinnedTopics: true,
-    hideClosedTopics: true,
     mutedCategoryIds: [99],
     blockedUsersLocal: ['spammer'],
     keywordFilters: [
@@ -58,8 +57,8 @@ test('filterTopicList filters pinned, closed, muted, blocked, and keyword rules'
   };
 
   const res = filterTopicList(topics, settings, { readTopicIds: new Set(), activeCategoryId: null });
-  assert.deepEqual(res.visible.map((t) => t.id), [1]);
-  assert.equal(res.hiddenCount, 5);
+  assert.deepEqual(res.visible.map((t) => t.id), [1, 3]);
+  assert.equal(res.hiddenCount, 4);
 
   const revealed = filterTopicList(topics, settings, {
     readTopicIds: new Set(),

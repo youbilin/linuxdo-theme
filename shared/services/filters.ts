@@ -26,7 +26,6 @@ interface CompiledFilters {
   mutedCats: Set<number>;
   rules: CompiledRule[];
   hidePinned: boolean;
-  hideClosed: boolean;
   hideRead: boolean;
 }
 
@@ -57,7 +56,6 @@ function compile(settings: LdSettings): CompiledFilters {
     mutedCats: new Set(settings.mutedCategoryIds || []),
     rules,
     hidePinned: settings.hidePinnedTopics,
-    hideClosed: settings.hideClosedTopics,
     hideRead: settings.hideReadTopics,
   };
 }
@@ -98,7 +96,7 @@ export function filterTopicList(
     temporarilyShowHidden?: boolean;
   }
 ): FilterResult {
-  const { blockedSet, mutedCats, rules, hidePinned, hideClosed, hideRead } = getCompiled(settings);
+  const { blockedSet, mutedCats, rules, hidePinned, hideRead } = getCompiled(settings);
   const hiddenByReason: FilterResult['hiddenByReason'] = {
     pinned: 0,
     closed: 0,
@@ -116,8 +114,6 @@ export function filterTopicList(
 
     if (hidePinned && item.pinned) {
       reason = 'pinned';
-    } else if (hideClosed && (item.closed || item.archived)) {
-      reason = 'closed';
     } else if (
       mutedCats.size > 0 &&
       mutedCats.has(item.category_id) &&

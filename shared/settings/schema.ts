@@ -158,12 +158,6 @@ export const SETTING_FIELDS: SettingField[] = [
     group: 'feed',
   },
   {
-    key: 'hideClosedTopics',
-    label: '隐藏已关闭话题',
-    kind: 'boolean',
-    group: 'feed',
-  },
-  {
     key: 'pinnedCategoryIds',
     label: '顶栏固定版块',
     hint: '在信息流顶部直达',

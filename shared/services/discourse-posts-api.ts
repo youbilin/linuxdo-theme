@@ -225,6 +225,26 @@ export async function apiCreateTopic(opts: {
   };
 }
 
+/** Cooks Markdown with Discourse so the editor preview matches the published post. */
+export async function apiPreviewMarkdown(
+  raw: string,
+  topicId?: number,
+  signal?: AbortSignal
+): Promise<string> {
+  const body: Record<string, unknown> = { raw };
+  if (topicId) body.topic_id = topicId;
+  const res = await requestJson<Record<string, unknown>>('/posts/preview.json', {
+    method: 'POST',
+    body,
+    csrf: true,
+    dedupe: false,
+    signal,
+    timeoutMs: 12_000,
+  });
+  const cooked = res.cooked ?? res.html ?? res.preview;
+  return typeof cooked === 'string' ? cooked : '';
+}
+
 export async function apiEditPost(
   postId: number,
   raw: string,

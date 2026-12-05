@@ -19,6 +19,7 @@ import { enhanceDiscourseProse } from '@ld-shared/utils/rich-render';
 import { escapeHtml } from '@ld-shared/utils/html';
 import { topicUrl } from '@ld-shared/theme/runtime';
 import { ReactionGlyph } from './ReactionGlyph';
+import { PostMarkdownEditor } from './topic/PostMarkdownEditor';
 import { SolutionBox } from './topic/SolutionBox';
 import {
   IconBookmark,
@@ -322,36 +323,16 @@ export const TopicPostCard = memo(function TopicPostCard({
       )}
 
       {isEditing ? (
-        <div class="ld-apple-composer-box" style={{ marginBottom: '10px' }}>
-          <textarea
-            class="ld-apple-composer-textarea"
-            rows={6}
-            value={editingRaw}
-            onInput={(e) => onChangeEditingRaw((e.target as HTMLTextAreaElement).value)}
-          />
-          <div class="ld-apple-composer-bar">
-            <span style={{ fontSize: '12px', color: 'var(--ld-text-tertiary)' }}>
-              编辑 #{post.post_number}
-            </span>
-            <div style={{ display: 'flex', gap: '6px' }}>
-              <button
-                type="button"
-                class="ld-apple-btn ld-apple-btn-ghost ld-apple-btn-sm"
-                onClick={onCancelEdit}
-              >
-                取消
-              </button>
-              <button
-                type="button"
-                class="ld-apple-btn ld-apple-btn-primary ld-apple-btn-sm"
-                disabled={savingEdit}
-                onClick={() => onSaveEdit(post)}
-              >
-                {savingEdit ? '保存中…' : '保存修改'}
-              </button>
-            </div>
-          </div>
-        </div>
+        <PostMarkdownEditor
+          postNumber={post.post_number}
+          topicId={post.topic_id}
+          value={editingRaw}
+          saving={savingEdit}
+          onChange={onChangeEditingRaw}
+          onCancel={onCancelEdit}
+          onSave={() => onSaveEdit(post)}
+          onToast={onToast}
+        />
       ) : (
         <div
           ref={proseRef}

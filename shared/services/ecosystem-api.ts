@@ -8,7 +8,8 @@ import type {
 } from '../types/discourse';
 import { fetchUserProfile } from './discourse-api';
 
-import { isAbortError, isChallengePage, requestText } from './http';
+import { isActiveCreditChallenge, type CreditBridgePayload } from './credit-session';
+import { isAbortError, requestText } from './http';
 
 // ── LINUX DO Credit (https://credit.linux.do) ────────────────────────────────
 const CREDIT_BASE = 'https://credit.linux.do';
@@ -55,7 +56,7 @@ async function creditJson<T>(
   body?: unknown,
   signal?: AbortSignal,
   force = false
-): Promise<{ status: number; data: T | null; raw: unknown; errorMsg: string }> {
+): Promise<{ status: number; data: T | null; raw: unknown; errorMsg: string; challenged: boolean }> {
   const headers: Record<string, string> = {
     Accept: 'application/json, text/plain, */*',
     Referer: `${CREDIT_BASE}/home`,
@@ -83,6 +84,7 @@ async function creditJson<T>(
       status: 0,
       data: null,
       raw: null,
+      challenged: false,
       errorMsg: err instanceof Error ? err.message : '无法连接 credit.linux.do',
     };
   }
@@ -92,6 +94,7 @@ async function creditJson<T>(
       status: 401,
       data: null,
       raw: null,
+      challenged: false,
       errorMsg: '尚未检测到 Credit 登录会话，请先在 credit.linux.do 完成登录',
     };
   }
@@ -100,22 +103,18 @@ async function creditJson<T>(
   try {
     parsed = JSON.parse(res.text) as CreditEnvelope<T>;
   } catch {
-    if (res.status === 403 || isChallengePage(res.text)) {
-      return {
-        status: res.status || 403,
-        data: null,
-        raw: null,
-        errorMsg: 'credit.linux.do 触发了 Cloudflare 验证，请在新标签页打开 credit.linux.do/home 完成验证后返回自动刷新',
-      };
-    }
+    // Not JSON. A logged-in Credit page still embeds Cloudflare's passive
+    // detection script; that is not an interstitial. Either way the userscript
+    // request did not see the session, so recover from the real Credit page.
+    const challenged = true;
     return {
-      status: res.status,
+      status: res.status || (isActiveCreditChallenge(res.text, res.headers || '') ? 403 : 200),
       data: null,
       raw: null,
-      errorMsg:
-        res.status === 401
-          ? '尚未检测到 Credit 登录状态 (HTTP 401)，请确认已登录并允许油猴携带 Cookie'
-          : `credit.linux.do 返回异常响应 (HTTP ${res.status || 0})`,
+      challenged,
+      errorMsg: isActiveCreditChallenge(res.text, res.headers || '')
+        ? '跨站请求被 Cloudflare 拦下了。你在浏览器里的登录仍然有效，请点「在 Credit 页面同步」'
+        : '你已经登录。跨站请求没有拿到余额 JSON（页面上的 Cloudflare 检测脚本不是验证失败）。请点「在 Credit 页面同步」',
     };
   }
 
@@ -133,6 +132,7 @@ async function creditJson<T>(
     status: res.status,
     data: (parsed?.data ?? null) as T | null,
     raw: parsed,
+    challenged: false,
     errorMsg: errText,
   };
 }
@@ -182,7 +182,12 @@ export async function fetchCreditSnapshot(
         omitXhrHeader: true,
         timeoutMs: 12_000,
       });
-      if (warm.status >= 200 && warm.status < 300 && !warm.finalUrl?.includes('/login') && !isChallengePage(warm.text)) {
+      if (
+        warm.status >= 200 &&
+        warm.status < 300 &&
+        !warm.finalUrl?.includes('/login') &&
+        !isActiveCreditChallenge(warm.text, warm.headers || '')
+      ) {
         userRes = await creditJson<LdCreditUserInfo>('/api/v1/oauth/user-info', 'GET', undefined, signal, true);
       }
     } catch (err) {
@@ -202,6 +207,7 @@ export async function fetchCreditSnapshot(
       dailyStats: [],
       myRank: null,
       gamificationScore,
+      challenged: userRes.challenged,
       errorMsg: userRes.errorMsg || '未登录 LINUX DO Credit',
       fetchedAt: Date.now(),
     };
@@ -222,6 +228,7 @@ export async function fetchCreditSnapshot(
         status: 500,
         data: [] as LdCreditDailyStat[],
         raw: null,
+        challenged: false,
         errorMsg: '',
       };
     }),
@@ -237,6 +244,7 @@ export async function fetchCreditSnapshot(
         status: 500,
         data: null,
         raw: null,
+        challenged: false,
         errorMsg: '',
       };
     }),
@@ -252,6 +260,54 @@ export async function fetchCreditSnapshot(
   };
   cachedCredit = { data: snap, ts: Date.now() };
   return snap;
+}
+
+/** Builds a snapshot from JSON read inside the real credit.linux.do page. */
+export function snapshotFromCreditBridge(
+  payload: CreditBridgePayload,
+  gamificationScore: number | null
+): LdCreditSnapshot {
+  const user = extractCreditUser(parseJson(payload.userText));
+  if (!user) {
+    return {
+      loggedIn: false,
+      user: null,
+      dailyStats: [],
+      myRank: null,
+      gamificationScore,
+      challenged: true,
+      errorMsg: 'Credit 页面已打开，但还没有读到登录状态。完成验证后会自动再试',
+      fetchedAt: Date.now(),
+    };
+  }
+  const dailyData = envelopeData(parseJson(payload.dailyText));
+  const rankData = envelopeData(parseJson(payload.rankText));
+  const rankObj =
+    rankData && typeof rankData === 'object' ? (rankData as { user?: LdCreditMyRank }) : null;
+  const snap: LdCreditSnapshot = {
+    loggedIn: true,
+    user,
+    dailyStats: Array.isArray(dailyData) ? (dailyData as LdCreditDailyStat[]) : [],
+    myRank: rankObj?.user ?? null,
+    gamificationScore,
+    fetchedAt: Date.now(),
+  };
+  cachedCredit = { data: snap, ts: Date.now() };
+  return snap;
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+function envelopeData(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object') return raw;
+  const data = (raw as { data?: unknown }).data;
+  return data !== undefined ? data : raw;
 }
 
 export async function apiCreditTransfer(opts: {

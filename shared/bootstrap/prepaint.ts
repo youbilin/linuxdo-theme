@@ -11,6 +11,12 @@
 import type { LdSettings } from '../types/discourse';
 import type {} from '../types/gm';
 import { isExcludedPath, isSupportedThemeRoute, resolveTheme } from '../router/routes';
+import {
+  CREDIT_BRIDGE_PARAM,
+  CREDIT_BRIDGE_SOURCE,
+  isActiveCreditChallenge,
+  type CreditBridgePayload,
+} from '../services/credit-session';
 import { clearCfChallenge, subscribeCfChallenge } from '../services/http';
 import { getThemeRuntime } from '../theme/runtime';
 
@@ -72,6 +78,76 @@ export function isCloudflareChallengeDocument(): boolean {
   return Boolean(document.querySelector(CF_DOM_SELECTOR));
 }
 
+let creditBridgeStarted = false;
+
+/**
+ * Runs only on credit.linux.do when opened as the sync window.
+ * `fetch` here is first-party, so it carries the browser session that just
+ * passed Turnstile. GM_xmlhttpRequest on linux.do cannot do that itself.
+ */
+function installCreditPageBridge(): void {
+  if (creditBridgeStarted) return;
+  let params: URLSearchParams;
+  try {
+    params = new URLSearchParams(location.search);
+  } catch {
+    return;
+  }
+  if (params.get(CREDIT_BRIDGE_PARAM) !== '1') return;
+  creditBridgeStarted = true;
+
+  const publish = (payload: CreditBridgePayload) => {
+    const message = { source: CREDIT_BRIDGE_SOURCE, payload };
+    try {
+      if (window.opener && !window.opener.closed) window.opener.postMessage(message, '*');
+    } catch {
+      /* ignore a detached opener */
+    }
+  };
+
+  const attempt = async (): Promise<boolean> => {
+    if (isCloudflareChallengeDocument()) return false;
+    const headers = { Accept: 'application/json', 'Cache-Control': 'no-cache' };
+    const [userRes, dailyRes, rankRes] = await Promise.all([
+      fetch('/api/v1/oauth/user-info', { credentials: 'include', cache: 'no-store', headers }),
+      fetch('/api/v1/dashboard/stats/daily?days=7', { credentials: 'include', cache: 'no-store', headers }),
+      fetch('/api/v1/leaderboard/me', { credentials: 'include', cache: 'no-store', headers }),
+    ]);
+    const userText = await userRes.text();
+    const mitigated = userRes.headers.get('cf-mitigated') || '';
+    if (isActiveCreditChallenge(userText, mitigated ? `cf-mitigated: ${mitigated}` : '')) return false;
+    const trimmed = userText.trim();
+    if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return false;
+    publish({
+      userText,
+      dailyText: await dailyRes.text(),
+      rankText: await rankRes.text(),
+    });
+    return true;
+  };
+
+  let tries = 0;
+  const loop = () => {
+    void attempt()
+      .then((done) => {
+        if (done || tries >= 40) return;
+        tries += 1;
+        window.setTimeout(loop, 1500);
+      })
+      .catch(() => {
+        if (tries >= 40) return;
+        tries += 1;
+        window.setTimeout(loop, 1500);
+      });
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', loop, { once: true });
+  } else {
+    loop();
+  }
+}
+
 function isCfVerifyBypassTab(): boolean {
   try {
     return new URLSearchParams(location.search).get(CF_VERIFY_PARAM) === '1';
@@ -91,6 +167,15 @@ function buildCfVerifyUrl(): string {
 }
 
 export function bootstrapLinuxDoTheme(options: LdThemeBootstrapOptions): void {
+  try {
+    if (location.hostname === 'credit.linux.do') {
+      installCreditPageBridge();
+      return;
+    }
+  } catch {
+    /* location may be unavailable in non-browser tests */
+  }
+
   const runtime = getThemeRuntime();
   const { loadSettings, saveSettings, mountApp, flushStorage } = options;
 

@@ -7,9 +7,16 @@ import type {
   LdUserProfile,
 } from '@ld-shared/types/discourse';
 import {
+  closeCreditBridge,
+  openCreditBridge,
+  waitForCreditBridge,
+  type CreditBridgePayload,
+} from '@ld-shared/services/credit-session';
+import {
   apiCreditTransfer,
   fetchConnectTrustProgress,
   fetchCreditSnapshot,
+  snapshotFromCreditBridge,
 } from '@ld-shared/services/ecosystem-api';
 import { fetchUserProfile, isAbortError } from '@ld-shared/services/discourse-api';
 import { resolveAvatarUrl } from '@ld-shared/utils/format';
@@ -86,20 +93,38 @@ export function EcosystemSheet({
   );
 
   const loadCredit = useCallback(
-    async (force = false, notify = false) => {
+    async (force = false, notify = false, bridge?: Promise<CreditBridgePayload | null>) => {
       creditAbortRef.current?.abort();
       const ctrl = new AbortController();
       creditAbortRef.current = ctrl;
       setCreditLoading(true);
       try {
         const snap = await fetchCreditSnapshot(user?.username, force, ctrl.signal);
-        if (!ctrl.signal.aborted && mountedRef.current) {
+        if (ctrl.signal.aborted || !mountedRef.current) return;
+        if (snap.loggedIn) {
+          closeCreditBridge();
           setCredit(snap);
-          if (notify) {
-            if (snap.loggedIn) onToast('已同步 LINUX DO Credit 最新状态', 'success');
-            else onToast(snap.errorMsg || '尚未检测到 Credit 登录状态', 'warning');
+          if (notify) onToast('已同步 LINUX DO Credit 最新状态', 'success');
+          return;
+        }
+        if (snap.challenged && bridge) {
+          setCredit({ ...snap, errorMsg: '正在 Credit 页面同步登录状态…' });
+          const payload = await bridge;
+          if (ctrl.signal.aborted || !mountedRef.current) return;
+          if (payload) {
+            const bridged = snapshotFromCreditBridge(payload, snap.gamificationScore);
+            setCredit(bridged);
+            if (bridged.loggedIn) {
+              closeCreditBridge();
+              if (notify) onToast('已通过 Credit 页面同步登录状态', 'success');
+            } else if (notify) {
+              onToast(bridged.errorMsg || '尚未检测到 Credit 登录状态', 'warning');
+            }
+            return;
           }
         }
+        setCredit(snap);
+        if (notify) onToast(snap.errorMsg || '尚未检测到 Credit 登录状态', 'warning');
       } catch (err) {
         if (!ctrl.signal.aborted && !isAbortError(err)) {
           onToast(err instanceof Error ? err.message : '加载 LDC 积分失败', 'error');
@@ -110,6 +135,16 @@ export function EcosystemSheet({
     },
     [user?.username, onToast]
   );
+
+  const syncCreditFromPage = useCallback(() => {
+    const pending = waitForCreditBridge(90_000);
+    const popup = openCreditBridge();
+    if (!popup) {
+      onToast('浏览器拦截了 Credit 窗口，请允许本站弹窗后重试', 'warning');
+      return;
+    }
+    void loadCredit(true, true, pending);
+  }, [loadCredit, onToast]);
 
   const loadConnect = useCallback(
     async (force = false, notify = false) => {
@@ -148,6 +183,8 @@ export function EcosystemSheet({
   // Auto-refresh login state when the user returns from credit.linux.do / connect.linux.do.
   const creditLoggedInRef = useRef(Boolean(credit?.loggedIn));
   creditLoggedInRef.current = Boolean(credit?.loggedIn);
+  const creditChallengedRef = useRef(Boolean(credit?.challenged));
+  creditChallengedRef.current = Boolean(credit?.challenged);
   const connectLoggedInRef = useRef(Boolean(connect?.loggedIn));
   connectLoggedInRef.current = Boolean(connect?.loggedIn);
   const lastAutoRefreshRef = useRef(0);
@@ -157,7 +194,7 @@ export function EcosystemSheet({
       if (document.visibilityState === 'hidden') return;
       const now = Date.now();
       if (now - lastAutoRefreshRef.current < 2_000) return;
-      if (tab === 'credit' && !creditLoggedInRef.current) {
+      if (tab === 'credit' && !creditLoggedInRef.current && !creditChallengedRef.current) {
         lastAutoRefreshRef.current = now;
         void loadCredit(true, false);
       } else if (tab === 'connect' && !connectLoggedInRef.current) {
@@ -328,7 +365,13 @@ export function EcosystemSheet({
               type="button"
               class={`ld-apple-icon-btn ${isLoading ? 'is-spinning' : ''}`}
               disabled={isLoading}
-              onClick={() => (tab === 'credit' ? void loadCredit(true, true) : void loadConnect(true, true))}
+              onClick={() =>
+                tab === 'credit'
+                  ? credit?.challenged
+                    ? syncCreditFromPage()
+                    : void loadCredit(true, true)
+                  : void loadConnect(true, true)
+              }
               title="刷新数据"
             >
               <IconRefresh size={15} />
@@ -389,9 +432,13 @@ export function EcosystemSheet({
                         type="button"
                         class="ld-apple-btn ld-apple-btn-secondary"
                         disabled={creditLoading}
-                        onClick={() => void loadCredit(true, true)}
+                        onClick={() => (credit.challenged ? syncCreditFromPage() : void loadCredit(true, true))}
                       >
-                        {creditLoading ? '正在刷新…' : '已完成，立即刷新'}
+                        {creditLoading
+                          ? '正在刷新…'
+                          : credit.challenged
+                            ? '在 Credit 页面同步'
+                            : '已完成，立即刷新'}
                       </button>
                     </div>
                   </div>

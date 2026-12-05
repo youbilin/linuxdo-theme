@@ -317,13 +317,6 @@ export const FeedView = memo(function FeedView({
       >
         隐藏置顶
       </button>
-      <button
-        type="button"
-        class={`ld-apple-chip-btn ${settings.hideClosedTopics ? 'is-active' : ''}`}
-        onClick={() => onUpdateSettings({ hideClosedTopics: !settings.hideClosedTopics })}
-      >
-        隐藏已闭
-      </button>
       {hiddenCount > 0 && (
         <button
           type="button"

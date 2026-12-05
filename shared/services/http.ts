@@ -433,6 +433,10 @@ export interface TextRequestOptions {
   timeoutMs?: number;
   /** `gm` uses GM_xmlhttpRequest (cross-origin + cookies); `fetch` is same-origin. */
   transport?: 'fetch' | 'gm';
+  /** Bypass browser/manager HTTP cache on `gm` requests. */
+  nocache?: boolean;
+  /** Omit default `X-Requested-With: XMLHttpRequest` header (avoids CORS/WAF friction on non-Discourse hosts). */
+  omitXhrHeader?: boolean;
 }
 
 export interface TextResponse {
@@ -478,17 +482,20 @@ function gmRequest(url: string, opts: TextRequestOptions): Promise<TextResponse>
     opts.signal?.addEventListener('abort', onAbort, { once: true });
 
     try {
+      const headers: Record<string, string> = {
+        ...(opts.omitXhrHeader ? {} : { 'X-Requested-With': 'XMLHttpRequest' }),
+        ...(opts.headers || {}),
+      };
       handle = GM_xmlhttpRequest({
         method: opts.method ?? 'GET',
         url,
-        headers: {
-          'X-Requested-With': 'XMLHttpRequest',
-          ...(opts.headers || {}),
-        },
+        headers,
         data: opts.body,
         timeout: timeoutMs,
         withCredentials: true,
         anonymous: false,
+        nocache: Boolean(opts.nocache),
+        revalidate: Boolean(opts.nocache),
         onload: (res) => {
           finish(() => resolve({ status: res.status, text: res.responseText || '', finalUrl: res.finalUrl }));
         },

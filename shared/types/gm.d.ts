@@ -27,6 +27,8 @@ declare global {
     timeout?: number;
     withCredentials?: boolean;
     anonymous?: boolean;
+    nocache?: boolean;
+    revalidate?: boolean;
     onload?: (response: {
       status: number;
       responseText: string;

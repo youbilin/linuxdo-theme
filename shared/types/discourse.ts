@@ -509,6 +509,8 @@ export interface LdSearchResult {
   users: LdUserBrief[];
   categories: LdCategory[];
   tags: LdTag[];
+  /** True when `/search.json` has additional result pages (`page=2`, ...). */
+  hasMore?: boolean;
 }
 
 export interface KeywordFilterRule {

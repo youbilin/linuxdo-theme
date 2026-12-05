@@ -92,6 +92,100 @@
   cursor: pointer;
 }
 
+[data-ld-theme-root] [class*='-qs-tog'] {
+  height: 26px;
+  padding: 0 9px;
+  border: 0.5px solid var(--q-line);
+  border-radius: 999px;
+  background: var(--q-card);
+  color: var(--q-dim);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+[data-ld-theme-root] [class*='-qs-tog'].is-active {
+  background: var(--q-accent-soft);
+  color: var(--q-accent-ink);
+  border-color: transparent;
+}
+
+[data-ld-theme-root] [class*='-qs-adv'] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--q-card);
+  border-bottom: 0.5px solid var(--q-line);
+}
+[data-ld-theme-root] [class*='-qs-grid'] {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+[data-ld-theme-root] [class*='-qs-fld'] {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+  color: var(--q-dim);
+}
+[data-ld-theme-root] [class*='-qs-ctrl'] {
+  height: 28px;
+  padding: 0 8px;
+  border: 0.5px solid var(--q-line);
+  border-radius: 7px;
+  background: var(--q-bg);
+  color: var(--q-text);
+  font: inherit;
+  font-size: 12px;
+}
+[data-ld-theme-root] [class*='-qs-trow'] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+[data-ld-theme-root] [class*='-qs-chip'].is-active {
+  background: var(--q-accent-soft);
+  color: var(--q-accent-ink);
+}
+[data-ld-theme-root] [class*='-qs-foot'] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--q-dim);
+}
+[data-ld-theme-root] [class*='-qs-blurb'] {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--q-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-ld-theme-root] [class*='-qs-more'] {
+  align-self: center;
+  height: 28px;
+  padding: 0 14px;
+  margin-top: 4px;
+  border: 0.5px solid var(--q-line);
+  border-radius: 999px;
+  background: var(--q-card);
+  color: var(--q-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+@media (max-width: 600px) {
+  [data-ld-theme-root] [class*='-qs-grid'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 [data-ld-theme-root] [class*='-qs-body'] {
   flex: 1;
   min-height: 0;

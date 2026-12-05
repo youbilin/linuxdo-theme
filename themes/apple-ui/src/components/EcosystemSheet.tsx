@@ -86,40 +86,52 @@ export function EcosystemSheet({
   );
 
   const loadCredit = useCallback(
-    async (force = false) => {
+    async (force = false, notify = false) => {
       creditAbortRef.current?.abort();
       const ctrl = new AbortController();
       creditAbortRef.current = ctrl;
       setCreditLoading(true);
       try {
         const snap = await fetchCreditSnapshot(user?.username, force, ctrl.signal);
-        if (!ctrl.signal.aborted) setCredit(snap);
+        if (!ctrl.signal.aborted && mountedRef.current) {
+          setCredit(snap);
+          if (notify) {
+            if (snap.loggedIn) onToast('已同步 LINUX DO Credit 最新状态', 'success');
+            else onToast(snap.errorMsg || '尚未检测到 Credit 登录状态', 'warning');
+          }
+        }
       } catch (err) {
         if (!ctrl.signal.aborted && !isAbortError(err)) {
           onToast(err instanceof Error ? err.message : '加载 LDC 积分失败', 'error');
         }
       } finally {
-        if (!ctrl.signal.aborted) setCreditLoading(false);
+        if (!ctrl.signal.aborted && mountedRef.current) setCreditLoading(false);
       }
     },
     [user?.username, onToast]
   );
 
   const loadConnect = useCallback(
-    async (force = false) => {
+    async (force = false, notify = false) => {
       connectAbortRef.current?.abort();
       const ctrl = new AbortController();
       connectAbortRef.current = ctrl;
       setConnectLoading(true);
       try {
         const data = await fetchConnectTrustProgress(force, ctrl.signal);
-        if (!ctrl.signal.aborted) setConnect(data);
+        if (!ctrl.signal.aborted && mountedRef.current) {
+          setConnect(data);
+          if (notify) {
+            if (data.loggedIn) onToast('已刷新社区等级进度', 'success');
+            else onToast(data.subtitle || '尚未检测到 Connect 登录状态', 'warning');
+          }
+        }
       } catch (err) {
         if (!ctrl.signal.aborted && !isAbortError(err)) {
           onToast(err instanceof Error ? err.message : '加载社区等级进度失败', 'error');
         }
       } finally {
-        if (!ctrl.signal.aborted) setConnectLoading(false);
+        if (!ctrl.signal.aborted && mountedRef.current) setConnectLoading(false);
       }
     },
     [onToast]
@@ -132,6 +144,34 @@ export function EcosystemSheet({
       void loadConnect();
     }
   }, [tab, credit, connect, loadCredit, loadConnect]);
+
+  // Auto-refresh login state when the user returns from credit.linux.do / connect.linux.do.
+  const creditLoggedInRef = useRef(Boolean(credit?.loggedIn));
+  creditLoggedInRef.current = Boolean(credit?.loggedIn);
+  const connectLoggedInRef = useRef(Boolean(connect?.loggedIn));
+  connectLoggedInRef.current = Boolean(connect?.loggedIn);
+  const lastAutoRefreshRef = useRef(0);
+
+  useEffect(() => {
+    const maybeAutoRefresh = () => {
+      if (document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (now - lastAutoRefreshRef.current < 2_000) return;
+      if (tab === 'credit' && !creditLoggedInRef.current) {
+        lastAutoRefreshRef.current = now;
+        void loadCredit(true, false);
+      } else if (tab === 'connect' && !connectLoggedInRef.current) {
+        lastAutoRefreshRef.current = now;
+        void loadConnect(true, false);
+      }
+    };
+    document.addEventListener('visibilitychange', maybeAutoRefresh);
+    window.addEventListener('focus', maybeAutoRefresh);
+    return () => {
+      document.removeEventListener('visibilitychange', maybeAutoRefresh);
+      window.removeEventListener('focus', maybeAutoRefresh);
+    };
+  }, [tab, loadCredit, loadConnect]);
 
   const resolveRecipientUser = useCallback(async (rawName: string) => {
     const clean = rawName.replace(/^@/, '').trim();
@@ -287,7 +327,8 @@ export function EcosystemSheet({
             <button
               type="button"
               class={`ld-apple-icon-btn ${isLoading ? 'is-spinning' : ''}`}
-              onClick={() => (tab === 'credit' ? void loadCredit(true) : void loadConnect(true))}
+              disabled={isLoading}
+              onClick={() => (tab === 'credit' ? void loadCredit(true, true) : void loadConnect(true, true))}
               title="刷新数据"
             >
               <IconRefresh size={15} />
@@ -329,27 +370,28 @@ export function EcosystemSheet({
                   <div class="ld-apple-eco-card ld-apple-empty" style={{ padding: '32px 20px' }}>
                     <IconCoins size={28} />
                     <strong style={{ fontSize: '15px', color: 'var(--ld-text-primary)' }}>
-                      尚未登录 LINUX DO Credit
+                      暂未获取到 LINUX DO Credit 登录态
                     </strong>
-                    <div style={{ fontSize: '13px', maxWidth: '380px', lineHeight: 1.6 }}>
-                      {credit.errorMsg || '请先前往 credit.linux.do 完成 OAuth 登录授权，返回后点击刷新即可查看余额、收支统计并直接转账。'}
+                    <div style={{ fontSize: '13px', maxWidth: '390px', lineHeight: 1.6 }}>
+                      {credit.errorMsg || '请先前往 credit.linux.do/home 完成登录或 Cloudflare 验证，切回本页后会自动刷新（也可手动点击刷新）。'}
                     </div>
-                    <div style={{ display: 'flex', gap: '8px', marginTop: '6px' }}>
+                    <div style={{ display: 'flex', gap: '8px', marginTop: '6px', flexWrap: 'wrap', justifyContent: 'center' }}>
                       <a
                         class="ld-apple-btn ld-apple-btn-primary"
-                        href="https://credit.linux.do/login?callbackUrl=%2Fhome"
+                        href="https://credit.linux.do/home"
                         target="_blank"
                         rel="noopener noreferrer"
                       >
-                        前往登录 Credit
+                        打开 Credit（验证/登录）
                         <IconExternal size={13} />
                       </a>
                       <button
                         type="button"
                         class="ld-apple-btn ld-apple-btn-secondary"
-                        onClick={() => void loadCredit(true)}
+                        disabled={creditLoading}
+                        onClick={() => void loadCredit(true, true)}
                       >
-                        已完成登录，刷新
+                        {creditLoading ? '正在刷新…' : '已完成，立即刷新'}
                       </button>
                     </div>
                   </div>
@@ -623,9 +665,10 @@ export function EcosystemSheet({
                     <button
                       type="button"
                       class="ld-apple-btn ld-apple-btn-secondary"
-                      onClick={() => void loadConnect(true)}
+                      disabled={connectLoading}
+                      onClick={() => void loadConnect(true, true)}
                     >
-                      刷新进度
+                      {connectLoading ? '正在刷新…' : '刷新进度'}
                     </button>
                   </div>
                 </div>

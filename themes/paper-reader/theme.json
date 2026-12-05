@@ -2,7 +2,7 @@
   "id": "paper-reader",
   "name": "linuxdo-paper-reader",
   "displayName": "LINUX DO Paper Reader",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "author": "youbilin",
   "license": "MIT",
   "description": "Editorial warm-paper reading theme for LINUX DO (Discourse): collapsible sidebar, split-pane ready, ⌘K search, all LINUX DO sub-sites & custom jumps, full community pages (/apps, /leaderboard, /badges, /tags) & Zero-FOUC SPA.",

@@ -8,32 +8,73 @@ import type {
 } from '../types/discourse';
 import { fetchUserProfile } from './discourse-api';
 
-import { isAbortError, requestText } from './http';
+import { isAbortError, isChallengePage, requestText } from './http';
 
 // ── LINUX DO Credit (https://credit.linux.do) ────────────────────────────────
 const CREDIT_BASE = 'https://credit.linux.do';
 
 interface CreditEnvelope<T> {
-  data: T | null;
+  data?: T | null;
+  user?: T | null;
   error_msg?: string;
+  message?: string;
+  error?: string;
+}
+
+function appendCacheBuster(path: string): string {
+  const sep = path.includes('?') ? '&' : '?';
+  return `${path}${sep}_t=${Date.now()}`;
+}
+
+function extractCreditUser(raw: unknown): LdCreditUserInfo | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const candidates = [
+    obj.data,
+    obj.data && typeof obj.data === 'object' ? (obj.data as Record<string, unknown>).user : null,
+    obj.user,
+    obj,
+  ];
+  for (const cand of candidates) {
+    if (!cand || typeof cand !== 'object') continue;
+    const u = cand as Record<string, unknown>;
+    if (
+      (typeof u.username === 'string' && u.username.length > 0) ||
+      u.available_balance !== undefined ||
+      (u.id !== undefined && u.id !== null && u.id !== '')
+    ) {
+      return u as unknown as LdCreditUserInfo;
+    }
+  }
+  return null;
 }
 
 async function creditJson<T>(
   path: string,
   method: 'GET' | 'POST' = 'GET',
   body?: unknown,
-  signal?: AbortSignal
-): Promise<{ status: number; data: T | null; errorMsg: string }> {
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  signal?: AbortSignal,
+  force = false
+): Promise<{ status: number; data: T | null; raw: unknown; errorMsg: string }> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json, text/plain, */*',
+    Referer: `${CREDIT_BASE}/home`,
+    'Cache-Control': 'no-cache, no-store',
+    Pragma: 'no-cache',
+  };
+  if (method === 'POST') headers.Origin = CREDIT_BASE;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const reqPath = method === 'GET' && force ? appendCacheBuster(path) : path;
   let res;
   try {
-    res = await requestText(`${CREDIT_BASE}${path}`, {
+    res = await requestText(`${CREDIT_BASE}${reqPath}`, {
       method,
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal,
       transport: 'gm',
+      nocache: true,
+      omitXhrHeader: true,
       timeoutMs: 15_000,
     });
   } catch (err) {
@@ -41,36 +82,74 @@ async function creditJson<T>(
     return {
       status: 0,
       data: null,
+      raw: null,
       errorMsg: err instanceof Error ? err.message : '无法连接 credit.linux.do',
     };
   }
 
-  let parsed: CreditEnvelope<T> = { data: null, error_msg: '' };
+  if (res.finalUrl?.includes('/login')) {
+    return {
+      status: 401,
+      data: null,
+      raw: null,
+      errorMsg: '尚未检测到 Credit 登录会话，请先在 credit.linux.do 完成登录',
+    };
+  }
+
+  let parsed: CreditEnvelope<T> | null = null;
   try {
     parsed = JSON.parse(res.text) as CreditEnvelope<T>;
   } catch {
-    if (res.status === 403 || res.text.includes('Just a moment')) {
+    if (res.status === 403 || isChallengePage(res.text)) {
       return {
-        status: res.status,
+        status: res.status || 403,
         data: null,
-        errorMsg: '请先在新标签页访问 credit.linux.do 完成验证与登录',
+        raw: null,
+        errorMsg: 'credit.linux.do 触发了 Cloudflare 验证，请在新标签页打开 credit.linux.do/home 完成验证后返回自动刷新',
       };
     }
+    return {
+      status: res.status,
+      data: null,
+      raw: null,
+      errorMsg:
+        res.status === 401
+          ? '尚未检测到 Credit 登录状态 (HTTP 401)，请确认已登录并允许油猴携带 Cookie'
+          : `credit.linux.do 返回异常响应 (HTTP ${res.status || 0})`,
+    };
   }
+
+  const errText =
+    parsed?.error_msg ||
+    parsed?.error ||
+    parsed?.message ||
+    (res.status === 401
+      ? '尚未检测到 Credit 登录状态 (HTTP 401)，请确认已登录 credit.linux.do 并允许油猴跨域权限'
+      : res.status >= 400
+        ? `HTTP ${res.status}`
+        : '');
+
   return {
     status: res.status,
-    data: parsed.data ?? null,
-    errorMsg: parsed.error_msg || (res.status >= 400 ? `HTTP ${res.status}` : ''),
+    data: (parsed?.data ?? null) as T | null,
+    raw: parsed,
+    errorMsg: errText,
   };
 }
 
 let cachedCredit: { data: LdCreditSnapshot; ts: number } | null = null;
+
+export function invalidateEcosystemCache(): void {
+  cachedCredit = null;
+  cachedConnect = null;
+}
 
 export async function fetchCreditSnapshot(
   username?: string,
   force = false,
   signal?: AbortSignal
 ): Promise<LdCreditSnapshot> {
+  if (force) cachedCredit = null;
   if (!force && cachedCredit && Date.now() - cachedCredit.ts < 30_000) {
     return cachedCredit.data;
   }
@@ -82,12 +161,41 @@ export async function fetchCreditSnapshot(
         .catch(() => null)
     : Promise.resolve(null);
 
-  const [userRes, gamificationScore] = await Promise.all([
-    creditJson<LdCreditUserInfo>('/api/v1/oauth/user-info', 'GET', undefined, signal),
+  let [userRes, gamificationScore] = await Promise.all([
+    creditJson<LdCreditUserInfo>('/api/v1/oauth/user-info', 'GET', undefined, signal, force),
     gamificationPromise,
   ]);
 
-  if (userRes.status === 401 || !userRes.data) {
+  // If a forced refresh hits 401 (e.g. rotated access cookie), warm `/home` once
+  // to let credit.linux.do refresh its session cookie, then retry user-info once.
+  if (force && userRes.status === 401) {
+    try {
+      const warm = await requestText(`${CREDIT_BASE}/home`, {
+        headers: {
+          Accept: 'text/html,application/xhtml+xml',
+          Referer: `${CREDIT_BASE}/home`,
+          'Cache-Control': 'no-cache, no-store',
+        },
+        signal,
+        transport: 'gm',
+        nocache: true,
+        omitXhrHeader: true,
+        timeoutMs: 12_000,
+      });
+      if (warm.status >= 200 && warm.status < 300 && !warm.finalUrl?.includes('/login') && !isChallengePage(warm.text)) {
+        userRes = await creditJson<LdCreditUserInfo>('/api/v1/oauth/user-info', 'GET', undefined, signal, true);
+      }
+    } catch (err) {
+      if (isAbortError(err)) throw err;
+    }
+  }
+
+  const creditUser =
+    userRes.status >= 200 && userRes.status < 300
+      ? extractCreditUser(userRes.raw) || userRes.data
+      : null;
+
+  if (userRes.status === 401 || !creditUser) {
     const snap: LdCreditSnapshot = {
       loggedIn: false,
       user: null,
@@ -102,19 +210,33 @@ export async function fetchCreditSnapshot(
   }
 
   const [dailyRes, rankRes] = await Promise.all([
-    creditJson<LdCreditDailyStat[]>('/api/v1/dashboard/stats/daily?days=7', 'GET', undefined, signal).catch((err) => {
+    creditJson<LdCreditDailyStat[]>(
+      '/api/v1/dashboard/stats/daily?days=7',
+      'GET',
+      undefined,
+      signal,
+      force
+    ).catch((err) => {
       if (isAbortError(err)) throw err;
       return {
         status: 500,
         data: [] as LdCreditDailyStat[],
+        raw: null,
         errorMsg: '',
       };
     }),
-    creditJson<{ user?: LdCreditMyRank }>('/api/v1/leaderboard/me', 'GET', undefined, signal).catch((err) => {
+    creditJson<{ user?: LdCreditMyRank }>(
+      '/api/v1/leaderboard/me',
+      'GET',
+      undefined,
+      signal,
+      force
+    ).catch((err) => {
       if (isAbortError(err)) throw err;
       return {
         status: 500,
         data: null,
+        raw: null,
         errorMsg: '',
       };
     }),
@@ -122,7 +244,7 @@ export async function fetchCreditSnapshot(
 
   const snap: LdCreditSnapshot = {
     loggedIn: true,
-    user: userRes.data,
+    user: creditUser,
     dailyStats: Array.isArray(dailyRes.data) ? dailyRes.data : [],
     myRank: rankRes.data?.user ?? null,
     gamificationScore,
@@ -168,16 +290,24 @@ export async function fetchConnectTrustProgress(
   force = false,
   signal?: AbortSignal
 ): Promise<LdConnectTrustProgress> {
+  if (force) cachedConnect = null;
   if (!force && cachedConnect && Date.now() - cachedConnect.ts < 60_000) {
     return cachedConnect.data;
   }
 
   let res;
   try {
-    res = await requestText('https://connect.linux.do/', {
-      headers: { Accept: 'text/html,application/xhtml+xml' },
+    const url = force ? `https://connect.linux.do/?_t=${Date.now()}` : 'https://connect.linux.do/';
+    res = await requestText(url, {
+      headers: {
+        Accept: 'text/html,application/xhtml+xml',
+        Referer: 'https://connect.linux.do/',
+        'Cache-Control': 'no-cache, no-store',
+      },
       signal,
       transport: 'gm',
+      nocache: true,
+      omitXhrHeader: true,
       timeoutMs: 15_000,
     });
   } catch (err) {

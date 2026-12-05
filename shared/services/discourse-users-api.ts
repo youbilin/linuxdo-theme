@@ -52,11 +52,27 @@ export async function fetchPrivateMessages(username: string): Promise<LdTopicLis
   return normalizeTopicList(raw).topics;
 }
 
-export async function fetchSearch(query: string, signal?: AbortSignal): Promise<LdSearchResult> {
-  const raw = await fetchJson<Record<string, unknown>>(
-    `/search.json?q=${encodeURIComponent(query)}`,
-    { signal }
-  );
+export async function fetchSearch(
+  query: string,
+  signalOrOpts?: AbortSignal | { page?: number; signal?: AbortSignal }
+): Promise<LdSearchResult> {
+  const isSignal =
+    signalOrOpts &&
+    typeof signalOrOpts === 'object' &&
+    'aborted' in signalOrOpts;
+  const signal = isSignal
+    ? (signalOrOpts as AbortSignal)
+    : (signalOrOpts as { signal?: AbortSignal } | undefined)?.signal;
+  const page = isSignal
+    ? 1
+    : Math.max(1, Math.floor((signalOrOpts as { page?: number } | undefined)?.page ?? 1));
+  const url =
+    page > 1
+      ? `/search.json?q=${encodeURIComponent(query)}&page=${page}`
+      : `/search.json?q=${encodeURIComponent(query)}`;
+  const raw = await fetchJson<Record<string, unknown>>(url, { signal });
+  const grouped = raw.grouped_search_result as Record<string, unknown> | undefined;
+  const hasMore = Boolean(grouped?.more_full_page_results);
   const topics = (Array.isArray(raw.topics) ? (raw.topics as Array<Record<string, unknown>>) : []).map((t) => ({
     id: Number(t.id),
     title: String(t.title || ''),
@@ -112,6 +128,7 @@ export async function fetchSearch(query: string, signal?: AbortSignal): Promise<
     users,
     categories,
     tags: normalizeTags(raw.tags),
+    hasMore,
   };
 }
 

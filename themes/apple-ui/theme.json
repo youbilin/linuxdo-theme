@@ -2,7 +2,7 @@
   "id": "apple-ui",
   "name": "linuxdo-apple-ui",
   "displayName": "LINUX DO Apple UI",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "author": "youbilin",
   "license": "MIT",
   "description": "Minimalist Apple-inspired SPA theme for LINUX DO (Discourse): Ceramic Light & Obsidian Dark, Liquid Glass TopBar, iPadOS floating reading sheet, Discourse Reactions & Bookmarks, native image paste upload, Spotlight search (⌘K), unified notifications/PMs, Trust Level stats & Zero-FOUC first paint.",
@@ -10,8 +10,8 @@
   "dist": "dist/linuxdo-apple-ui.user.js",
   "build": {
     "budget": {
-      "raw": 440320,
-      "gzip": 128000
+      "raw": 460800,
+      "gzip": 135168
     }
   },
   "tags": ["apple-ui", "linuxdo", "discourse", "ceramic-light", "obsidian-dark", "spa-shell", "preact", "typescript"],

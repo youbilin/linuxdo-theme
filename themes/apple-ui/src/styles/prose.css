@@ -572,6 +572,38 @@
 .ld-apple-edit-shell {
   margin-bottom: 10px;
 }
+.ld-apple-md-composer.is-dock:not(.is-preview) .ld-apple-edit-pane {
+  min-height: 0;
+  max-height: none;
+  box-shadow: none;
+  background: transparent;
+}
+.ld-apple-md-composer.is-dock:not(.is-preview) .ld-apple-edit-pane-label { display: none; }
+.ld-apple-md-composer.is-dock:not(.is-preview) .ld-apple-edit-textarea {
+  min-height: 72px;
+  max-height: 180px;
+  padding: 2px 0 6px;
+  font: inherit;
+}
+.ld-apple-md-composer.is-dock.is-preview .ld-apple-edit-split,
+.ld-apple-md-composer.is-preview.is-dock .ld-apple-edit-pane {
+  max-height: 34vh;
+}
+.ld-apple-md-composer.is-dock.is-preview .ld-apple-edit-pane {
+  box-shadow: 0 0 0 0.5px var(--ld-border-subtle);
+  background: var(--ld-bg-elevated);
+}
+.ld-apple-md-composer.is-dock.is-preview .ld-apple-edit-pane-label { display: block; }
+.ld-apple-md-composer.is-dock.is-preview .ld-apple-edit-textarea {
+  min-height: 120px;
+  max-height: none;
+  padding: 10px 12px 14px;
+  font: 13.5px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.ld-apple-md-tool.is-on {
+  color: var(--ld-accent-ink);
+  background: var(--ld-accent-soft);
+}
 .ld-apple-md-toolbar {
   display: flex;
   flex-wrap: wrap;

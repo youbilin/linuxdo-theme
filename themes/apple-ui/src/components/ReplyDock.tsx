@@ -11,6 +11,7 @@ import { flushDraft, loadDraft, saveDraftDebounced } from '@ld-shared/services/s
 import { insertTextAtCursor } from '@ld-shared/theme/dom';
 import { EmojiBar } from '@ld-shared/ui/EmojiBar';
 import { IconClose, IconImage, IconSend, IconSmile } from './Icons';
+import { MarkdownComposer } from './topic/MarkdownComposer';
 
 export interface ReplyTarget {
   postNumber: number;
@@ -44,6 +45,7 @@ export const ReplyDock = memo(function ReplyDock({
   const [submitting, setSubmitting] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const latestRef = useRef(replyText);
@@ -128,19 +130,6 @@ export const ReplyDock = memo(function ReplyDock({
     insertAtCursor(quoteInsert.markdown, true);
   }, [quoteInsert]);
 
-  // Smooth auto-resize textarea without forced layout reads when empty
-  useEffect(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    if (!replyText) {
-      el.style.height = '44px';
-      return;
-    }
-    el.style.height = 'auto';
-    const nextH = Math.min(200, Math.max(44, el.scrollHeight));
-    el.style.height = `${nextH}px`;
-  }, [replyText]);
-
   const uploadImageFile = async (file: File) => {
     setUploading(true);
     try {
@@ -213,31 +202,19 @@ export const ReplyDock = memo(function ReplyDock({
       )}
 
       <div class="ld-apple-composer-box">
-        <textarea
-          ref={textareaRef}
-          class="ld-apple-composer-textarea"
-          rows={2}
-          placeholder="写下你的想法…支持 Markdown、Ctrl+V 粘贴图片、Ctrl+Enter 发送"
+        <MarkdownComposer
           value={replyText}
-          onInput={(e) => {
-            updateReplyText((e.target as HTMLTextAreaElement).value);
-          }}
-          onPaste={(e) => {
-            const files = Array.from(e.clipboardData?.files || []).filter((f) =>
-              f.type.startsWith('image/')
-            );
-            if (files.length > 0) {
-              e.preventDefault();
-              void uploadImageFile(files[0]);
-            }
-          }}
-          onKeyDown={(e) => {
-            if (e.isComposing || e.keyCode === 229) return;
-            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-              e.preventDefault();
-              void handleSubmit();
-            }
-          }}
+          onChange={updateReplyText}
+          textareaRef={textareaRef}
+          topicId={topicId}
+          sourceLabel="回复 Markdown"
+          placeholder="写下你的想法…支持 Markdown、Ctrl+V 粘贴图片、Ctrl+Enter 发送"
+          minHeight={72}
+          layout="dock"
+          previewOpen={previewOpen}
+          onPreviewOpenChange={setPreviewOpen}
+          onPasteImage={(file) => void uploadImageFile(file)}
+          onSubmitShortcut={() => void handleSubmit()}
         />
 
         <div class="ld-apple-composer-bar">

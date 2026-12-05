@@ -1,6 +1,6 @@
 {
   "name": "linuxdo-theme",
-  "version": "1.4.4",
+  "version": "1.4.5",
   "private": true,
   "description": "Modern Userscript theme ecosystem for LINUX DO (Discourse) — Zero-FOUC SPA experience, flagship Apple UI theme & Multi-Theme Monorepo SDK",
   "keywords": [

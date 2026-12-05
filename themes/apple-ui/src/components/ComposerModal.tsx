@@ -12,6 +12,7 @@ import { flushDraft, loadDraft, saveDraftDebounced } from '@ld-shared/services/s
 import { insertTextAtCursor } from '@ld-shared/theme/dom';
 import { EmojiBar } from '@ld-shared/ui/EmojiBar';
 import { IconClose, IconImage, IconSend, IconSmile } from './Icons';
+import { MarkdownComposer } from './topic/MarkdownComposer';
 
 interface ComposerModalProps {
   categories: LdCategory[];
@@ -414,31 +415,15 @@ export function ComposerModal({
           )}
 
           <div class="ld-apple-composer-box">
-            <textarea
-              ref={textareaRef}
-              class="ld-apple-composer-textarea"
-              style={{ minHeight: '220px', maxHeight: '42vh' }}
-              placeholder="支持完整 Discourse Markdown 语法，可直接 Ctrl+V 粘贴截图上传…"
+            <MarkdownComposer
               value={body}
-              onInput={(e) => {
-                updateBody((e.target as HTMLTextAreaElement).value);
-              }}
-              onPaste={(e) => {
-                const files = Array.from(e.clipboardData?.files || []).filter((f) =>
-                  f.type.startsWith('image/')
-                );
-                if (files.length > 0) {
-                  e.preventDefault();
-                  void uploadFile(files[0]);
-                }
-              }}
-              onKeyDown={(e) => {
-                if (e.isComposing || e.keyCode === 229) return;
-                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                  e.preventDefault();
-                  void handleSubmit();
-                }
-              }}
+              onChange={updateBody}
+              textareaRef={textareaRef}
+              sourceLabel="Markdown"
+              placeholder="支持完整 Discourse Markdown 语法，可直接 Ctrl+V 粘贴截图上传…"
+              minHeight={220}
+              onPasteImage={(file) => void uploadFile(file)}
+              onSubmitShortcut={() => void handleSubmit()}
             />
 
             <div class="ld-apple-composer-bar">

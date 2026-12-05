@@ -404,3 +404,72 @@ html.ld-low-memory .ld-apple-sheet-jumpbar,
   -webkit-backdrop-filter: none;
   background: var(--ld-bg-surface);
 }
+
+/* ── On-Demand Skipped Floor Gap Divider & End-of-Thread Marker ───────────── */
+.ld-apple-gap-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0;
+}
+.ld-apple-gap-line {
+  flex: 1;
+  min-width: 12px;
+  height: 0.5px;
+  background: var(--ld-border-subtle);
+}
+.ld-apple-gap-pill {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 10px;
+  padding: 6px 12px;
+  border-radius: var(--ld-radius-pill);
+  background: var(--ld-bg-elevated);
+  box-shadow: 0 0 0 0.5px var(--ld-border-hairline);
+  font-size: 12px;
+  color: var(--ld-text-secondary);
+}
+.ld-apple-gap-label {
+  white-space: nowrap;
+}
+.ld-apple-gap-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.ld-apple-gap-btn {
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--ld-radius-pill);
+  background: var(--ld-bg-surface);
+  box-shadow: 0 0 0 0.5px var(--ld-border-subtle);
+  color: var(--ld-accent-ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background var(--ld-dur-fast) ease;
+}
+.ld-apple-gap-btn:hover:not(:disabled) {
+  background: var(--ld-accent-soft);
+}
+.ld-apple-gap-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ld-apple-reader-end {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  padding: 20px 0 8px;
+  font-size: 12.5px;
+  color: var(--ld-text-tertiary);
+  text-align: center;
+}
+.ld-apple-reader-end-sub {
+  color: var(--ld-text-tertiary);
+}

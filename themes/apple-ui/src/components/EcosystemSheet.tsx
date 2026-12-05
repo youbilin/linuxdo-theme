@@ -74,9 +74,11 @@ export function EcosystemSheet({
   const [transferring, setTransferring] = useState(false);
   const creditAbortRef = useRef<AbortController | null>(null);
   const connectAbortRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef(true);
 
   useEffect(
     () => () => {
+      mountedRef.current = false;
       creditAbortRef.current?.abort();
       connectAbortRef.current?.abort();
     },
@@ -143,14 +145,16 @@ export function EcosystemSheet({
     try {
       const p = await fetchUserProfile(clean);
       if (!p.id) throw new Error('未找到该用户');
-      setResolvedRecipient(p);
+      if (mountedRef.current) setResolvedRecipient(p);
       return p;
     } catch {
-      setResolvedRecipient(null);
-      setRecipientErr(`未找到用户 @${clean}`);
+      if (mountedRef.current) {
+        setResolvedRecipient(null);
+        setRecipientErr(`未找到用户 @${clean}`);
+      }
       return null;
     } finally {
-      setResolvingUser(false);
+      if (mountedRef.current) setResolvingUser(false);
     }
   }, []);
 
@@ -200,14 +204,16 @@ export function EcosystemSheet({
         remark: remark.trim(),
       });
       onToast(`已成功向 @${target.username} 转账 ${amtNum.toFixed(2)} LDC`, 'success');
-      setAmount('');
-      setPayKey('');
-      setRemark('');
-      void loadCredit(true);
+      if (mountedRef.current) {
+        setAmount('');
+        setPayKey('');
+        setRemark('');
+        void loadCredit(true);
+      }
     } catch (err) {
       onToast(err instanceof Error ? err.message : '转账失败', 'error');
     } finally {
-      setTransferring(false);
+      if (mountedRef.current) setTransferring(false);
     }
   };
 

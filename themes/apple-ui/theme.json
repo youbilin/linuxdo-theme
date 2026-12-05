@@ -10,7 +10,7 @@
   "dist": "dist/linuxdo-apple-ui.user.js",
   "build": {
     "budget": {
-      "raw": 419840,
+      "raw": 440320,
       "gzip": 122880
     }
   },

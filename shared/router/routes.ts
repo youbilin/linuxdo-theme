@@ -355,3 +355,38 @@ export function buildTopicUrl(
 export function buildChatChannelUrl(slug: string | undefined | null, channelId: number): string {
   return slug ? `/chat/c/${encodeURIComponent(slug)}/${channelId}` : `/chat/c/-/${channelId}`;
 }
+
+export type SameSiteLinkTarget =
+  | { kind: 'topic'; topicId: number; postNumber?: number }
+  | { kind: 'user'; username: string };
+
+/**
+ * Resolves a link href to an in-app Discourse topic or user target only when it
+ * points to the current origin or the configured `siteOrigin`.
+ */
+export function parseSameSiteLink(href: string, siteOrigin?: string): SameSiteLinkTarget | null {
+  if (!href) return null;
+  const isRelative = href.startsWith('/') && !href.startsWith('//');
+  if (!isRelative) {
+    try {
+      const parsed = new URL(href, location.origin);
+      const allowedOrigin = siteOrigin ? new URL(siteOrigin).origin : location.origin;
+      if (parsed.origin !== location.origin && parsed.origin !== allowedOrigin) return null;
+    } catch {
+      return null;
+    }
+  }
+  const topicMatch = /^(?:https?:\/\/[^/]+)?\/t\/(?:[^/]+\/)?(\d+)(?:\/(\d+))?/i.exec(href);
+  if (topicMatch) {
+    return {
+      kind: 'topic',
+      topicId: parseInt(topicMatch[1], 10),
+      postNumber: topicMatch[2] ? parseInt(topicMatch[2], 10) : undefined,
+    };
+  }
+  const userMatch = /^(?:https?:\/\/[^/]+)?\/u\/([^/?#]+)$/i.exec(href);
+  if (userMatch) {
+    return { kind: 'user', username: decodeURIComponent(userMatch[1]) };
+  }
+  return null;
+}

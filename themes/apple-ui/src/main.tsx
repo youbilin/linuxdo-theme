@@ -13,23 +13,29 @@ import communityPagesCss from '@ld-shared/ui/community-pages.css?inline';
 import dimensionsCss from '@ld-shared/ui/dimensions.css?inline';
 import emojiBarCss from '@ld-shared/ui/emoji-bar.css?inline';
 import siteLauncherCss from '@ld-shared/ui/site-launcher.css?inline';
-import manifest from '../theme.json';
+import {
+  displayName,
+  id,
+  runtime as manifestRuntime,
+  userscript,
+  version,
+} from '../theme.json';
 import tokensCss from './styles/tokens.css?inline';
 import shellCss from './styles/shell.css?inline';
 import { App } from './App';
 
-const stickerBases = resolveStickerBases(manifest.userscript.rawBase);
+const stickerBases = resolveStickerBases(userscript.rawBase);
 const devStickerBase = import.meta.env.DEV
   ? `${new URL(import.meta.url).origin}/__ld_stickers`
   : undefined;
 
 const runtime = {
-  id: manifest.id,
-  displayName: manifest.displayName,
-  version: manifest.version,
+  id,
+  displayName,
+  version,
   ...stickerBases,
   ...(devStickerBase ? { stickerCdnBase: devStickerBase } : {}),
-  ...manifest.runtime,
+  ...manifestRuntime,
 };
 
 configureThemeRuntime(runtime);

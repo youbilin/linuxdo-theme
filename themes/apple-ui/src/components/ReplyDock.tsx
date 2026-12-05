@@ -8,6 +8,7 @@ import {
   apiUploadImage,
 } from '@ld-shared/services/discourse-api';
 import { flushDraft, loadDraft, saveDraftDebounced } from '@ld-shared/services/storage';
+import { insertTextAtCursor } from '@ld-shared/theme/dom';
 import { EmojiBar } from '@ld-shared/ui/EmojiBar';
 import { IconClose, IconImage, IconSend, IconSmile } from './Icons';
 
@@ -110,28 +111,7 @@ export const ReplyDock = memo(function ReplyDock({
 
   /** Inserts markdown/emoji at the current caret without clobbering concurrent typing. */
   const insertAtCursor = (snippet: string, wrapNewlines = false) => {
-    const current = latestRef.current;
-    const el = textareaRef.current;
-    const start = el && typeof el.selectionStart === 'number' ? el.selectionStart : current.length;
-    const end = el && typeof el.selectionEnd === 'number' ? el.selectionEnd : current.length;
-    const before = current.slice(0, start);
-    const after = current.slice(end);
-    const prefix = wrapNewlines && before.length > 0 && !before.endsWith('\n') ? '\n' : '';
-    const suffix = wrapNewlines && after.length > 0 && !after.startsWith('\n') ? '\n' : wrapNewlines ? '\n' : '';
-    const insertion = `${prefix}${snippet}${suffix}`;
-    const next = `${before}${insertion}${after}`;
-    updateReplyText(next);
-    const nextPos = start + insertion.length;
-    window.requestAnimationFrame(() => {
-      const box = textareaRef.current;
-      if (!box) return;
-      box.focus();
-      try {
-        box.setSelectionRange(nextPos, nextPos);
-      } catch {
-        // ignore selection errors on hidden/unmounted inputs
-      }
-    });
+    updateReplyText(insertTextAtCursor(textareaRef.current, latestRef.current, snippet, wrapNewlines));
   };
 
   // Focus textarea when user clicks "回复" on a floor

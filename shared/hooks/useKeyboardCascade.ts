@@ -85,6 +85,9 @@ export function useKeyboardCascade(handlers: KeyboardCommandHandlers): void {
       if (isTypingTarget(e.target)) return;
       if (meta || e.altKey) return;
 
+      // Any modal overlay on top of the shell/topic owns non-typing keys.
+      if (h.hasOverlay) return;
+
       if (e.key === '/') {
         e.preventDefault();
         h.onOpenSpotlight();
@@ -104,8 +107,6 @@ export function useKeyboardCascade(handlers: KeyboardCommandHandlers): void {
         }
         return;
       }
-
-      if (h.hasOverlay) return;
 
       switch (key) {
         case 'r':

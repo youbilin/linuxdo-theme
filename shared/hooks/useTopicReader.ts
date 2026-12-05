@@ -1,10 +1,23 @@
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { LdPostItem, LdTopicDetail } from '../types/discourse';
-import { fetchTopicDetail, fetchTopicPostsByIds, isAbortError } from '../services/discourse-api';
+import {
+  fetchTopicDetail,
+  fetchTopicPostsByIds,
+  isAbortError,
+  isRateLimitOrChallengeError,
+} from '../services/discourse-api';
+import {
+  analyzePostStream,
+  collectTailGhostIds,
+  sliceGapBatch,
+  type PostStreamGap,
+} from '../utils/post-stream';
 
 export interface TopicReaderControllerOptions {
   topicId: number | null;
-  /** Rows fetched per "load more" batch. */
+  /** Optional initial floor to load directly (reuses prefetched cache when available). */
+  initialPostNumber?: number;
+  /** Rows fetched per "load more" / gap batch. */
   batchSize?: number;
   onError?: (message: string, tone?: 'error' | 'warning') => void;
   /** Fires once per topic after the first page lands. */
@@ -17,15 +30,33 @@ export interface TopicReaderController {
   loading: boolean;
   loadingMore: boolean;
   error: string | null;
-  /** Posts still missing from `posts`, in reading order. */
+  /** Reachable posts still unloaded strictly AFTER the last loaded post. */
+  trailingCount: number;
+  /** Reachable posts omitted in leading or middle gaps (on-demand only, never auto-loaded). */
+  skippedCount: number;
+  /** Total reachable unloaded posts across leading, middle, and trailing ranges. */
+  totalUnloadedCount: number;
+  /** Alias of `trailingCount` for backwards compatibility with tail paging UIs. */
   unloadedCount: number;
-  /** True when every post in the stream is loaded or remaining ids are unreachable. */
+  /** Leading gap before the first loaded post (e.g. deep-linked past #1). */
+  leadingGap: PostStreamGap | null;
+  /** Internal skipped gaps keyed by the `post.id` immediately following each gap. */
+  gapsBeforePostId: Map<number, PostStreamGap>;
+  /** Highest floor number currently loaded (0 when empty). */
+  lastLoadedFloor: number;
+  /** True when at least one post is loaded and no reachable posts remain after the tail. */
+  atBottom: boolean;
+  /** True when the end of the topic stream is loaded or remaining tail IDs are unreachable. */
   atEnd: boolean;
-  /** True when remaining stream ids returned empty/failed repeatedly (ghost/deleted ids). */
+  /** True when remaining tail stream IDs returned empty repeatedly (ghost/deleted IDs). */
   exhausted: boolean;
+  /** True after a transient error/429; pauses scroll auto-load until manual retry. */
+  autoLoadPaused: boolean;
   reload: () => void;
-  /** Appends the next batch, in stream order. */
-  loadMore: () => Promise<void>;
+  /** Appends the next trailing batch strictly after the last loaded post. */
+  loadMore: (opts?: { manual?: boolean }) => Promise<void>;
+  /** Explicitly loads one batch from a skipped leading/middle gap on user click. */
+  loadGap: (gapIds: readonly number[], edge?: 'start' | 'end') => Promise<number>;
   /**
    * Jumps to a floor. Loads the page containing it first when it is outside the
    * loaded window, so the caller can rely on the post being present afterwards.
@@ -39,6 +70,10 @@ export interface TopicReaderController {
    */
   loadTail: () => Promise<number | null>;
   patchPost: (postId: number, patch: Partial<LdPostItem>) => void;
+  /** Trims earlier loaded posts (keeping OP #1 + tail) to reclaim DOM memory. */
+  trimEarlierPosts: (keepTail?: number) => void;
+  setDetail: (updater: (prev: LdTopicDetail | null) => LdTopicDetail | null) => void;
+  setPosts: (updater: (prev: LdPostItem[]) => LdPostItem[]) => void;
 }
 
 function byPostNumber(a: LdPostItem, b: LdPostItem): number {
@@ -48,15 +83,13 @@ function byPostNumber(a: LdPostItem, b: LdPostItem): number {
 /**
  * Post-window management for a topic reading surface.
  *
- * A topic has two independent numbers: `posts_count` (how many posts exist) and
- * `highest_post_number` (the floor number of the last post). Small actions,
- * whispers and deleted posts make them diverge, and Discourse's `stream` array
- * holds post **ids**, not floor numbers. Getting any of those wrong is why
- * "jump to #last" lands on a post the user never asked for, and why a
- * scaffolded reader could only scroll through the first page.
+ * Uses `analyzePostStream` to separate skipped leading/middle gaps from true
+ * trailing posts so jumping to the bottom (or deep-linking to #250) never
+ * auto-loads earlier skipped floors in the background or triggers Cloudflare
+ * rate limits.
  */
 export function useTopicReader(options: TopicReaderControllerOptions): TopicReaderController {
-  const { topicId, batchSize = 20, onError, onLoaded } = options;
+  const { topicId, initialPostNumber, batchSize = 20, onError, onLoaded } = options;
 
   const [detail, setDetail] = useState<LdTopicDetail | null>(null);
   const [posts, setPosts] = useState<LdPostItem[]>([]);
@@ -64,24 +97,40 @@ export function useTopicReader(options: TopicReaderControllerOptions): TopicRead
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [exhausted, setExhausted] = useState(false);
+  const [autoLoadPaused, setAutoLoadPaused] = useState(false);
+  const [unreachableVersion, setUnreachableVersion] = useState(0);
 
   const abortRef = useRef<AbortController | null>(null);
   const topicIdRef = useRef<number | null>(topicId);
   topicIdRef.current = topicId;
+  const initialFloorRef = useRef<number | undefined>(initialPostNumber);
+  initialFloorRef.current = initialPostNumber;
   const postsRef = useRef<LdPostItem[]>(posts);
   postsRef.current = posts;
   const detailRef = useRef<LdTopicDetail | null>(detail);
   detailRef.current = detail;
   const loadingMoreRef = useRef(false);
-  const requestedIdsRef = useRef<Set<number>>(new Set());
+  const unreachableIdsRef = useRef<Set<number>>(new Set());
   const emptyRoundsRef = useRef(0);
   const exhaustedRef = useRef(false);
+  const autoLoadPausedRef = useRef(false);
 
   // Keep callbacks in refs so inline arrows in callers never restart `reload()`.
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
   const onLoadedRef = useRef(onLoaded);
   onLoadedRef.current = onLoaded;
+
+  const markUnreachable = useCallback((ids: readonly number[]) => {
+    let changed = false;
+    for (const id of ids) {
+      if (!unreachableIdsRef.current.has(id)) {
+        unreachableIdsRef.current.add(id);
+        changed = true;
+      }
+    }
+    if (changed) setUnreachableVersion((v) => v + 1);
+  }, []);
 
   const mergePosts = useCallback((incoming: LdPostItem[]) => {
     setPosts((prev) => {
@@ -91,14 +140,27 @@ export function useTopicReader(options: TopicReaderControllerOptions): TopicRead
     });
   }, []);
 
+  const streamLayout = useMemo(
+    () =>
+      analyzePostStream(detail?.stream || [], posts, {
+        unreachableIds: unreachableIdsRef.current,
+      }),
+    [detail?.stream, posts, unreachableVersion]
+  );
+  const streamLayoutRef = useRef(streamLayout);
+  streamLayoutRef.current = streamLayout;
+
   const reload = useCallback(() => {
     abortRef.current?.abort();
     loadingMoreRef.current = false;
     setLoadingMore(false);
-    requestedIdsRef.current = new Set();
+    unreachableIdsRef.current = new Set();
+    setUnreachableVersion((v) => v + 1);
     emptyRoundsRef.current = 0;
     exhaustedRef.current = false;
     setExhausted(false);
+    autoLoadPausedRef.current = false;
+    setAutoLoadPaused(false);
 
     if (!topicId) {
       setDetail(null);
@@ -110,14 +172,27 @@ export function useTopicReader(options: TopicReaderControllerOptions): TopicRead
 
     const ctrl = new AbortController();
     abortRef.current = ctrl;
+    // Clear previous topic immediately when switching topics so stale posts never flash.
+    if (detailRef.current && detailRef.current.id !== topicId) {
+      setDetail(null);
+      setPosts([]);
+    }
     setLoading(true);
     setError(null);
 
-    void fetchTopicDetail(topicId, { signal: ctrl.signal })
+    const reqPostNum =
+      initialFloorRef.current && initialFloorRef.current > 1 ? initialFloorRef.current : undefined;
+
+    void fetchTopicDetail(topicId, { postNumber: reqPostNum, signal: ctrl.signal })
       .then((next) => {
         if (ctrl.signal.aborted || topicIdRef.current !== topicId) return;
+        const sorted = [...next.posts].sort(byPostNumber);
+        if (reqPostNum && next.highest_post_number > 0 && reqPostNum >= next.highest_post_number) {
+          const ghosts = collectTailGhostIds(next.stream, sorted, reqPostNum, next.highest_post_number);
+          if (ghosts.length > 0) markUnreachable(ghosts);
+        }
         setDetail(next);
-        setPosts([...next.posts].sort(byPostNumber));
+        setPosts(sorted);
         onLoadedRef.current?.(next);
       })
       .catch((err) => {
@@ -129,65 +204,106 @@ export function useTopicReader(options: TopicReaderControllerOptions): TopicRead
       .finally(() => {
         if (!ctrl.signal.aborted && topicIdRef.current === topicId) setLoading(false);
       });
-  }, [topicId]);
+  }, [topicId, markUnreachable]);
 
   useEffect(() => {
     reload();
     return () => abortRef.current?.abort();
   }, [reload]);
 
-  const missingIds = useCallback((): number[] => {
-    const current = detailRef.current;
-    if (!current) return [];
-    const loaded = new Set(postsRef.current.map((p) => p.id));
-    return current.stream.filter((id) => !loaded.has(id) && !requestedIdsRef.current.has(id));
-  }, []);
-
-  const loadMore = useCallback(async () => {
-    const current = detailRef.current;
-    if (!current || loadingMoreRef.current || exhaustedRef.current) return;
-    const ids = missingIds().slice(0, batchSize);
-    if (ids.length === 0) {
-      exhaustedRef.current = true;
-      setExhausted(true);
-      return;
-    }
-    for (const id of ids) requestedIdsRef.current.add(id);
-
-    const requestTopicId = current.id;
-    loadingMoreRef.current = true;
-    setLoadingMore(true);
-    try {
-      const more = await fetchTopicPostsByIds(requestTopicId, ids, abortRef.current?.signal);
-      if (topicIdRef.current !== requestTopicId) return;
-      if (more.length === 0) {
-        emptyRoundsRef.current += 1;
-        if (emptyRoundsRef.current >= 2) {
-          exhaustedRef.current = true;
-          setExhausted(true);
-          onErrorRef.current?.('部分楼层已不可用，已停止自动续载', 'warning');
-        }
+  const loadMore = useCallback(
+    async (opts?: { manual?: boolean }) => {
+      const current = detailRef.current;
+      if (!current || loadingMoreRef.current || exhaustedRef.current) return;
+      if (opts?.manual) {
+        autoLoadPausedRef.current = false;
+        setAutoLoadPaused(false);
+      } else if (autoLoadPausedRef.current) {
         return;
       }
-      emptyRoundsRef.current = 0;
-      mergePosts(more);
-    } catch (err) {
-      if (isAbortError(err) || topicIdRef.current !== requestTopicId) return;
-      // Allow retrying transient errors on the next manual/scroll attempt up to 2 failures.
-      for (const id of ids) requestedIdsRef.current.delete(id);
-      emptyRoundsRef.current += 1;
-      if (emptyRoundsRef.current >= 2) {
-        exhaustedRef.current = true;
-        setExhausted(true);
+
+      const ids = streamLayoutRef.current.trailingIds.slice(0, batchSize);
+      if (ids.length === 0) return;
+
+      const requestTopicId = current.id;
+      loadingMoreRef.current = true;
+      setLoadingMore(true);
+      try {
+        const more = await fetchTopicPostsByIds(requestTopicId, ids, abortRef.current?.signal);
+        if (topicIdRef.current !== requestTopicId) return;
+
+        const returnedIds = new Set(more.map((p) => p.id));
+        const missingFromBatch = ids.filter((id) => !returnedIds.has(id));
+        if (missingFromBatch.length > 0) markUnreachable(missingFromBatch);
+
+        if (more.length === 0) {
+          emptyRoundsRef.current += 1;
+          if (emptyRoundsRef.current >= 2) {
+            exhaustedRef.current = true;
+            setExhausted(true);
+            onErrorRef.current?.('部分楼层已不可用，已停止自动续载', 'warning');
+          }
+          return;
+        }
+        emptyRoundsRef.current = 0;
+        mergePosts(more);
+      } catch (err) {
+        if (isAbortError(err) || topicIdRef.current !== requestTopicId) return;
+        // Pause scroll auto-load on ANY error (especially 429 / Cloudflare) so
+        // scrolling never loops into rate limits; user can click to retry manually.
+        autoLoadPausedRef.current = true;
+        setAutoLoadPaused(true);
+        if (!isRateLimitOrChallengeError(err)) {
+          emptyRoundsRef.current += 1;
+          if (emptyRoundsRef.current >= 3) {
+            exhaustedRef.current = true;
+            setExhausted(true);
+          }
+        }
+        onErrorRef.current?.(err instanceof Error ? err.message : '加载更多回复失败', 'error');
+      } finally {
+        if (topicIdRef.current === requestTopicId) {
+          loadingMoreRef.current = false;
+          setLoadingMore(false);
+        }
       }
-      onErrorRef.current?.(err instanceof Error ? err.message : '加载更多回复失败', 'error');
-    } finally {
-      if (topicIdRef.current === requestTopicId) {
-        loadingMoreRef.current = false;
-        setLoadingMore(false);
+    },
+    [batchSize, markUnreachable, mergePosts]
+  );
+
+  const loadGap = useCallback(
+    async (gapIds: readonly number[], edge: 'start' | 'end' = 'end'): Promise<number> => {
+      const current = detailRef.current;
+      if (!current || loadingMoreRef.current) return 0;
+      const batch = sliceGapBatch(gapIds, batchSize, edge);
+      if (batch.length === 0) return 0;
+
+      const requestTopicId = current.id;
+      loadingMoreRef.current = true;
+      setLoadingMore(true);
+      try {
+        const more = await fetchTopicPostsByIds(requestTopicId, batch, abortRef.current?.signal);
+        if (topicIdRef.current !== requestTopicId) return 0;
+        const returnedIds = new Set(more.map((p) => p.id));
+        const missingFromBatch = batch.filter((id) => !returnedIds.has(id));
+        if (missingFromBatch.length > 0) markUnreachable(missingFromBatch);
+        if (more.length > 0) mergePosts(more);
+        else onErrorRef.current?.('该区间的楼层可能已被删除', 'warning');
+        return more.length;
+      } catch (err) {
+        if (!isAbortError(err) && topicIdRef.current === requestTopicId) {
+          onErrorRef.current?.(err instanceof Error ? err.message : '加载跳过楼层失败', 'error');
+        }
+        return 0;
+      } finally {
+        if (topicIdRef.current === requestTopicId) {
+          loadingMoreRef.current = false;
+          setLoadingMore(false);
+        }
       }
-    }
-  }, [batchSize, mergePosts, missingIds]);
+    },
+    [batchSize, markUnreachable, mergePosts]
+  );
 
   const jumpToFloor = useCallback(
     async (floorNumber: number): Promise<LdPostItem | null> => {
@@ -225,6 +341,12 @@ export function useTopicReader(options: TopicReaderControllerOptions): TopicRead
           onErrorRef.current?.(`无法定位 #${floorNumber}，该楼层可能已被删除`, 'warning');
           return null;
         }
+        const nextStream = page.stream.length >= current.stream.length ? page.stream : current.stream;
+        const nextHighest = Math.max(current.highest_post_number, page.highest_post_number);
+        if (floorNumber >= nextHighest) {
+          const ghosts = collectTailGhostIds(nextStream, page.posts, floorNumber, nextHighest);
+          if (ghosts.length > 0) markUnreachable(ghosts);
+        }
         setDetail((prev) =>
           prev && prev.id === page.id
             ? {
@@ -236,7 +358,6 @@ export function useTopicReader(options: TopicReaderControllerOptions): TopicRead
             : prev
         );
         mergePosts(page.posts);
-        // Land on the exact floor when present, otherwise the nearest returned post.
         const hit = page.posts.reduce<LdPostItem | null>((best, p) => {
           if (p.post_number === floorNumber) return p;
           if (!best) return p;
@@ -260,7 +381,7 @@ export function useTopicReader(options: TopicReaderControllerOptions): TopicRead
         }
       }
     },
-    [mergePosts]
+    [markUnreachable, mergePosts]
   );
 
   const loadTail = useCallback(async (): Promise<number | null> => {
@@ -268,15 +389,10 @@ export function useTopicReader(options: TopicReaderControllerOptions): TopicRead
     if (!current || loadingMoreRef.current) return null;
 
     const currentPosts = postsRef.current;
-    const loadedIds = new Set(currentPosts.map((p) => p.id));
-    const streamComplete =
-      current.stream.length > 0 && current.stream.every((id) => loadedIds.has(id));
-    if (streamComplete && currentPosts.length > 0) {
+    if (streamLayoutRef.current.atBottom && currentPosts.length > 0) {
       return currentPosts[currentPosts.length - 1].post_number;
     }
 
-    // Floor numbers, not post ids: `highest_post_number` is the floor of the
-    // last post and already accounts for deleted/whisper gaps.
     const lastFloor = Math.max(
       1,
       current.highest_post_number || 0,
@@ -298,6 +414,11 @@ export function useTopicReader(options: TopicReaderControllerOptions): TopicRead
         onErrorRef.current?.('末尾楼层加载失败，请稍后重试', 'error');
         return null;
       }
+      const nextStream = tail.stream.length >= current.stream.length ? tail.stream : current.stream;
+      const nextHighest = Math.max(current.highest_post_number, tail.highest_post_number);
+      const ghosts = collectTailGhostIds(nextStream, tail.posts, lastFloor, nextHighest);
+      if (ghosts.length > 0) markUnreachable(ghosts);
+
       setDetail((prev) =>
         prev && prev.id === tail.id
           ? {
@@ -309,8 +430,6 @@ export function useTopicReader(options: TopicReaderControllerOptions): TopicRead
           : prev
       );
       mergePosts(tail.posts);
-      // Report the highest floor actually returned so deleted trailing floors
-      // never point scrollToFloor() at a non-existent DOM node.
       return tail.posts.reduce((max, p) => Math.max(max, p.post_number), 0) || lastFloor;
     } catch (err) {
       if (!isAbortError(err) && topicIdRef.current === requestTopicId) {
@@ -323,13 +442,29 @@ export function useTopicReader(options: TopicReaderControllerOptions): TopicRead
         setLoadingMore(false);
       }
     }
-  }, [mergePosts]);
+  }, [markUnreachable, mergePosts]);
 
   const patchPost = useCallback((postId: number, patch: Partial<LdPostItem>) => {
     setPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, ...patch } : p)));
   }, []);
 
-  const unloadedCount = detail ? Math.max(0, detail.stream.length - posts.length) : 0;
+  const trimEarlierPosts = useCallback((keepTail = 40) => {
+    setPosts((prev) => {
+      if (prev.length <= keepTail + 10) return prev;
+      const op = prev.find((p) => p.post_number === 1);
+      const tail = prev.slice(-keepTail);
+      const kept = op && !tail.some((p) => p.id === op.id) ? [op, ...tail] : tail;
+      const keptIds = new Set(kept.map((p) => p.id));
+      let unmarked = false;
+      for (const p of prev) {
+        if (!keptIds.has(p.id) && unreachableIdsRef.current.delete(p.id)) unmarked = true;
+      }
+      if (unmarked) setUnreachableVersion((v) => v + 1);
+      return kept;
+    });
+  }, []);
+
+  const trailingCount = streamLayout.trailingIds.length;
 
   return {
     detail,
@@ -337,13 +472,25 @@ export function useTopicReader(options: TopicReaderControllerOptions): TopicRead
     loading,
     loadingMore,
     error,
-    unloadedCount,
-    atEnd: unloadedCount === 0 || exhausted,
+    trailingCount,
+    skippedCount: streamLayout.skippedCount,
+    totalUnloadedCount: streamLayout.totalUnloadedCount,
+    unloadedCount: trailingCount,
+    leadingGap: streamLayout.leadingGap,
+    gapsBeforePostId: streamLayout.gapsBeforePostId,
+    lastLoadedFloor: streamLayout.lastLoadedFloor,
+    atBottom: streamLayout.atBottom,
+    atEnd: streamLayout.atBottom || exhausted,
     exhausted,
+    autoLoadPaused,
     reload,
     loadMore,
+    loadGap,
     jumpToFloor,
     loadTail,
     patchPost,
+    trimEarlierPosts,
+    setDetail,
+    setPosts,
   };
 }

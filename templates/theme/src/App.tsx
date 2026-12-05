@@ -396,7 +396,7 @@ export function App() {
   }, []);
 
   useKeyboardCascade({
-    hasOverlay: Boolean(activeTopic) || settingsOpen || sitesOpen || searchOpen,
+    hasOverlay: settingsOpen || sitesOpen || searchOpen,
     hasTopic: Boolean(activeTopic),
     onEscape: () => {
       if (searchOpen) {
@@ -590,6 +590,27 @@ export function App() {
                 ))}
               </div>
             )}
+
+            <div class={`${prefix}-side-group`}>
+              <div class={`${prefix}-side-title`}>社区广场</div>
+              {(
+                [
+                  { id: 'apps', label: '🧩 应用广场' },
+                  { id: 'leaderboard', label: '🏆 声望排行' },
+                  { id: 'badges', label: '🏅 社区徽章' },
+                  { id: 'tags', label: '🏷️ 全部标签' },
+                ] as Array<{ id: LdCommunityPage; label: string }>
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  class={`${prefix}-side-item${communityPage === item.id ? ' is-active' : ''}`}
+                  onClick={() => openCommunityPage(item.id)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
 
             {hasSites && pinnedSites.length > 0 && (
               <div class={`${prefix}-side-group`}>

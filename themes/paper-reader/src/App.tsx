@@ -396,7 +396,7 @@ export function App() {
   }, []);
 
   useKeyboardCascade({
-    hasOverlay: Boolean(activeTopic) || settingsOpen || sitesOpen || searchOpen,
+    hasOverlay: settingsOpen || sitesOpen || searchOpen,
     hasTopic: Boolean(activeTopic),
     onEscape: () => {
       if (searchOpen) {

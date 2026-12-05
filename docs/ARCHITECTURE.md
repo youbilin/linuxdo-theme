@@ -188,7 +188,7 @@ node scripts/inspect-display.mjs ".ld-apple-reaction-img"
 | 楼层号 ≠ 下标 | `posts_count=373` 但 `highest_post_number=381`（有删帖） | 用楼层号定位，`stream` 里的 id 只用于分页 |
 | 跳转目标不存在 | 目标楼层不在已加载窗口内，`querySelector` 返回 null | 先按楼层取那一页（`/t/{id}/{n}.json`），合并后再滚 |
 
-`useTopicReader()` 把这三点封在一个 hook 里，主题只调 `loadMore` / `jumpToFloor` / `loadTail`。apple-ui 的 `JumpBar` + `ReaderTail` + `useReaderJump` 与脚手架模板的导航条共用同一套语义。
+`useTopicReader()` 把这三点（以及稀疏楼层区间拆分、按需展开跳楼间隔、尾部幽灵楼层去重与限流暂停）封在同一个 hook 里，apple-ui 的 `TopicSheet` + `JumpBar` + `PostGapDivider` + `ReaderTail` 与脚手架模板的 `TopicReader` 共享同一套实现。
 
 验收靠真实输入，不用合成事件——Preact 的事件委托与 React 不同，`dispatchEvent('submit')` 不会走 `onSubmit`：
 

@@ -20,6 +20,7 @@ import {
   fetchPublicChatChannels,
 } from '@ld-shared/services/chat-api';
 import { apiUploadImage, isAbortError } from '@ld-shared/services/discourse-api';
+import { parseSameSiteLink } from '@ld-shared/router/routes';
 import { getThemeRuntime } from '@ld-shared/theme/runtime';
 import { resolveAvatarUrl } from '@ld-shared/utils/format';
 import { CHAT_GROUP_WINDOW_MS, ChatMessageRow } from './chat/ChatMessageRow';
@@ -593,33 +594,14 @@ export function ChatSheet({
     }
     const link = target.closest('a') as HTMLAnchorElement | null;
     if (!link) return;
-    const href = link.getAttribute('href') || '';
-    const isSameOrigin =
-      (href.startsWith('/') && !href.startsWith('//')) ||
-      (() => {
-        try {
-          const parsed = new URL(href, location.origin);
-          return (
-            parsed.origin === location.origin ||
-            parsed.origin === new URL(getThemeRuntime().siteOrigin).origin
-          );
-        } catch {
-          return false;
-        }
-      })();
-    if (!isSameOrigin) return;
-    const topicMatch = /^(?:https?:\/\/[^/]+)?\/t\/(?:[^/]+\/)?(\d+)(?:\/(\d+))?/i.exec(href);
-    if (topicMatch) {
-      e.preventDefault();
-      onClose();
-      onOpenTopic(parseInt(topicMatch[1], 10), topicMatch[2] ? parseInt(topicMatch[2], 10) : undefined);
-      return;
-    }
-    const userMatch = /^(?:https?:\/\/[^/]+)?\/u\/([^/?#]+)$/i.exec(href);
-    if (userMatch) {
-      e.preventDefault();
-      onClose();
-      onOpenProfile(decodeURIComponent(userMatch[1]));
+    const resolved = parseSameSiteLink(link.getAttribute('href') || '', getThemeRuntime().siteOrigin);
+    if (!resolved) return;
+    e.preventDefault();
+    onClose();
+    if (resolved.kind === 'topic') {
+      onOpenTopic(resolved.topicId, resolved.postNumber);
+    } else {
+      onOpenProfile(resolved.username);
     }
   };
 

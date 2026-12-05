@@ -146,8 +146,8 @@
 .ld-apple-reply-ref:hover { color: var(--ld-accent-ink); background: var(--ld-accent-soft); }
 
 .ld-apple-prose {
-  font-size: 15px;
-  line-height: 1.72;
+  font-size: var(--ld-dim-prose-size, 15px);
+  line-height: var(--ld-dim-prose-lh, 1.72);
   color: var(--ld-text-primary);
   word-break: break-word;
 }

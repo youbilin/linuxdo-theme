@@ -26,6 +26,7 @@ import {
   DiscourseApiError,
   getCsrfToken,
   isAbortError,
+  isRateLimitOrChallengeError,
   requestJson,
 } from './http';
 import {
@@ -73,6 +74,7 @@ export {
   DiscourseApiError,
   getCsrfToken,
   isAbortError,
+  isRateLimitOrChallengeError,
   getSiteCapabilities,
   invalidateSiteCapabilities,
   apiToggleReaction,

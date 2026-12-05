@@ -25,3 +25,33 @@ export function themeScrollElement(): HTMLElement | null {
   if (marked) return marked;
   return root.querySelector<HTMLElement>(`.${getThemeRuntime().classPrefix}-scroll`);
 }
+
+/**
+ * Inserts `snippet` at a textarea/input's active selection range, returning the
+ * updated text and restoring focus + caret position on the next paint.
+ */
+export function insertTextAtCursor(
+  el: HTMLTextAreaElement | HTMLInputElement | null,
+  current: string,
+  snippet: string,
+  wrapNewlines = false
+): string {
+  const start = el && typeof el.selectionStart === 'number' ? el.selectionStart : current.length;
+  const end = el && typeof el.selectionEnd === 'number' ? el.selectionEnd : current.length;
+  const before = current.slice(0, start);
+  const after = current.slice(end);
+  const prefix = wrapNewlines && before.length > 0 && !before.endsWith('\n') ? '\n' : '';
+  const suffix = wrapNewlines && (!after.length || !after.startsWith('\n')) ? '\n' : '';
+  const insertion = `${prefix}${snippet}${suffix}`;
+  const nextPos = start + insertion.length;
+  window.requestAnimationFrame(() => {
+    if (!el || !el.isConnected) return;
+    el.focus();
+    try {
+      el.setSelectionRange(nextPos, nextPos);
+    } catch {
+      /* ignore selection errors on hidden inputs */
+    }
+  });
+  return `${before}${insertion}${after}`;
+}

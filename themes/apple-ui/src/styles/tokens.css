@@ -29,10 +29,10 @@
   --ld-main-pad-y: 20px;
   --ld-main-pad-b: 64px;
 
-  /* Feed row rhythm: avatar 36 + gap 14 + padding 16 keeps the divider aligned. */
-  --ld-row-pad-x: 16px;
-  --ld-row-pad-y: 14px;
-  --ld-row-gap: 14px;
+  /* Feed row rhythm: avatar 36 + gap + padding keeps the divider aligned across density modes. */
+  --ld-row-pad-x: var(--ld-dim-row-px, 16px);
+  --ld-row-pad-y: var(--ld-dim-row-py, 14px);
+  --ld-row-gap: var(--ld-dim-row-gap, 14px);
   --ld-avatar-md: 36px;
   --ld-row-inset: calc(var(--ld-row-pad-x) + var(--ld-avatar-md) + var(--ld-row-gap));
 
@@ -80,10 +80,10 @@
   --ld-radius-xl: 20px;
   --ld-radius-pill: 9999px;
 
-  --ld-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
-  --ld-dur-sheet-in: 280ms;
-  --ld-dur-sheet-out: 200ms;
-  --ld-dur-fast: 130ms;
+  --ld-ease-spring: var(--ld-dim-ease, cubic-bezier(0.22, 1, 0.36, 1));
+  --ld-dur-sheet-in: var(--ld-dim-dur-in, 280ms);
+  --ld-dur-sheet-out: var(--ld-dim-dur-out, 200ms);
+  --ld-dur-fast: var(--ld-dim-dur-fast, 130ms);
 
   --ld-topbar-h: 56px;
   --ld-feed-max: 920px;

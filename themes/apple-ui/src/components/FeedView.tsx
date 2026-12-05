@@ -50,6 +50,16 @@ interface FeedViewProps {
   onToggleShowHidden: () => void;
 }
 
+const FEED_TITLES: Partial<Record<LdFeedKind, { title: string; sub: string }>> = {
+  top: { title: '热门话题', sub: '社区高互动与高赞精选' },
+  hot: { title: '热议话题', sub: '当下讨论最活跃的话题' },
+  new: { title: '新帖发现', sub: '你尚未浏览过的最新主题' },
+  unseen: { title: '未看话题', sub: '尚未点开阅读的新话题' },
+  unread: { title: '未读更新', sub: '已追踪话题的最新回复' },
+  posted: { title: '我参与的', sub: '你发帖或回复过的话题' },
+  read: { title: '最近已读', sub: '近期浏览过的话题记录' },
+};
+
 const TOP_PERIODS: Array<{ id: LdTopPeriod; label: string }> = [
   { id: 'daily', label: '今日' },
   { id: 'weekly', label: '本周' },
@@ -285,13 +295,6 @@ export const FeedView = memo(function FeedView({
   }, [hasMore, loading, loadingMore, feedKind, onLoadMore]);
 
   const titleInfo = useMemo(() => {
-    if (feedKind === 'top') return { title: '热门话题', sub: '社区高互动与高赞精选' };
-    if (feedKind === 'hot') return { title: '热议话题', sub: '当下讨论最活跃的话题' };
-    if (feedKind === 'new') return { title: '新帖发现', sub: '你尚未浏览过的最新主题' };
-    if (feedKind === 'unseen') return { title: '未看话题', sub: '尚未点开阅读的新话题' };
-    if (feedKind === 'unread') return { title: '未读更新', sub: '已追踪话题的最新回复' };
-    if (feedKind === 'posted') return { title: '我参与的', sub: '你发帖或回复过的话题' };
-    if (feedKind === 'read') return { title: '最近已读', sub: '近期浏览过的话题记录' };
     if (feedKind === 'bookmarks') return { title: '我的书签', sub: `共 ${bookmarks.length} 条已收藏帖子` };
     if (feedKind === 'tag') return { title: `#${activeTagSlug || ''}`, sub: '标签聚合话题流' };
     if (feedKind === 'category' && activeCategory) {
@@ -300,7 +303,7 @@ export const FeedView = memo(function FeedView({
         sub: activeCategory.description_text || '版块话题列表',
       };
     }
-    return { title: '最新话题', sub: 'LINUX DO 实时动态流' };
+    return FEED_TITLES[feedKind] || { title: '最新话题', sub: 'LINUX DO 实时动态流' };
   }, [feedKind, activeCategory, activeTagSlug, bookmarks.length]);
 
   const hasLeftToolbar = feedKind === 'top' || Boolean(siblingSubcategories);

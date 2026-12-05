@@ -9,11 +9,11 @@
 [data-ld-theme-root] {
   --ld-dim-row-py: 14px;
   --ld-dim-row-px: 16px;
-  --ld-dim-row-gap: 13px;
+  --ld-dim-row-gap: 14px;
   --ld-dim-prose-size: 15px;
   --ld-dim-prose-lh: 1.72;
-  --ld-dim-dur-in: 260ms;
-  --ld-dim-dur-out: 180ms;
+  --ld-dim-dur-in: 280ms;
+  --ld-dim-dur-out: 200ms;
   --ld-dim-dur-fast: 130ms;
   --ld-dim-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -147,4 +147,27 @@
 [data-ld-theme-root][data-font-scale='lg'] [data-ld-part='prose'] {
   font-size: var(--ld-dim-prose-size);
   line-height: var(--ld-dim-prose-lh);
+}
+
+/* Viewport-anchored QuotePopover pill (mounted outside transformed sheets) */
+[data-ld-quote-portal] [data-ld-part='quote-popover'] {
+  position: fixed;
+  transform: translateX(-50%);
+  pointer-events: auto;
+  height: 32px;
+  padding: 0 13px;
+  border: none;
+  border-radius: 999px;
+  background: var(--ld-accent-fill, var(--ld-dim-accent-fill, #0066cc));
+  color: #fff;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 32px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24), 0 0 0 0.5px rgba(255, 255, 255, 0.16);
+  cursor: pointer;
+  white-space: nowrap;
+}
+[data-ld-quote-portal] [data-ld-part='quote-popover']:hover {
+  filter: brightness(1.06);
 }

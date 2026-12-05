@@ -9,6 +9,7 @@ import {
 } from '@ld-shared/services/discourse-api';
 import { formatCompactCount } from '@ld-shared/utils/format';
 import { flushDraft, loadDraft, saveDraftDebounced } from '@ld-shared/services/storage';
+import { insertTextAtCursor } from '@ld-shared/theme/dom';
 import { EmojiBar } from '@ld-shared/ui/EmojiBar';
 import { IconClose, IconImage, IconSend, IconSmile } from './Icons';
 
@@ -187,27 +188,7 @@ export function ComposerModal({
   };
 
   const insertBodyAtCursor = (snippet: string, wrapNewlines = false) => {
-    const current = bodyRef.current;
-    const el = textareaRef.current;
-    const start = el && typeof el.selectionStart === 'number' ? el.selectionStart : current.length;
-    const end = el && typeof el.selectionEnd === 'number' ? el.selectionEnd : current.length;
-    const before = current.slice(0, start);
-    const after = current.slice(end);
-    const prefix = wrapNewlines && before.length > 0 && !before.endsWith('\n') ? '\n' : '';
-    const suffix = wrapNewlines && after.length > 0 && !after.startsWith('\n') ? '\n' : wrapNewlines ? '\n' : '';
-    const insertion = `${prefix}${snippet}${suffix}`;
-    updateBody(`${before}${insertion}${after}`);
-    const nextPos = start + insertion.length;
-    window.requestAnimationFrame(() => {
-      const box = textareaRef.current;
-      if (!box) return;
-      box.focus();
-      try {
-        box.setSelectionRange(nextPos, nextPos);
-      } catch {
-        // ignore
-      }
-    });
+    updateBody(insertTextAtCursor(textareaRef.current, bodyRef.current, snippet, wrapNewlines));
   };
 
   const uploadFile = async (file: File) => {

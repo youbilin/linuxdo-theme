@@ -19,19 +19,16 @@ function focusableWithin(root: HTMLElement): HTMLElement[] {
   );
 }
 
+/** Active modal stack — only the top-most trap intercepts Tab/Shift+Tab. */
+const activeTrapStack: HTMLElement[] = [];
+
 /**
  * Modal focus contract for every sheet / dialog in the shell.
  *
  * Without this, Tab walks straight out of an open topic sheet into the feed
  * behind it, and closing the sheet drops focus on <body> so the next Tab
- * restarts at the top of the page. This hook:
- *   1. remembers the element that opened the layer,
- *   2. moves focus to the layer (or its first focusable child),
- *   3. keeps Tab/Shift+Tab cycling inside it,
- *   4. restores focus on unmount.
- *
- * `active` is false for layers that are mounted-but-closed (the topic sheet and
- * chat sheet keep their DOM around for the transition).
+ * restarts at the top of the page. Stacking traps ensures nested overlays
+ * (e.g. Lightbox or ProfileSheet opened on top of TopicSheet) own Tab cleanly.
  */
 export function useFocusTrap<T extends HTMLElement>(
   active: boolean,
@@ -44,6 +41,10 @@ export function useFocusTrap<T extends HTMLElement>(
     if (!active) return;
     const container = containerRef.current;
     if (!container) return;
+
+    const existingIdx = activeTrapStack.indexOf(container);
+    if (existingIdx >= 0) activeTrapStack.splice(existingIdx, 1);
+    activeTrapStack.push(container);
 
     const previous = document.activeElement as HTMLElement | null;
     restoreRef.current = previous && previous !== document.body ? previous : null;
@@ -63,6 +64,7 @@ export function useFocusTrap<T extends HTMLElement>(
     let attempts = 0;
     const tryFocus = () => {
       attempts += 1;
+      if (activeTrapStack[activeTrapStack.length - 1] !== container) return;
       const style = getComputedStyle(container);
       const ready =
         style.visibility !== 'hidden' && container.getClientRects().length > 0;
@@ -82,6 +84,8 @@ export function useFocusTrap<T extends HTMLElement>(
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Tab') return;
+      // Yield to any nested overlay mounted above this trap.
+      if (activeTrapStack[activeTrapStack.length - 1] !== container) return;
       const items = focusableWithin(container);
       if (items.length === 0) {
         e.preventDefault();
@@ -109,10 +113,21 @@ export function useFocusTrap<T extends HTMLElement>(
     return () => {
       cancelAnimationFrame(raf);
       document.removeEventListener('keydown', onKeyDown, true);
+      const idx = activeTrapStack.lastIndexOf(container);
+      if (idx >= 0) activeTrapStack.splice(idx, 1);
+
       const back = restoreRef.current;
       restoreRef.current = null;
       if (back && document.contains(back)) {
         back.focus({ preventScroll: true });
+        return;
+      }
+      // If another modal remains active underneath, hand focus back to it
+      // rather than dropping out to the background scroller.
+      const nextTop = activeTrapStack[activeTrapStack.length - 1];
+      if (nextTop && document.contains(nextTop)) {
+        const target = focusableWithin(nextTop)[0] || nextTop;
+        target.focus({ preventScroll: true });
         return;
       }
       // The opener is often a list row that just re-rendered (read state changed)

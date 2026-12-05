@@ -1,3 +1,4 @@
+import { Fragment } from 'preact';
 import { memo } from '@ld-shared/utils/memo';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type {
@@ -9,27 +10,28 @@ import type {
 } from '@ld-shared/types/discourse';
 import {
   apiSendTimings,
-  fetchTopicDetail,
   fetchTopicSummary,
-  isAbortError,
   type LdTopicSummaryResult,
 } from '@ld-shared/services/discourse-api';
 import { useSiteCapabilities } from '@ld-shared/hooks/useSiteCapabilities';
+import { useTopicReader } from '@ld-shared/hooks/useTopicReader';
+import { parseSameSiteLink } from '@ld-shared/router/routes';
 import { getThemeRuntime } from '@ld-shared/theme/runtime';
-import { formatCompactCount, stripHtml } from '@ld-shared/utils/format';
+import { stripHtml } from '@ld-shared/utils/format';
+import { scrollFloorIntoView } from '@ld-shared/utils/post-stream';
 import { buildTopicMarkdown, downloadMarkdown } from '@ld-shared/utils/export-md';
 import { useFocusTrap } from '@ld-shared/hooks/useFocusTrap';
 import { QuotePopover } from '@ld-shared/ui/QuotePopover';
 import { TopicSheetHeader, InPostSearch } from './topic/TopicSheetHeader';
+import { TopicArticleHeader } from './topic/TopicArticleHeader';
 import { JumpBar } from './topic/JumpBar';
+import { PostGapDivider } from './topic/PostGapDivider';
 import { ReaderTail } from './topic/ReaderTail';
 import { ReaderState } from './topic/ReaderState';
 import { SolutionBox } from './topic/SolutionBox';
 import { usePostActions } from './topic/usePostActions';
-import { useReaderJump, useReaderPaging } from './topic/useReaderJump';
 import { TopicPostCard } from './TopicPostCard';
 import { ReplyDock, type ReplyTarget } from './ReplyDock';
-import { IconCheck } from './Icons';
 
 interface TopicSheetProps {
   topicId: number | null;
@@ -52,17 +54,6 @@ interface TopicSheetProps {
   onToast: (text: string, tone?: 'default' | 'success' | 'error' | 'warning') => void;
 }
 
-function isSameSiteHref(href: string): boolean {
-  if (href.startsWith('/') && !href.startsWith('//')) return true;
-  try {
-    const parsed = new URL(href, location.origin);
-    const configuredOrigin = new URL(getThemeRuntime().siteOrigin).origin;
-    return parsed.origin === location.origin || parsed.origin === configuredOrigin;
-  } catch {
-    return false;
-  }
-}
-
 export const TopicSheet = memo(function TopicSheet({
   topicId,
   initialPostNumber,
@@ -83,14 +74,6 @@ export const TopicSheet = memo(function TopicSheet({
   onTopicLoaded,
   onToast,
 }: TopicSheetProps) {
-  const [detail, setDetail] = useState<LdTopicDetail | null>(null);
-  const [posts, setPosts] = useState<LdPostItem[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  /** Bumped by the retry button to re-run the fetch effect. */
-  const [reloadSeq, setReloadSeq] = useState(0);
-  const reloadTopic = useCallback(() => setReloadSeq((n) => n + 1), []);
   const [onlyOp, setOnlyOp] = useState(false);
   const [showStickyTitle, setShowStickyTitle] = useState(false);
   const [highlightedFloor, setHighlightedFloor] = useState<number | null>(null);
@@ -116,12 +99,16 @@ export const TopicSheet = memo(function TopicSheet({
   const bodyRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
   const scrollRafRef = useRef<number | null>(null);
+  const prevScrollTopRef = useRef(0);
   const postNodesRef = useRef<HTMLElement[]>([]);
   const stickyTitleRef = useRef(false);
   const activeFloorRef = useRef(1);
   const sentTimingsRef = useRef<Set<number>>(new Set());
   const proseTextCacheRef = useRef(new Map<number, { cooked: string; text: string }>());
   const timeoutsRef = useRef<number[]>([]);
+  const jumpedInitialRef = useRef('');
+  const initialPostRef = useRef(initialPostNumber);
+  initialPostRef.current = initialPostNumber;
 
   const later = useCallback((ms: number, fn: () => void) => {
     const id = window.setTimeout(() => {
@@ -139,6 +126,62 @@ export const TopicSheet = memo(function TopicSheet({
     },
     []
   );
+
+  const handleReaderLoaded = useCallback(
+    (d: LdTopicDetail) => {
+      onTopicLoaded(d);
+      const targetFloor = initialPostRef.current;
+      const firstFloor = d.posts[0]?.post_number || 1;
+      const landing = targetFloor && targetFloor > 1 ? targetFloor : firstFloor;
+      activeFloorRef.current = landing;
+      setActiveFloor(landing);
+      if (targetFloor && targetFloor > 1) {
+        jumpedInitialRef.current = `${d.id}:${targetFloor}`;
+        setHighlightedFloor(targetFloor);
+        later(120, () => {
+          const el = bodyRef.current?.querySelector<HTMLElement>(
+            `[data-post-number="${targetFloor}"]`
+          );
+          scrollFloorIntoView(scrollRef.current, el);
+        });
+        later(2800, () => {
+          setHighlightedFloor((cur) => (cur === targetFloor ? null : cur));
+        });
+      } else if (scrollRef.current) {
+        scrollRef.current.scrollTop = 0;
+      }
+    },
+    [onTopicLoaded, later]
+  );
+
+  const reader = useTopicReader({
+    topicId,
+    initialPostNumber,
+    onError: onToast,
+    onLoaded: handleReaderLoaded,
+  });
+  const readerRef = useRef(reader);
+  readerRef.current = reader;
+
+  const {
+    detail,
+    posts,
+    loading,
+    loadingMore,
+    error,
+    trailingCount,
+    skippedCount,
+    totalUnloadedCount,
+    leadingGap,
+    gapsBeforePostId,
+    lastLoadedFloor,
+    exhausted: pagingExhausted,
+    autoLoadPaused,
+    reload: reloadTopic,
+    setDetail,
+    setPosts,
+    trimEarlierPosts,
+  } = reader;
 
   const { capabilities } = useSiteCapabilities();
 
@@ -165,7 +208,7 @@ export const TopicSheet = memo(function TopicSheet({
         };
       });
     },
-    [user?.username, user?.name]
+    [setDetail, user?.username, user?.name]
   );
 
   const actions = usePostActions({
@@ -178,26 +221,11 @@ export const TopicSheet = memo(function TopicSheet({
   });
   const { resetPostActions, closePopovers, hasOpenPopover } = actions;
 
-  // Fetch topic when topicId changes
+  // Reset sheet UI state whenever switching topics or closing the sheet
   useEffect(() => {
-    if (!topicId) {
-      setDetail(null);
-      setPosts([]);
-      setError(null);
-      setHighlightedFloor(null);
-      setActiveFloor(1);
-      activeFloorRef.current = 1;
-      resetPostActions();
-      return;
-    }
-
-    const ctrl = new AbortController();
     timeoutsRef.current.forEach((id) => window.clearTimeout(id));
     timeoutsRef.current = [];
-    setDetail(null);
-    setPosts([]);
-    setLoading(true);
-    setError(null);
+    jumpedInitialRef.current = '';
     setOnlyOp(false);
     setSearchOpen(false);
     setSearchTerm('');
@@ -206,48 +234,19 @@ export const TopicSheet = memo(function TopicSheet({
     setSummaryData(null);
     setSummaryLoading(false);
     setHighlightedFloor(null);
-    setActiveFloor(initialPostNumber && initialPostNumber > 1 ? initialPostNumber : 1);
-    activeFloorRef.current = initialPostNumber && initialPostNumber > 1 ? initialPostNumber : 1;
+    const initialActive =
+      topicId && initialPostRef.current && initialPostRef.current > 1 ? initialPostRef.current : 1;
+    setActiveFloor(initialActive);
+    activeFloorRef.current = initialActive;
     resetPostActions();
     setShowStickyTitle(false);
     stickyTitleRef.current = false;
+    prevScrollTopRef.current = 0;
     sentTimingsRef.current.clear();
     if (progressRef.current) {
       progressRef.current.style.transform = 'scaleX(0)';
     }
-
-    void fetchTopicDetail(topicId, { postNumber: initialPostNumber, signal: ctrl.signal })
-      .then((d) => {
-        setDetail(d);
-        setPosts(d.posts);
-        onTopicLoaded(d);
-        const firstFloor = d.posts[0]?.post_number || 1;
-        const landing = initialPostNumber && initialPostNumber > 1 ? initialPostNumber : firstFloor;
-        activeFloorRef.current = landing;
-        setActiveFloor(landing);
-        if (initialPostNumber && initialPostNumber > 1) {
-          setHighlightedFloor(initialPostNumber);
-          later(120, () => {
-            const el = bodyRef.current?.querySelector(`[data-post-number="${initialPostNumber}"]`);
-            el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          });
-          later(2800, () => {
-            setHighlightedFloor((cur) => (cur === initialPostNumber ? null : cur));
-          });
-        } else if (scrollRef.current) {
-          scrollRef.current.scrollTop = 0;
-        }
-      })
-      .catch((err) => {
-        if (isAbortError(err)) return;
-        setError(err instanceof Error ? err.message : '加载话题失败');
-      })
-      .finally(() => {
-        if (!ctrl.signal.aborted) setLoading(false);
-      });
-
-    return () => ctrl.abort();
-  }, [topicId, initialPostNumber, onTopicLoaded, later, reloadSeq, resetPostActions]);
+  }, [topicId, resetPostActions]);
 
   // Cancel any pending rAF on unmount
   useEffect(() => {
@@ -335,10 +334,8 @@ export const TopicSheet = memo(function TopicSheet({
     return () => window.removeEventListener('keydown', onKey, true);
   }, [topicId, closePopovers, onToast, later]);
 
-  const opUsername = useMemo(
-    () => posts.find((p) => p.post_number === 1)?.username || posts[0]?.username || '',
-    [posts]
-  );
+  const opPost = useMemo(() => posts.find((p) => p.post_number === 1), [posts]);
+  const opUsername = opPost?.username || '';
 
   const plainTextMap = useMemo(() => {
     const cache = proseTextCacheRef.current;
@@ -388,25 +385,10 @@ export const TopicSheet = memo(function TopicSheet({
       : [];
   }, [visiblePosts]);
 
-  const unloadedIds = useMemo(() => {
-    if (!detail) return [];
-    const loadedSet = new Set(posts.map((p) => p.id));
-    return detail.stream.filter((id) => !loadedSet.has(id));
-  }, [detail, posts]);
-
   const suppressAutoLoadUntilRef = useRef(0);
   const autoLoadRef = useRef<(() => void) | null>(null);
   const autoLoadLatchRef = useRef(false);
   const lastAutoLoadAtRef = useRef(0);
-
-  const { loadNextPage, exhausted: pagingExhausted } = useReaderPaging({
-    detail,
-    unloadedIds,
-    loadingMore,
-    setPosts,
-    setLoadingMore,
-    onToast,
-  });
 
   const handleSetHighlightedFloor = useCallback((floor: number | null) => {
     setHighlightedFloor(floor);
@@ -416,29 +398,92 @@ export const TopicSheet = memo(function TopicSheet({
     }
   }, []);
 
-  const { jumpToFloor, jumpToTop, jumpToBottom } = useReaderJump({
-    detail,
-    posts,
-    loadingMore,
-    bodyRef,
-    scrollRef,
-    setPosts,
-    setLoadingMore,
-    setHighlightedFloor: handleSetHighlightedFloor,
-    suppressAutoLoadUntilRef,
-    later,
-    onToast,
-  });
+  const jumpToFloor = useCallback(
+    async (floorNum: number) => {
+      const currentDetail = detailRef.current;
+      if (!currentDetail || floorNum < 1) return;
+      const existing = bodyRef.current?.querySelector<HTMLElement>(
+        `[data-post-number="${floorNum}"]`
+      );
+      if (existing) {
+        handleSetHighlightedFloor(floorNum);
+        suppressAutoLoadUntilRef.current = Date.now() + 1600;
+        scrollFloorIntoView(scrollRef.current, existing);
+        return;
+      }
+      suppressAutoLoadUntilRef.current = Date.now() + 2400;
+      const reqTopicId = currentDetail.id;
+      const hit = await readerRef.current.jumpToFloor(floorNum);
+      if (!hit || detailRef.current?.id !== reqTopicId) return;
+      handleSetHighlightedFloor(hit.post_number);
+      later(120, () => {
+        if (detailRef.current?.id !== reqTopicId) return;
+        const el = bodyRef.current?.querySelector<HTMLElement>(
+          `[data-post-number="${hit.post_number}"]`
+        );
+        scrollFloorIntoView(scrollRef.current, el);
+      });
+    },
+    [handleSetHighlightedFloor, later]
+  );
+
+  const jumpToTop = useCallback(async () => {
+    if (!detailRef.current) return;
+    suppressAutoLoadUntilRef.current = Date.now() + 1200;
+    const hasFirst = postsRef.current.some((p) => p.post_number === 1);
+    if (hasFirst && scrollRef.current) {
+      handleSetHighlightedFloor(null);
+      scrollRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    await jumpToFloor(1);
+  }, [jumpToFloor, handleSetHighlightedFloor]);
+
+  const jumpToBottom = useCallback(async () => {
+    const currentDetail = detailRef.current;
+    if (!currentDetail) return;
+    suppressAutoLoadUntilRef.current = Date.now() + 2400;
+    const reqTopicId = currentDetail.id;
+    const landed = await readerRef.current.loadTail();
+    if (landed === null || detailRef.current?.id !== reqTopicId) return;
+    handleSetHighlightedFloor(landed);
+    suppressAutoLoadUntilRef.current = Date.now() + 2200;
+    const existing = bodyRef.current?.querySelector<HTMLElement>(
+      `[data-post-number="${landed}"]`
+    );
+    if (existing) {
+      scrollFloorIntoView(scrollRef.current, existing);
+    } else {
+      later(120, () => {
+        if (detailRef.current?.id !== reqTopicId) return;
+        const el = bodyRef.current?.querySelector<HTMLElement>(
+          `[data-post-number="${landed}"]`
+        );
+        scrollFloorIntoView(scrollRef.current, el);
+      });
+    }
+  }, [handleSetHighlightedFloor, later]);
+
+  // If caller navigates to a different floor within the already-open topic, jump smoothly.
+  useEffect(() => {
+    if (!detail || !initialPostNumber || initialPostNumber <= 1) return;
+    const key = `${detail.id}:${initialPostNumber}`;
+    if (jumpedInitialRef.current === key) return;
+    jumpedInitialRef.current = key;
+    void jumpToFloor(initialPostNumber);
+  }, [detail, initialPostNumber, jumpToFloor]);
+
+  const isFiltered = onlyOp || searchTerm.trim().length > 0;
 
   autoLoadRef.current = () => {
     if (Date.now() < suppressAutoLoadUntilRef.current) return;
-    if (pagingExhausted) return;
-    if (unloadedIds.length === 0 || loadingMore) return;
+    if (pagingExhausted || autoLoadPaused || isFiltered) return;
+    if (trailingCount === 0 || loadingMore) return;
     if (autoLoadLatchRef.current) return;
     if (Date.now() - lastAutoLoadAtRef.current < 600) return;
     autoLoadLatchRef.current = true;
     lastAutoLoadAtRef.current = Date.now();
-    void loadNextPage().finally(() => {
+    void readerRef.current.loadMore().finally(() => {
       autoLoadLatchRef.current = false;
     });
   };
@@ -474,14 +519,9 @@ export const TopicSheet = memo(function TopicSheet({
   }, [detail, summaryOpen, summaryData, summaryLoading, onToast]);
 
   const handleTrimEarlierPosts = useCallback(() => {
-    setPosts((prev) => {
-      if (prev.length <= 50) return prev;
-      const op = prev.find((p) => p.post_number === 1);
-      const tail = prev.slice(-40);
-      return op && !tail.some((p) => p.id === op.id) ? [op, ...tail] : tail;
-    });
+    trimEarlierPosts(40);
     onToast('已收起早期楼层以释放内存', 'default');
-  }, [onToast]);
+  }, [trimEarlierPosts, onToast]);
 
   const detailIdRef = useRef<number | null>(null);
   detailIdRef.current = detail?.id ?? null;
@@ -520,8 +560,10 @@ export const TopicSheet = memo(function TopicSheet({
       setHighlightedFloor(created.post_number);
       onToast(`已回复至 #${created.post_number}`, 'success');
       later(100, () => {
-        const el = bodyRef.current?.querySelector(`[data-post-number="${created.post_number}"]`);
-        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const el = bodyRef.current?.querySelector<HTMLElement>(
+          `[data-post-number="${created.post_number}"]`
+        );
+        scrollFloorIntoView(scrollRef.current, el);
       });
       later(2600, () => {
         setHighlightedFloor((cur) => (cur === created.post_number ? null : cur));
@@ -570,25 +612,19 @@ export const TopicSheet = memo(function TopicSheet({
         collectGalleryImages(link.href);
         return;
       }
-      if (!isSameSiteHref(href)) return;
-      const topicMatch = /^(?:https?:\/\/[^/]+)?\/t\/(?:[^/]+\/)?(\d+)(?:\/(\d+))?/i.exec(href);
-      if (topicMatch) {
-        e.preventDefault();
-        const targetTopicId = parseInt(topicMatch[1], 10);
-        const targetFloor = topicMatch[2] ? parseInt(topicMatch[2], 10) : undefined;
+      const resolved = parseSameSiteLink(href, getThemeRuntime().siteOrigin);
+      if (!resolved) return;
+      e.preventDefault();
+      if (resolved.kind === 'topic') {
         // Same-topic floor link (e.g. inside solution box or quote): jump smoothly without reloading the whole sheet.
-        if (targetTopicId === detailRef.current?.id && targetFloor) {
-          void jumpToFloor(targetFloor);
+        if (resolved.topicId === detailRef.current?.id && resolved.postNumber) {
+          void jumpToFloor(resolved.postNumber);
           return;
         }
-        onOpenTopic(targetTopicId, targetFloor);
+        onOpenTopic(resolved.topicId, resolved.postNumber);
         return;
       }
-      const userMatch = /^(?:https?:\/\/[^/]+)?\/u\/([^/?#]+)$/i.exec(href);
-      if (userMatch) {
-        e.preventDefault();
-        onOpenProfile(decodeURIComponent(userMatch[1]));
-      }
+      onOpenProfile(resolved.username);
     },
     [collectGalleryImages, jumpToFloor, onOpenTopic, onOpenProfile]
   );
@@ -636,8 +672,11 @@ export const TopicSheet = memo(function TopicSheet({
         }
       }
 
+      const movedDown = el.scrollTop >= prevScrollTopRef.current;
+      prevScrollTopRef.current = el.scrollTop;
+
       const nearBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 320;
-      if (nearBottom) autoLoadRef.current?.();
+      if (movedDown && nearBottom) autoLoadRef.current?.();
     });
   }, []);
 
@@ -650,17 +689,31 @@ export const TopicSheet = memo(function TopicSheet({
     setSearchOpen(false);
     setSearchTerm('');
   }, []);
+  const handleToggleSummaryClick = useCallback(() => {
+    void handleToggleSummary();
+  }, [handleToggleSummary]);
+  const handleCloseSummary = useCallback(() => setSummaryOpen(false), []);
   const handleClearReplyTarget = useCallback(() => setReplyTarget(null), []);
   const handleJumpToTop = useCallback(() => void jumpToTop(), [jumpToTop]);
   const handleJumpToFloor = useCallback((floor: number) => void jumpToFloor(floor), [jumpToFloor]);
   const handleJumpToBottom = useCallback(() => void jumpToBottom(), [jumpToBottom]);
-  const handleLoadNextPage = useCallback(() => void loadNextPage(), [loadNextPage]);
+  const handleLoadNextPage = useCallback(() => void readerRef.current.loadMore({ manual: true }), []);
+  const handleExpandGap = useCallback(async (ids: readonly number[], edge: 'start' | 'end') => {
+    const scroller = scrollRef.current;
+    const prevHeight = edge === 'end' && scroller ? scroller.scrollHeight : 0;
+    const loaded = await readerRef.current.loadGap(ids, edge);
+    if (loaded > 0 && edge === 'end' && scroller && prevHeight > 0) {
+      requestAnimationFrame(() => {
+        const delta = scroller.scrollHeight - prevHeight;
+        if (delta > 0) scroller.scrollTop += delta;
+      });
+    }
+  }, []);
 
   const panelRef = useFocusTrap<HTMLDivElement>(Boolean(topicId), {
     initialFocus: '.ld-apple-icon-btn',
   });
 
-  const opPost = posts.find((p) => p.post_number === 1) || posts[0];
   const hasOpInVisible = visiblePosts.some((p) => p.post_number === 1);
   const acceptedAnswers = useMemo(() => {
     const list = detail?.accepted_answers || [];
@@ -766,117 +819,20 @@ export const TopicSheet = memo(function TopicSheet({
 
             {detail && (
               <>
-                <h1 class="ld-apple-article-title" data-ld-part="article-title">{detail.title}</h1>
-                <div class="ld-apple-article-tags">
-                  {category && (
-                    <button
-                      type="button"
-                      class="ld-apple-cat-pill"
-                      onClick={() => {
-                        onClose();
-                        onSelectCategory(category.id);
-                      }}
-                    >
-                      <span class="ld-apple-cat-dot" style={{ backgroundColor: `#${category.color}` }} />
-                      {category.name}
-                    </button>
-                  )}
-                  {detail.tags.map((t) => (
-                    <button
-                      key={t.slug}
-                      type="button"
-                      class="ld-apple-tag-pill"
-                      onClick={() => {
-                        onClose();
-                        onSelectTag(t.slug);
-                      }}
-                    >
-                      #{t.name}
-                    </button>
-                  ))}
-                  {acceptedAnswers.length > 0 && (
-                    <button
-                      type="button"
-                      class="ld-apple-micro-badge is-solved"
-                      style={{ height: '24px', padding: '0 8px', fontSize: '11.5px', cursor: 'pointer' }}
-                      onClick={() => handleJumpToFloor(acceptedAnswers[0].post_number)}
-                      title={`跳转到解决方案 #${acceptedAnswers[0].post_number}`}
-                    >
-                      <IconCheck size={11} />
-                      已解决 · #{acceptedAnswers[0].post_number}
-                    </button>
-                  )}
-                  {(detail.has_summary || detail.posts_count >= 15) && (
-                    <button
-                      type="button"
-                      class={`ld-apple-chip-btn ${summaryOpen ? 'is-active' : ''}`}
-                      style={{ height: '24px', fontSize: '11.5px', padding: '0 8px' }}
-                      onClick={() => void handleToggleSummary()}
-                    >
-                      ✨ {detail.summarizable ? 'AI 摘要' : '精华摘要'}
-                    </button>
-                  )}
-                  <span
-                    class="ld-apple-num"
-                    style={{ fontSize: '12px', color: 'var(--ld-text-tertiary)', marginLeft: 'auto' }}
-                  >
-                    {formatCompactCount(detail.views)} 浏览 · {detail.posts_count} 楼 · {detail.like_count} 赞
-                  </span>
-                </div>
-
-                {summaryOpen && (
-                  <div
-                    style={{
-                      marginBottom: '16px',
-                      padding: '12px 14px',
-                      borderRadius: '12px',
-                      background: 'var(--ld-bg-elevated)',
-                      border: '0.5px solid var(--ld-border-hairline)',
-                      fontSize: '13px',
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                      <strong>✨ {summaryData?.mode === 'ai' ? 'AI 话题总结' : '话题高赞精华楼层'}</strong>
-                      <button type="button" class="ld-apple-chip-btn" style={{ height: '22px', fontSize: '11px' }} onClick={() => setSummaryOpen(false)}>
-                        收起
-                      </button>
-                    </div>
-                    {summaryLoading ? (
-                      <div style={{ color: 'var(--ld-text-secondary)' }}>正在提取话题精华…</div>
-                    ) : summaryData?.mode === 'ai' && summaryData.text ? (
-                      <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.65 }}>{summaryData.text}</div>
-                    ) : summaryData?.posts && summaryData.posts.length > 0 ? (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                        {summaryData.posts.slice(0, 8).map((sp) => (
-                          <button
-                            key={sp.id}
-                            type="button"
-                            style={{
-                              textAlign: 'left',
-                              padding: '7px 10px',
-                              borderRadius: '8px',
-                              background: 'var(--ld-bg-surface)',
-                              display: 'flex',
-                              gap: '8px',
-                              alignItems: 'baseline',
-                            }}
-                            onClick={() => void jumpToFloor(sp.post_number)}
-                          >
-                            <span class="ld-apple-num" style={{ color: 'var(--ld-accent-ink)', fontWeight: 600, flexShrink: 0 }}>
-                              #{sp.post_number}
-                            </span>
-                            <span style={{ fontWeight: 600, flexShrink: 0 }}>@{sp.username}</span>
-                            <span style={{ color: 'var(--ld-text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              {stripHtml(sp.cooked).slice(0, 100)}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    ) : (
-                      <div style={{ color: 'var(--ld-text-secondary)' }}>暂无可提取的摘要内容</div>
-                    )}
-                  </div>
-                )}
+                <TopicArticleHeader
+                  detail={detail}
+                  category={category}
+                  acceptedAnswers={acceptedAnswers}
+                  summaryOpen={summaryOpen}
+                  summaryLoading={summaryLoading}
+                  summaryData={summaryData}
+                  onClose={onClose}
+                  onSelectCategory={onSelectCategory}
+                  onSelectTag={onSelectTag}
+                  onJumpToFloor={handleJumpToFloor}
+                  onToggleSummary={handleToggleSummaryClick}
+                  onCloseSummary={handleCloseSummary}
+                />
 
                 {posts.length > 100 && (
                   <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px' }}>
@@ -899,50 +855,75 @@ export const TopicSheet = memo(function TopicSheet({
                   />
                 )}
 
-                {visiblePosts.map((post) => (
-                  <TopicPostCard
-                    key={post.id}
-                    post={post}
-                    isOp={post.post_number === 1}
-                    isOpAuthor={post.username === opUsername}
-                    isSolution={Boolean(post.accepted_answer || acceptedFloors.has(post.post_number))}
-                    acceptedAnswers={post.post_number === 1 ? acceptedAnswers : undefined}
-                    isHighlighted={highlightedFloor === post.post_number}
-                    isEditing={actions.editingPostId === post.id}
-                    editingRaw={actions.editingPostId === post.id ? actions.editingRaw : ''}
-                    savingEdit={actions.editingPostId === post.id && actions.savingEdit}
-                    isPickerOpen={actions.pickerPostId === post.id}
-                    isBoostOpen={actions.boostPostId === post.id}
-                    isReacting={actions.reactingIds.has(post.id)}
-                    isBoosting={actions.boostingIds.has(post.id)}
-                    canReply={canReplyTopic}
-                    topicArchived={detail.archived}
-                    autoFoldLongCode={settings.autoFoldLongCode}
-                    user={user}
-                    capabilities={capabilities}
-                    onOpenProfile={onOpenProfile}
-                    onJumpToFloor={jumpToFloor}
-                    onToggleReaction={actions.handleToggleReaction}
-                    onTogglePicker={actions.handleTogglePicker}
-                    onToggleBoost={actions.handleToggleBoost}
-                    onCreateBoost={actions.handleCreateBoost}
-                    onDeleteBoost={actions.handleDeleteBoost}
-                    onToggleBookmark={actions.handleToggleBookmark}
-                    onToggleSolution={actions.handleToggleSolution}
-                    onStartEdit={actions.handleStartEdit}
-                    onChangeEditingRaw={actions.handleChangeEditingRaw}
-                    onCancelEdit={actions.handleCancelEdit}
-                    onSaveEdit={actions.handleSaveEdit}
-                    onReplyToPost={handleReplyToPost}
-                    onToast={onToast}
+                {!isFiltered && leadingGap && (
+                  <PostGapDivider
+                    prefix="ld-apple"
+                    gap={leadingGap}
+                    busy={loadingMore}
+                    onExpand={handleExpandGap}
+                    onJumpToTop={handleJumpToTop}
                   />
-                ))}
+                )}
+
+                {visiblePosts.map((post) => {
+                  const gapBefore = !isFiltered ? gapsBeforePostId.get(post.id) : undefined;
+                  return (
+                    <Fragment key={post.id}>
+                      {gapBefore && (
+                        <PostGapDivider
+                          prefix="ld-apple"
+                          gap={gapBefore}
+                          busy={loadingMore}
+                          onExpand={handleExpandGap}
+                        />
+                      )}
+                      <TopicPostCard
+                        post={post}
+                        isOp={post.post_number === 1}
+                        isOpAuthor={Boolean(opUsername && post.username === opUsername)}
+                        isSolution={Boolean(post.accepted_answer || acceptedFloors.has(post.post_number))}
+                        acceptedAnswers={post.post_number === 1 ? acceptedAnswers : undefined}
+                        isHighlighted={highlightedFloor === post.post_number}
+                        isEditing={actions.editingPostId === post.id}
+                        editingRaw={actions.editingPostId === post.id ? actions.editingRaw : ''}
+                        savingEdit={actions.editingPostId === post.id && actions.savingEdit}
+                        isPickerOpen={actions.pickerPostId === post.id}
+                        isBoostOpen={actions.boostPostId === post.id}
+                        isReacting={actions.reactingIds.has(post.id)}
+                        isBoosting={actions.boostingIds.has(post.id)}
+                        canReply={canReplyTopic}
+                        topicArchived={detail.archived}
+                        autoFoldLongCode={settings.autoFoldLongCode}
+                        user={user}
+                        capabilities={capabilities}
+                        onOpenProfile={onOpenProfile}
+                        onJumpToFloor={jumpToFloor}
+                        onToggleReaction={actions.handleToggleReaction}
+                        onTogglePicker={actions.handleTogglePicker}
+                        onToggleBoost={actions.handleToggleBoost}
+                        onCreateBoost={actions.handleCreateBoost}
+                        onDeleteBoost={actions.handleDeleteBoost}
+                        onToggleBookmark={actions.handleToggleBookmark}
+                        onToggleSolution={actions.handleToggleSolution}
+                        onStartEdit={actions.handleStartEdit}
+                        onChangeEditingRaw={actions.handleChangeEditingRaw}
+                        onCancelEdit={actions.handleCancelEdit}
+                        onSaveEdit={actions.handleSaveEdit}
+                        onReplyToPost={handleReplyToPost}
+                        onToast={onToast}
+                      />
+                    </Fragment>
+                  );
+                })}
 
                 <ReaderTail
                   prefix="ld-apple"
-                  gapCount={unloadedIds.length}
+                  trailingCount={trailingCount}
+                  skippedCount={skippedCount}
+                  lastLoadedFloor={lastLoadedFloor}
                   busy={loadingMore}
                   exhausted={pagingExhausted}
+                  autoLoadPaused={autoLoadPaused}
                   onLoadMore={handleLoadNextPage}
                   onJumpToBottom={handleJumpToBottom}
                 />
@@ -959,7 +940,7 @@ export const TopicSheet = memo(function TopicSheet({
             currentFloor={activeFloor}
             loadedCount={posts.length}
             totalCount={detail.stream.length || detail.posts_count}
-            gapCount={unloadedIds.length}
+            gapCount={totalUnloadedCount}
             maxFloor={detail.highest_post_number || detail.posts_count}
             busy={loadingMore}
             hasReplyDock={canReplyTopic}

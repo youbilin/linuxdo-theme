@@ -345,6 +345,20 @@
 
 #{{MOUNT_ID}} .{{CLASS_PREFIX}}-reader-tail { display: flex; gap: 8px; justify-content: center; padding: 20px 0 8px; }
 #{{MOUNT_ID}} .{{CLASS_PREFIX}}-reader-end { margin: 20px 0 0; text-align: center; font-size: 12.5px; color: var(--{{CLASS_PREFIX}}-text-dim); }
+#{{MOUNT_ID}} .{{CLASS_PREFIX}}-gap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: 14px 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--{{CLASS_PREFIX}}-surface-alt);
+  font-size: 12px;
+  color: var(--{{CLASS_PREFIX}}-text-dim);
+}
+#{{MOUNT_ID}} .{{CLASS_PREFIX}}-gap .{{CLASS_PREFIX}}-btn { height: 24px; padding: 0 10px; font-size: 12px; }
 
 #{{MOUNT_ID}} .{{CLASS_PREFIX}}-post {
   padding: 16px 0;

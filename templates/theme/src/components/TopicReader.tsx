@@ -1,3 +1,4 @@
+import { Fragment } from 'preact';
 import { memo } from '@ld-shared/utils/memo';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import type {
@@ -12,9 +13,11 @@ import { apiCreateReply } from '@ld-shared/services/discourse-api';
 import { buildTopicUrl } from '@ld-shared/router/routes';
 import { useFocusTrap } from '@ld-shared/hooks/useFocusTrap';
 import { useTopicReader } from '@ld-shared/hooks/useTopicReader';
+import { insertTextAtCursor } from '@ld-shared/theme/dom';
 import { getThemeRuntime } from '@ld-shared/theme/runtime';
 import { EmojiBar } from '@ld-shared/ui/EmojiBar';
 import { QuotePopover } from '@ld-shared/ui/QuotePopover';
+import { scrollFloorIntoView, type PostStreamGap } from '@ld-shared/utils/post-stream';
 import { enhanceDiscourseProse } from '@ld-shared/utils/rich-render';
 import { ReactionBar } from './ReactionBar';
 
@@ -165,19 +168,43 @@ export const TopicReader = memo(function TopicReader({
 
   const reader = useTopicReader({
     topicId,
+    initialPostNumber: initialFloor,
     onError: handleError,
     onLoaded,
   });
   const readerRef = useRef(reader);
   readerRef.current = reader;
 
-  const { detail, posts, loading, loadingMore, error, unloadedCount, atEnd, exhausted } = reader;
+  const {
+    detail,
+    posts,
+    loading,
+    loadingMore,
+    error,
+    trailingCount,
+    skippedCount,
+    leadingGap,
+    gapsBeforePostId,
+    atEnd,
+    exhausted,
+    autoLoadPaused,
+  } = reader;
 
   const scrollToFloor = useCallback((floor: number) => {
     const el = bodyRef.current?.querySelector<HTMLElement>(`[data-post-number="${floor}"]`);
-    if (!el) return false;
-    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    return true;
+    return scrollFloorIntoView(bodyRef.current, el);
+  }, []);
+
+  const expandGap = useCallback(async (gap: PostStreamGap, edge: 'start' | 'end') => {
+    const scroller = bodyRef.current;
+    const prevHeight = edge === 'end' && scroller ? scroller.scrollHeight : 0;
+    const loaded = await readerRef.current.loadGap(gap.ids, edge);
+    if (loaded > 0 && edge === 'end' && scroller && prevHeight > 0) {
+      requestAnimationFrame(() => {
+        const delta = scroller.scrollHeight - prevHeight;
+        if (delta > 0) scroller.scrollTop += delta;
+      });
+    }
   }, []);
 
   const jumpToFloor = useCallback(
@@ -210,13 +237,9 @@ export const TopicReader = memo(function TopicReader({
     if (!detail) return;
     suppressAutoLoadUntilRef.current = Date.now() + 2400;
     const alreadyLoaded = posts.length > 0 ? posts[posts.length - 1].post_number : 0;
-    const lastFloor = Math.max(detail.highest_post_number || detail.posts_count, alreadyLoaded);
-    if (atEnd || posts.some((p) => p.post_number === lastFloor)) {
-      const target = posts.some((p) => p.post_number === lastFloor) ? lastFloor : alreadyLoaded;
-      if (target > 0) {
-        setHighlighted(target);
-        scrollToFloor(target);
-      }
+    if (atEnd && alreadyLoaded > 0) {
+      setHighlighted(alreadyLoaded);
+      scrollToFloor(alreadyLoaded);
       return;
     }
     const floor = await readerRef.current.loadTail();
@@ -231,11 +254,12 @@ export const TopicReader = memo(function TopicReader({
     enhanceDiscourseProse(body, { autoFoldLongCode, onToast });
   }, [posts, autoFoldLongCode, onToast]);
 
-  // Passive scroll listener for progress line + automatic pagination near bottom.
+  // Passive scroll listener for progress line + automatic trailing pagination near bottom.
   useEffect(() => {
     const body = bodyRef.current;
     if (!body || !topicId) return;
     let frame = 0;
+    let prevTop = 0;
     const onScroll = () => {
       if (frame) return;
       frame = requestAnimationFrame(() => {
@@ -244,9 +268,18 @@ export const TopicReader = memo(function TopicReader({
           const max = Math.max(1, body.scrollHeight - body.clientHeight);
           progressRef.current.style.transform = `scaleX(${Math.min(1, body.scrollTop / max)})`;
         }
-        if (Date.now() < suppressAutoLoadUntilRef.current) return;
+        const movedDown = body.scrollTop >= prevTop;
+        prevTop = body.scrollTop;
+        if (!movedDown || Date.now() < suppressAutoLoadUntilRef.current) return;
         const current = readerRef.current;
-        if (current.loadingMore || current.exhausted || current.unloadedCount <= 0) return;
+        if (
+          current.loadingMore ||
+          current.exhausted ||
+          current.autoLoadPaused ||
+          current.trailingCount <= 0
+        ) {
+          return;
+        }
         const nearBottom = body.scrollTop + body.clientHeight >= body.scrollHeight - 280;
         if (nearBottom) void current.loadMore();
       });
@@ -364,15 +397,19 @@ export const TopicReader = memo(function TopicReader({
         <div class={`${prefix}-reader-nav`} data-ld-part="jump-bar" role="group" aria-label="话题导航">
           <span class={`${prefix}-reader-progress`} data-ld-part="jump-progress">
             {posts.length} / {detail.stream.length || totalFloors} 楼
-            {unloadedCount > 0 && !exhausted && ` · 还有 ${unloadedCount} 未加载`}
+            {trailingCount > 0 && !exhausted
+              ? ` · 后续 ${trailingCount} 未加载`
+              : skippedCount > 0
+                ? ` · 已跳过 ${skippedCount} 楼`
+                : ''}
           </span>
           <div class={`${prefix}-reader-nav-actions`}>
-            {unloadedCount > 0 && !exhausted && (
+            {trailingCount > 0 && !exhausted && (
               <button
                 type="button"
                 class={`${prefix}-btn`}
                 disabled={loadingMore}
-                onClick={() => void reader.loadMore()}
+                onClick={() => void reader.loadMore({ manual: true })}
               >
                 {loadingMore ? '加载中…' : '加载更多'}
               </button>
@@ -467,31 +504,95 @@ export const TopicReader = memo(function TopicReader({
                 ))}
               </div>
             )}
-            {posts.map((post) => (
-              <ReaderPostRow
-                key={post.id}
-                prefix={prefix}
-                post={post}
-                isHighlighted={highlighted === post.post_number}
-                isSolution={Boolean(post.accepted_answer || solvedFloors.has(post.post_number))}
-                opSolutions={post.post_number === 1 ? opSolutions : undefined}
-                showReactions={showReactions}
-                capabilities={capabilities}
-                onJumpToFloor={jumpToFloor}
-                onPatch={reader.patchPost}
-                onToast={onToast}
-              />
-            ))}
-
-            {unloadedCount > 0 && !exhausted && (
-              <div class={`${prefix}-reader-tail`}>
+            {leadingGap && (
+              <div class={`${prefix}-gap`} data-ld-part="post-gap">
+                <span>前面已省略 {leadingGap.ids.length} 楼</span>
                 <button
                   type="button"
                   class={`${prefix}-btn`}
                   disabled={loadingMore}
-                  onClick={() => void reader.loadMore()}
+                  onClick={() => void expandGap(leadingGap, 'end')}
                 >
-                  {loadingMore ? '加载中…' : `加载后续（还剩 ${unloadedCount} 楼）`}
+                  {loadingMore ? '加载中…' : `加载上文 ${Math.min(20, leadingGap.ids.length)} 楼`}
+                </button>
+                <button
+                  type="button"
+                  class={`${prefix}-btn`}
+                  disabled={loadingMore}
+                  onClick={() => void jumpToFloor(1)}
+                >
+                  回到 #1
+                </button>
+              </div>
+            )}
+
+            {posts.map((post) => {
+              const gapBefore = gapsBeforePostId.get(post.id);
+              return (
+                <Fragment key={post.id}>
+                  {gapBefore && (
+                    <div class={`${prefix}-gap`} data-ld-part="post-gap">
+                      <span>已跳过 {gapBefore.ids.length} 楼</span>
+                      {gapBefore.ids.length <= 20 ? (
+                        <button
+                          type="button"
+                          class={`${prefix}-btn`}
+                          disabled={loadingMore}
+                          onClick={() => void expandGap(gapBefore, 'start')}
+                        >
+                          展开 {gapBefore.ids.length} 楼
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            class={`${prefix}-btn`}
+                            disabled={loadingMore}
+                            onClick={() => void expandGap(gapBefore, 'start')}
+                          >
+                            向下 20 楼
+                          </button>
+                          <button
+                            type="button"
+                            class={`${prefix}-btn`}
+                            disabled={loadingMore}
+                            onClick={() => void expandGap(gapBefore, 'end')}
+                          >
+                            向上 20 楼
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
+                  <ReaderPostRow
+                    prefix={prefix}
+                    post={post}
+                    isHighlighted={highlighted === post.post_number}
+                    isSolution={Boolean(post.accepted_answer || solvedFloors.has(post.post_number))}
+                    opSolutions={post.post_number === 1 ? opSolutions : undefined}
+                    showReactions={showReactions}
+                    capabilities={capabilities}
+                    onJumpToFloor={jumpToFloor}
+                    onPatch={reader.patchPost}
+                    onToast={onToast}
+                  />
+                </Fragment>
+              );
+            })}
+
+            {trailingCount > 0 && !exhausted && (
+              <div class={`${prefix}-reader-tail`} data-ld-part="reader-tail">
+                <button
+                  type="button"
+                  class={`${prefix}-btn`}
+                  disabled={loadingMore}
+                  onClick={() => void reader.loadMore({ manual: true })}
+                >
+                  {loadingMore
+                    ? '加载中…'
+                    : autoLoadPaused
+                      ? `继续加载后续（还剩 ${trailingCount} 楼）`
+                      : `加载后续（还剩 ${trailingCount} 楼）`}
                 </button>
                 <button
                   type="button"
@@ -505,7 +606,10 @@ export const TopicReader = memo(function TopicReader({
             )}
 
             {atEnd && posts.length > 0 && (
-              <p class={`${prefix}-reader-end`}>已经到最后一楼（#{lastLoadedFloor}）</p>
+              <p class={`${prefix}-reader-end`} data-ld-part="reader-end">
+                已经到最后一楼（#{lastLoadedFloor}）
+                {skippedCount > 0 ? ` · 前面已跳过 ${skippedCount} 楼` : ''}
+              </p>
             )}
           </article>
         )}
@@ -539,24 +643,15 @@ export const TopicReader = memo(function TopicReader({
               <EmojiBar
                 placement="above"
                 onSelect={(entry) => {
-                  const el = replyInputRef.current;
-                  const start = el?.selectionStart ?? replyText.length;
-                  const end = el?.selectionEnd ?? replyText.length;
-                  const before = replyText.slice(0, start);
-                  const after = replyText.slice(end);
-                  const sep = entry.kind === 'sticker' && before && !before.endsWith('\n') ? '\n' : '';
-                  const next = `${before}${sep}${entry.insertText}${after}`;
-                  setReplyText(next);
+                  setReplyText((prev) =>
+                    insertTextAtCursor(
+                      replyInputRef.current,
+                      prev,
+                      entry.insertText,
+                      entry.kind === 'sticker'
+                    )
+                  );
                   if (entry.kind === 'sticker') setEmojiOpen(false);
-                  requestAnimationFrame(() => {
-                    const pos = start + sep.length + entry.insertText.length;
-                    el?.focus();
-                    try {
-                      el?.setSelectionRange(pos, pos);
-                    } catch {
-                      /* ignore */
-                    }
-                  });
                 }}
                 onClose={() => setEmojiOpen(false)}
                 onToast={onToast}

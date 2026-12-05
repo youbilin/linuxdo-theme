@@ -172,6 +172,7 @@ export function App() {
     reload,
     loadMore,
     patchTopic,
+    adaptForSession,
   } = useFeedController({
     initial: {
       feedKind: initialRoute.feedKind,
@@ -184,6 +185,10 @@ export function App() {
     onError: pushToast,
     resolveUsername: () => userRef.current?.username || undefined,
   });
+
+  useEffect(() => {
+    adaptForSession(user?.username);
+  }, [user?.username, adaptForSession]);
 
   const { feedKind, activeCategoryId, activeTagSlug, topPeriod } = feedState;
   const topicsRef = useRef(topics);
@@ -276,11 +281,24 @@ export function App() {
     [categoryMap, feedStateRef, pushUrl, setCategory, setFeedKind, setTag, setTopPeriod]
   );
 
-  // Keep the address bar in sync with tag/category selection made elsewhere.
+  // Keep the address bar in sync with feed changes without clobbering deep-linked
+  // overlay URLs (`/u/...`, `/chat`, `/my/notifications`, `/search?q=...`) on initial mount.
+  const didSyncInitialFeedUrlRef = useRef(false);
   useEffect(() => {
+    if (!didSyncInitialFeedUrlRef.current) {
+      didSyncInitialFeedUrlRef.current = true;
+      if (
+        initialRoute.profileUsername ||
+        initialRoute.chatOpen ||
+        initialRoute.inboxOpen ||
+        initialRoute.searchQuery
+      ) {
+        return;
+      }
+    }
     if (activeTopicRef.current || communityPageRef.current) return;
     updateFeedUrl();
-  }, [feedKind, activeCategoryId, activeTagSlug, topPeriod, updateFeedUrl]);
+  }, [feedKind, activeCategoryId, activeTagSlug, topPeriod, updateFeedUrl, initialRoute]);
 
   const openCommunityPage = useCallback(
     (next: LdCommunityPage) => {

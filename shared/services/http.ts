@@ -472,4 +472,10 @@ export async function requestText(url: string, opts: TextRequestOptions = {}): P
   }
 }
 
+export function isRateLimitOrChallengeError(err: unknown): boolean {
+  if (!(err instanceof HttpError)) return false;
+  if (err.status === 429) return true;
+  return /cloudflare|人机验证|过于频繁/i.test(err.message);
+}
+
 export { isAbortError };

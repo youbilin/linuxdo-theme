@@ -151,10 +151,12 @@ export const TopicPostCard = memo(function TopicPostCard({
   const [boostText, setBoostText] = useState('');
   const [popoverBelow, setPopoverBelow] = useState(false);
 
-  // Enhance only THIS post's cooked HTML when its content or fold preference changes
+  // Enhance only THIS post's cooked HTML when its content or fold preference changes.
+  // Clear `ldProseDone` so inline edits re-enhance updated code blocks, spoilers & images.
   useEffect(() => {
     const el = proseRef.current;
     if (!el || isEditing) return;
+    delete el.dataset.ldProseDone;
     enhanceDiscourseProse(el, {
       autoFoldLongCode,
       onToast,

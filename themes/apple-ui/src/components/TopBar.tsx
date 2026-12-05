@@ -58,6 +58,20 @@ interface TopBarProps {
   onDisableTheme: () => void;
 }
 
+const MEGA_FEED_SHORTCUTS: ReadonlyArray<{ kind: LdFeedKind; label: string; auth?: boolean }> = [
+  { kind: 'hot', label: '热议' },
+  { kind: 'new', label: '新帖' },
+  { kind: 'unread', label: '未读', auth: true },
+  { kind: 'bookmarks', label: '书签', auth: true },
+];
+
+const MEGA_COMMUNITY_PAGES: ReadonlyArray<{ id: LdCommunityPage; label: string }> = [
+  { id: 'apps', label: '应用广场' },
+  { id: 'leaderboard', label: '排行榜' },
+  { id: 'badges', label: '徽章' },
+  { id: 'tags', label: '标签墙' },
+];
+
 export const TopBar = memo(function TopBar({
   user,
   categories,
@@ -126,12 +140,14 @@ export const TopBar = memo(function TopBar({
     if (!megaOpen && !accountOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
         setMegaOpen(false);
         setAccountOpen(false);
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [megaOpen, accountOpen]);
 
   useEffect(() => {
@@ -396,91 +412,35 @@ export const TopBar = memo(function TopBar({
             style={{ top: `${megaPos.top}px`, left: `${megaPos.left}px` }}
           >
             <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '10px' }}>
-              <button
-                type="button"
-                class={`ld-apple-chip-btn ${feedKind === 'hot' ? 'is-active' : ''}`}
-                onClick={() => {
-                  setMegaOpen(false);
-                  onSelectFeed('hot', null);
-                }}
-              >
-                热议
-              </button>
-              <button
-                type="button"
-                class={`ld-apple-chip-btn ${feedKind === 'new' ? 'is-active' : ''}`}
-                onClick={() => {
-                  setMegaOpen(false);
-                  onSelectFeed('new', null);
-                }}
-              >
-                新帖
-              </button>
-              {user && (
-                <>
+              {MEGA_FEED_SHORTCUTS.map((item) =>
+                item.auth && !user ? null : (
                   <button
+                    key={item.kind}
                     type="button"
-                    class={`ld-apple-chip-btn ${feedKind === 'unread' ? 'is-active' : ''}`}
+                    class={`ld-apple-chip-btn ${feedKind === item.kind ? 'is-active' : ''}`}
                     onClick={() => {
                       setMegaOpen(false);
-                      onSelectFeed('unread', null);
+                      onSelectFeed(item.kind, null);
                     }}
                   >
-                    未读
+                    {item.kind === 'bookmarks' && <IconBookmark size={13} />}
+                    {item.label}
                   </button>
-                  <button
-                    type="button"
-                    class={`ld-apple-chip-btn ${feedKind === 'bookmarks' ? 'is-active' : ''}`}
-                    onClick={() => {
-                      setMegaOpen(false);
-                      onSelectFeed('bookmarks', null);
-                    }}
-                  >
-                    <IconBookmark size={13} />
-                    书签
-                  </button>
-                </>
+                )
               )}
-              <button
-                type="button"
-                class="ld-apple-chip-btn"
-                onClick={() => {
-                  setMegaOpen(false);
-                  onOpenCommunityPage('apps');
-                }}
-              >
-                应用广场
-              </button>
-              <button
-                type="button"
-                class="ld-apple-chip-btn"
-                onClick={() => {
-                  setMegaOpen(false);
-                  onOpenCommunityPage('leaderboard');
-                }}
-              >
-                排行榜
-              </button>
-              <button
-                type="button"
-                class="ld-apple-chip-btn"
-                onClick={() => {
-                  setMegaOpen(false);
-                  onOpenCommunityPage('badges');
-                }}
-              >
-                徽章
-              </button>
-              <button
-                type="button"
-                class="ld-apple-chip-btn"
-                onClick={() => {
-                  setMegaOpen(false);
-                  onOpenCommunityPage('tags');
-                }}
-              >
-                标签墙
-              </button>
+              {MEGA_COMMUNITY_PAGES.map((page) => (
+                <button
+                  key={page.id}
+                  type="button"
+                  class="ld-apple-chip-btn"
+                  onClick={() => {
+                    setMegaOpen(false);
+                    onOpenCommunityPage(page.id);
+                  }}
+                >
+                  {page.label}
+                </button>
+              ))}
             </div>
 
             <div class="ld-apple-mega-grid">

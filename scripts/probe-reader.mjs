@@ -54,7 +54,9 @@ function readState() {
     const progress = document.querySelector(progressSel)?.textContent?.trim() || null;
     const gapText =
       document.querySelector('[class*="-jump-gap"], [class*="-jump-meta"]')?.textContent?.trim() ||
-      (progress && /还有\s*\d+\s*未加载/.test(progress) ? progress : null);
+      (progress && /(?:还有|后续)\s*\d+\s*未加载/.test(progress) ? progress : null);
+    const hasLoadMoreTail = Boolean(document.querySelector('[data-ld-part="reader-tail"]'));
+    const hasReaderEnd = Boolean(document.querySelector('[data-ld-part="reader-end"]'));
     return {
       loaded: nums.length,
       maxFloor: Math.max(...nums, 0),
@@ -63,6 +65,8 @@ function readState() {
       gap: gapText,
       hasBar: Boolean(bar),
       hasInput: Boolean(bar?.querySelector('input')),
+      hasLoadMoreTail,
+      hasReaderEnd,
       atEnd:
         scroller !== null &&
         scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 60,
@@ -171,27 +175,73 @@ record('jump bar present', initial.hasBar, initial.hasBar ? 'found' : 'missing')
 record('progress shown', Boolean(initial.progress), initial.progress || '—');
 record('initial page loaded', initial.loaded > 0, `${initial.loaded} 楼已加载`);
 
-// ── 1. jump to bottom ───────────────────────────────────────────────────────
+// ── 1. auto-extend on forward scroll (before jumping to bottom) ────────────
+const scroller = page.locator(SCROLLER_SEL).first();
+if ((await scroller.count()) > 0) {
+  const before = await readState();
+  for (let i = 0; i < 3; i += 1) {
+    await scroller.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+      el.dispatchEvent(new Event('scroll'));
+    });
+    await page.waitForTimeout(1800);
+  }
+  const after = await readState();
+  const extended = after.loaded > before.loaded || !before.hasLoadMoreTail;
+  record(
+    'auto-extend on scroll',
+    extended,
+    before.hasLoadMoreTail ? `loaded ${before.loaded} → ${after.loaded}` : `已全部加载 (${after.loaded} 楼)`
+  );
+} else {
+  record('auto-extend on scroll', false, 'scroller missing');
+}
+
+// ── 2. jump to bottom & verify zero runaway gap loading ─────────────────────
 const bottomBtn = page.locator(JUMP_BAR_SEL).locator('button', { hasText: '到底部' }).first();
 if ((await bottomBtn.count()) > 0) {
+  const beforeBottom = await readState();
   await bottomBtn.click();
   await page.waitForTimeout(6000);
   const after = await readState();
   const totalMatch = after.progress?.match(/\/\s*(\d+)/);
   const totalFloors = totalMatch ? Number(totalMatch[1]) : 0;
-  const alreadyAtTail = totalFloors > 0 && initial.maxFloor >= totalFloors && after.lastPostVisible;
+  const alreadyAtTail = totalFloors > 0 && beforeBottom.maxFloor >= totalFloors && after.lastPostVisible;
   record(
     'jump to bottom',
-    after.loaded > initial.loaded || after.maxFloor > initial.maxFloor || !initial.gap || alreadyAtTail,
-    `floor ${initial.maxFloor} → ${after.maxFloor}, loaded ${initial.loaded} → ${after.loaded}`
+    after.loaded > beforeBottom.loaded || after.maxFloor > beforeBottom.maxFloor || !beforeBottom.hasLoadMoreTail || alreadyAtTail,
+    `floor ${beforeBottom.maxFloor} → ${after.maxFloor}, loaded ${beforeBottom.loaded} → ${after.loaded}`
   );
   record('bottom reached', after.lastPostVisible, after.lastPostVisible ? 'last floor in view' : 'not in view');
+  record(
+    'bottom shows end (no load-more)',
+    !after.hasLoadMoreTail && after.hasReaderEnd,
+    `hasLoadMoreTail=${after.hasLoadMoreTail}, hasReaderEnd=${after.hasReaderEnd}`
+  );
+
+  // Soak scroll at bottom after jumping to tail: skipped earlier gaps must NOT auto-load.
+  if ((await scroller.count()) > 0) {
+    const countAtTail = after.loaded;
+    for (let i = 0; i < 3; i += 1) {
+      await scroller.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+        el.dispatchEvent(new Event('scroll'));
+      });
+      await page.waitForTimeout(1000);
+    }
+    const afterSoak = await readState();
+    record(
+      'no runaway gap load at bottom',
+      afterSoak.loaded === countAtTail,
+      `loaded stayed ${countAtTail} → ${afterSoak.loaded}`
+    );
+  }
 } else {
   record('jump to bottom', false, 'button missing');
   record('bottom reached', false, 'button missing');
 }
 
-// ── 2. floor input ──────────────────────────────────────────────────────────
+// ── 3. floor input ──────────────────────────────────────────────────────────
 const floorInput = page.locator(JUMP_BAR_SEL).locator('input').first();
 if ((await floorInput.count()) > 0) {
   // Jumping fetches a page; Cloudflare can answer with a challenge. Retry a few
@@ -222,28 +272,6 @@ if ((await floorInput.count()) > 0) {
 } else {
   record('floor input', false, 'input missing');
   record('jumped floor highlighted', false, 'input missing');
-}
-
-// ── 3. auto-extend on scroll ────────────────────────────────────────────────
-const scroller = page.locator(SCROLLER_SEL).first();
-if ((await scroller.count()) > 0) {
-  const before = await readState();
-  for (let i = 0; i < 3; i += 1) {
-    await scroller.evaluate((el) => {
-      el.scrollTop = el.scrollHeight;
-      el.dispatchEvent(new Event('scroll'));
-    });
-    await page.waitForTimeout(1800);
-  }
-  const after = await readState();
-  const extended = after.loaded > before.loaded || !before.gap;
-  record(
-    'auto-extend on scroll',
-    extended,
-    before.gap ? `loaded ${before.loaded} → ${after.loaded}` : `已全部加载 (${after.loaded} 楼)`
-  );
-} else {
-  record('auto-extend on scroll', false, 'scroller missing');
 }
 
 const failed = results.filter((r) => !r.ok);

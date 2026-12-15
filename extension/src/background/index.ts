@@ -12,9 +12,44 @@ import {
   type ExtensionResponse,
   type ExtensionThemeId,
   type HostFusionConfig,
+  type HostRelayState,
   type ProxyFetchResponse,
   type ProxyMediaResponse,
 } from '../types';
+
+const RELAY_STORAGE_KEY = 'ld_ext_relay_v1';
+
+function sanitizeRelay(raw?: Partial<HostRelayState> | null): HostRelayState | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const drafts: Record<string, string> = {};
+  if (raw.drafts && typeof raw.drafts === 'object') {
+    const entries = Object.entries(raw.drafts)
+      .filter(([k, v]) => /^\d+$/.test(k) && typeof v === 'string' && v.trim().length > 0)
+      .slice(-20);
+    for (const [k, v] of entries) {
+      drafts[k] = v.slice(0, 8000);
+    }
+  }
+  const activeTopic =
+    raw.activeTopic && typeof raw.activeTopic === 'object' && Number(raw.activeTopic.id) > 0
+      ? {
+          id: Number(raw.activeTopic.id),
+          slug: typeof raw.activeTopic.slug === 'string' ? raw.activeTopic.slug.slice(0, 120) : undefined,
+          title: typeof raw.activeTopic.title === 'string' ? raw.activeTopic.title.slice(0, 200) : undefined,
+          postNumber:
+            Number(raw.activeTopic.postNumber) > 0 ? Number(raw.activeTopic.postNumber) : undefined,
+        }
+      : null;
+
+  return {
+    feedKind: typeof raw.feedKind === 'string' ? raw.feedKind : 'latest',
+    activeCategoryId: typeof raw.activeCategoryId === 'number' ? raw.activeCategoryId : null,
+    activeTopic,
+    scrollTop: Math.max(0, Math.round(Number(raw.scrollTop) || 0)),
+    drafts,
+    updatedAt: Number(raw.updatedAt) || Date.now(),
+  };
+}
 import { executeProxyFetch, executeProxyMedia, isAllowedProxyUrl } from './proxy';
 
 const MANAGED_TAB_PATTERNS = [
@@ -280,6 +315,39 @@ chrome.runtime.onMessage.addListener(
         type: 'LD_BOSS_TRIGGER',
         sourceTabId: sender.tab?.id,
       }).then(() => sendResponse({ ok: true }));
+      return true;
+    }
+
+    if (msg.type === 'LD_GET_RELAY') {
+      void chrome.storage.local
+        .get(RELAY_STORAGE_KEY)
+        .then((data) => {
+          const relay = sanitizeRelay(data?.[RELAY_STORAGE_KEY] as Partial<HostRelayState> | undefined);
+          sendResponse({ ok: true, relay });
+        })
+        .catch((err) => sendResponse({ ok: false, error: String(err) }));
+      return true;
+    }
+
+    if (msg.type === 'LD_SET_RELAY') {
+      void enqueue(async () => {
+        const clean = sanitizeRelay(msg.relay);
+        if (clean) {
+          await chrome.storage.local.set({ [RELAY_STORAGE_KEY]: clean });
+        }
+        return clean;
+      })
+        .then((relay) => sendResponse({ ok: true, relay }))
+        .catch((err) => sendResponse({ ok: false, error: String(err) }));
+      return true;
+    }
+
+    if (msg.type === 'LD_CLEAR_RELAY') {
+      void enqueue(async () => {
+        await chrome.storage.local.remove(RELAY_STORAGE_KEY);
+      })
+        .then(() => sendResponse({ ok: true }))
+        .catch((err) => sendResponse({ ok: false, error: String(err) }));
       return true;
     }
 

@@ -13,6 +13,7 @@ import {
   configureStorageBackend,
   DEFAULT_SETTINGS,
   normalizeSettingsObject,
+  notifyExternalSettings,
 } from '../../../shared/services/storage';
 import { configureHttpTransport } from '../../../shared/services/http';
 import type { LdSettings } from '../../../shared/types/discourse';
@@ -21,6 +22,7 @@ import {
   EXTENSION_CONFIG_KEY,
   type ExtensionConfig,
   type ExtensionMessage,
+  type HostRelayTopic,
   type ProxyFetchResponse,
 } from '../types';
 import { isEditableTarget, matchesShortcut } from '../hosts/shortcut';
@@ -72,18 +74,14 @@ function resolveAdapter(): HostSiteAdapter | null {
 }
 
 function installBridges(): void {
+  // Strictly zero writes to company workplace localStorage:
+  // settings live in extension storage, ephemeral caches stay in RAM only.
   configureStorageBackend({
     get<T>(key: string, fallback: T): T {
       if (key.endsWith('_settings_v1')) {
         return currentConfig.settings as unknown as T;
       }
       if (memoryMirror.has(key)) return memoryMirror.get(key) as T;
-      try {
-        const raw = localStorage.getItem(`__ld_host_${key}`);
-        if (raw) return JSON.parse(raw) as T;
-      } catch {
-        /* ignore */
-      }
       return fallback;
     },
     set<T>(key: string, value: T): void {
@@ -94,12 +92,6 @@ function installBridges(): void {
         void chrome.runtime
           .sendMessage({ type: 'LD_PATCH_SETTINGS', patch: nextSettings } satisfies ExtensionMessage)
           .catch(() => {});
-        return;
-      }
-      try {
-        localStorage.setItem(`__ld_host_${key}`, JSON.stringify(value));
-      } catch {
-        /* ignore */
       }
     },
   });
@@ -165,9 +157,12 @@ function deactivate(): void {
   syncTrigger();
 }
 
-async function activate(): Promise<void> {
+async function activate(initialTopic?: HostRelayTopic): Promise<void> {
   activeAdapter = resolveAdapter();
   if (!activeAdapter || !activeAdapter.isEnabled(currentConfig.hostFusion)) return;
+  if (mounted && initialTopic) {
+    deactivate();
+  }
   if (mounted || loadingChunk) return;
 
   const slot = activeAdapter.acquireSlot();
@@ -192,6 +187,7 @@ async function activate(): Promise<void> {
       apiOrigin: currentConfig.hostFusion.apiOrigin || 'https://linux.do',
       hostFusion: currentConfig.hostFusion,
       variant: activeAdapter.resolveVariant?.(location),
+      initialTopic,
       onExit: () => deactivate(),
       onBossKey: () => triggerGlobalBoss(),
     });
@@ -361,7 +357,7 @@ async function boot(): Promise<void> {
         deactivate();
         sendResponse({ ok: true, mounted: false });
       } else {
-        void activate().then(() => sendResponse({ ok: true, mounted }));
+        void activate(msg.topic).then(() => sendResponse({ ok: true, mounted }));
         return true;
       }
       return false;
@@ -374,6 +370,9 @@ async function boot(): Promise<void> {
       if (activeAdapter && !activeAdapter.isEnabled(currentConfig.hostFusion) && mounted) {
         deactivate();
       } else {
+        if (mounted) {
+          notifyExternalSettings(currentConfig.settings);
+        }
         syncTrigger();
       }
     }

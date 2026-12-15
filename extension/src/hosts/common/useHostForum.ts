@@ -22,6 +22,7 @@ import { useTopicReader } from '../../../../shared/hooks/useTopicReader';
 import { useFeatureHost } from '../../../../shared/features/host';
 import { enhanceDiscourseProse } from '../../../../shared/utils/rich-render';
 import { detectHostColorMode } from '../slot-engine';
+import type { ExtensionMessage, HostRelayState, HostRelayTopic } from '../../types';
 import {
   clearMediaProxyCache,
   hydrateProxiedImages,
@@ -36,23 +37,39 @@ export interface UseHostForumOptions {
   rootRef: { current: HTMLElement | null };
   scrollRef: { current: HTMLElement | null };
   apiOrigin: string;
+  initialTopic?: HostRelayTopic;
+  windowScroll?: boolean;
   onExit: () => void;
 }
 
-export function useHostForum({ rootRef, scrollRef, apiOrigin, onExit }: UseHostForumOptions) {
+export function useHostForum({
+  rootRef,
+  scrollRef,
+  apiOrigin,
+  initialTopic,
+  windowScroll = false,
+  onExit,
+}: UseHostForumOptions) {
   const [hostTheme, setHostTheme] = useState<'light' | 'dark'>(() => detectHostColorMode());
   const [categories, setCategories] = useState<LdCategory[]>([]);
-  const [activeTopic, setActiveTopic] = useState<{ id: number; slug?: string; postNumber?: number } | null>(null);
+  const [activeTopic, setActiveTopic] = useState<{ id: number; slug?: string; postNumber?: number } | null>(
+    () => (initialTopic ? { id: initialTopic.id, slug: initialTopic.slug, postNumber: initialTopic.postNumber } : null)
+  );
   const [readMap, setReadMap] = useState(() => loadReadMap());
   const [searchOpen, setSearchOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [replyText, setReplyText] = useState('');
+  const [replyText, setReplyTextState] = useState('');
   const [replying, setReplying] = useState(false);
   const [cfPaused, setCfPaused] = useState(() => isCfChallengeActive());
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [expandedSpamIds, setExpandedSpamIds] = useState<Set<number>>(() => new Set());
   const [revealedBanIds, setRevealedBanIds] = useState<Set<number>>(() => new Set());
+
+  const draftsRef = useRef<Record<string, string>>({});
+  const pendingScrollRestoreRef = useRef<number | null>(null);
+  const relayHydratedRef = useRef(false);
+  const relayTimerRef = useRef<number | null>(null);
 
   const { settings, update: updateSettings, reset: resetSettings } = useSettings();
   const { toasts, pushToast } = useToasts();
@@ -148,47 +165,212 @@ export function useHostForum({ rootRef, scrollRef, apiOrigin, onExit }: UseHostF
     },
   });
 
+  const activeTopicRef = useRef(activeTopic);
+  activeTopicRef.current = activeTopic;
+  const feedStateRef = useRef(feed.state);
+  feedStateRef.current = feed.state;
   const readerRef = useRef(reader);
   readerRef.current = reader;
+
+  const getCurrentScrollTop = useCallback((): number => {
+    if (windowScroll) return Math.max(0, Math.round(window.scrollY || 0));
+    return Math.max(0, Math.round(scrollRef.current?.scrollTop || 0));
+  }, [scrollRef, windowScroll]);
+
+  const detectCurrentFloor = useCallback((): number | undefined => {
+    const root = rootRef.current;
+    if (!root) return activeTopicRef.current?.postNumber;
+    const posts = root.querySelectorAll<HTMLElement>('[data-post-number]');
+    if (posts.length === 0) return activeTopicRef.current?.postNumber;
+    const anchorTop = windowScroll
+      ? 120
+      : (scrollRef.current?.getBoundingClientRect().top ?? 0) + 80;
+    let best: number | undefined;
+    posts.forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.top <= anchorTop + 40) {
+        const n = Number(el.getAttribute('data-post-number'));
+        if (Number.isFinite(n) && n > 0) best = n;
+      }
+    });
+    return best ?? activeTopicRef.current?.postNumber;
+  }, [rootRef, scrollRef, windowScroll]);
+
+  const flushRelayNow = useCallback(() => {
+    if (!relayHydratedRef.current) return;
+    if (relayTimerRef.current !== null) {
+      window.clearTimeout(relayTimerRef.current);
+      relayTimerRef.current = null;
+    }
+    const topic = activeTopicRef.current;
+    const relay: HostRelayState = {
+      feedKind: feedStateRef.current.feedKind || 'latest',
+      activeCategoryId: feedStateRef.current.activeCategoryId ?? null,
+      activeTopic: topic
+        ? {
+            id: topic.id,
+            slug: topic.slug || readerRef.current.detail?.slug,
+            title: readerRef.current.detail?.title,
+            postNumber: detectCurrentFloor(),
+          }
+        : null,
+      scrollTop: getCurrentScrollTop(),
+      drafts: { ...draftsRef.current },
+      updatedAt: Date.now(),
+    };
+    void chrome.runtime
+      .sendMessage({ type: 'LD_SET_RELAY', relay } satisfies ExtensionMessage)
+      .catch(() => {});
+  }, [detectCurrentFloor, getCurrentScrollTop]);
+
+  const scheduleRelaySave = useCallback(() => {
+    if (!relayHydratedRef.current) return;
+    if (relayTimerRef.current !== null) window.clearTimeout(relayTimerRef.current);
+    relayTimerRef.current = window.setTimeout(() => {
+      relayTimerRef.current = null;
+      flushRelayNow();
+    }, 400);
+  }, [flushRelayNow]);
+
+  const setReplyText = useCallback(
+    (next: string | ((prev: string) => string)) => {
+      setReplyTextState((prev) => {
+        const resolved = typeof next === 'function' ? next(prev) : next;
+        const tid = activeTopicRef.current?.id;
+        if (tid) {
+          const key = String(tid);
+          if (resolved.trim()) draftsRef.current[key] = resolved;
+          else delete draftsRef.current[key];
+          scheduleRelaySave();
+        }
+        return resolved;
+      });
+    },
+    [scheduleRelaySave]
+  );
+
+  // Hydrate cross-site relay state & drafts from extension-isolated chrome.storage.local
+  useEffect(() => {
+    let alive = true;
+    void chrome.runtime
+      .sendMessage({ type: 'LD_GET_RELAY' } satisfies ExtensionMessage)
+      .then((res: { ok?: boolean; relay?: HostRelayState | null } | undefined) => {
+        if (!alive) return;
+        const relay = res?.ok ? res.relay : null;
+        if (relay) {
+          draftsRef.current = { ...(relay.drafts || {}) };
+          if (!initialTopic) {
+            if (relay.feedKind && relay.feedKind !== 'latest' || relay.activeCategoryId !== null) {
+              feed.applyRoute({
+                feedKind: (relay.feedKind as LdFeedKind) || 'latest',
+                activeCategoryId: relay.activeCategoryId ?? null,
+                activeTagSlug: undefined,
+                topPeriod: feed.state.topPeriod,
+              });
+            }
+            if (relay.activeTopic && relay.activeTopic.id > 0) {
+              setActiveTopic({
+                id: relay.activeTopic.id,
+                slug: relay.activeTopic.slug,
+                postNumber: relay.activeTopic.postNumber,
+              });
+              setReplyTextState(draftsRef.current[String(relay.activeTopic.id)] || '');
+              pendingScrollRestoreRef.current = relay.scrollTop || 0;
+            }
+          } else {
+            setReplyTextState(draftsRef.current[String(initialTopic.id)] || '');
+          }
+        }
+        relayHydratedRef.current = true;
+      })
+      .catch(() => {
+        relayHydratedRef.current = true;
+      });
+    return () => {
+      alive = false;
+    };
+    // Run once on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Keep reply composer text synced to current topic's draft & persist topic/feed switches
+  useEffect(() => {
+    if (activeTopic?.id) {
+      setReplyTextState(draftsRef.current[String(activeTopic.id)] || '');
+    } else {
+      setReplyTextState('');
+    }
+    scheduleRelaySave();
+  }, [activeTopic?.id, feed.state.feedKind, feed.state.activeCategoryId, scheduleRelaySave]);
+
+  // Restore saved scroll offset once posts arrive after cross-site relay resume
+  useEffect(() => {
+    if (pendingScrollRestoreRef.current === null || reader.loading || reader.posts.length === 0) return;
+    const targetScroll = pendingScrollRestoreRef.current;
+    pendingScrollRestoreRef.current = null;
+    if (targetScroll > 0) {
+      requestAnimationFrame(() => {
+        if (windowScroll) window.scrollTo(0, targetScroll);
+        else if (scrollRef.current) scrollRef.current.scrollTop = targetScroll;
+      });
+    }
+  }, [reader.loading, reader.posts.length, scrollRef, windowScroll]);
+
+  // Flush exact floor, scroll position & draft immediately before unmount (Alt+M / Alt+B)
+  useEffect(() => () => flushRelayNow(), [flushRelayNow]);
 
   const expandGap = useCallback(
     async (gap: PostStreamGap, edge: 'start' | 'end' = 'start') => {
       const scroller = scrollRef.current;
-      const prevHeight = edge === 'end' && scroller ? scroller.scrollHeight : 0;
+      const prevHeight =
+        edge === 'end'
+          ? windowScroll
+            ? document.documentElement.scrollHeight
+            : scroller?.scrollHeight || 0
+          : 0;
       const loaded = await readerRef.current.loadGap(gap.ids, edge);
-      if (loaded > 0 && edge === 'end' && scroller && prevHeight > 0) {
+      if (loaded > 0 && edge === 'end' && prevHeight > 0) {
         requestAnimationFrame(() => {
-          const delta = scroller.scrollHeight - prevHeight;
-          if (delta > 0) scroller.scrollTop += delta;
+          if (windowScroll) {
+            const delta = document.documentElement.scrollHeight - prevHeight;
+            if (delta > 0) window.scrollBy(0, delta);
+          } else if (scroller) {
+            const delta = scroller.scrollHeight - prevHeight;
+            if (delta > 0) scroller.scrollTop += delta;
+          }
         });
       }
     },
-    [scrollRef]
+    [scrollRef, windowScroll]
   );
 
-  // Automatic sequential pagination near bottom of embedded scroller
+  // Automatic sequential pagination near bottom + debounced relay scroll tracking
   useEffect(() => {
-    const scroller = scrollRef.current;
-    if (!scroller || !activeTopic) return;
+    const target: Window | HTMLElement | null = windowScroll ? window : scrollRef.current;
+    if (!target || !activeTopic) return;
     let rafId = 0;
     const onScroll = () => {
       if (rafId) return;
       rafId = requestAnimationFrame(() => {
         rafId = 0;
+        scheduleRelaySave();
         const cur = readerRef.current;
         if (cur.loading || cur.loadingMore || cur.atEnd || cur.autoLoadPaused || cur.trailingCount <= 0) {
           return;
         }
-        const remaining = scroller.scrollHeight - (scroller.scrollTop + scroller.clientHeight);
-        if (remaining <= 300) void cur.loadMore();
+        const remaining = windowScroll
+          ? document.documentElement.scrollHeight - (window.scrollY + window.innerHeight)
+          : (scrollRef.current?.scrollHeight || 0) -
+            ((scrollRef.current?.scrollTop || 0) + (scrollRef.current?.clientHeight || 0));
+        if (remaining <= 320) void cur.loadMore();
       });
     };
-    scroller.addEventListener('scroll', onScroll, { passive: true });
+    target.addEventListener('scroll', onScroll, { passive: true });
     return () => {
-      scroller.removeEventListener('scroll', onScroll);
+      target.removeEventListener('scroll', onScroll);
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [scrollRef, activeTopic]);
+  }, [scrollRef, activeTopic, windowScroll, scheduleRelaySave]);
 
   useEffect(() => {
     const root = rootRef.current;

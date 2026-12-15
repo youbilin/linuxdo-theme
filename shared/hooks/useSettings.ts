@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { LdSettings } from '../types/discourse';
 import {
   flushStorage,
@@ -6,6 +6,7 @@ import {
   loadSettings,
   resetSettingsPreserveLists,
   saveSettings,
+  subscribeExternalSettings,
 } from '../services/storage';
 
 export interface SettingsController {
@@ -26,6 +27,17 @@ export function useSettings(): SettingsController {
   const [settings, setSettings] = useState<LdSettings>(() => loadSettings());
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+
+  useEffect(
+    () =>
+      subscribeExternalSettings((next) => {
+        setSettings((prev) => {
+          if (JSON.stringify(prev) === JSON.stringify(next)) return prev;
+          return next;
+        });
+      }),
+    []
+  );
 
   const update = useCallback((patch: Partial<LdSettings>) => {
     setSettings((prev) => {

@@ -31,14 +31,14 @@ const FEEDS: Array<{ kind: LdFeedKind; label: string }> = [
   { kind: 'bookmarks', label: '收藏' },
 ];
 
-export function TencentEmbeddedApp({ apiOrigin, hostFusion, variant, onExit }: HostMountOptions) {
+export function TencentEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopic, onExit }: HostMountOptions) {
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const replyTextareaRef = useRef<HTMLTextAreaElement>(null);
   const [hoveredRow, setHoveredRow] = useState<number>(1);
   const mode = variant === 'doc' ? 'doc' : 'sheet';
 
-  const f = useHostForum({ rootRef, scrollRef, apiOrigin, onExit });
+  const f = useHostForum({ rootRef, scrollRef, apiOrigin, initialTopic, onExit });
 
   return (
     <div

@@ -31,12 +31,12 @@ const FEEDS: Array<{ kind: LdFeedKind; label: string }> = [
   { kind: 'bookmarks', label: '我的收藏' },
 ];
 
-export function FeishuEmbeddedApp({ apiOrigin, hostFusion, onExit }: HostMountOptions) {
+export function FeishuEmbeddedApp({ apiOrigin, hostFusion, initialTopic, onExit }: HostMountOptions) {
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const replyTextareaRef = useRef<HTMLTextAreaElement>(null);
 
-  const f = useHostForum({ rootRef, scrollRef, apiOrigin, onExit });
+  const f = useHostForum({ rootRef, scrollRef, apiOrigin, initialTopic, onExit });
 
   return (
     <div

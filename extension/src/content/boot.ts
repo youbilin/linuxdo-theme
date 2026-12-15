@@ -6,6 +6,7 @@ import {
   configureStorageBackend,
   DEFAULT_SETTINGS,
   normalizeSettingsObject,
+  notifyExternalSettings,
 } from '../../../shared/services/storage';
 import type { LdSettings } from '../../../shared/types/discourse';
 import {
@@ -216,16 +217,15 @@ async function applyConfig(next: ExtensionConfig): Promise<void> {
   const themeChanged = next.activeTheme !== activeThemeId;
   currentConfig = next;
 
-  // Same theme active: reconcile settings in-place!
+  // Same theme active: reconcile settings in-place with ZERO remount!
   if (!themeChanged) {
+    saveThemeHint(next.activeTheme, next.settings?.theme);
     if (activeThemeId === 'native' && nativeFeatureHost) {
       nativeFeatureHost.reconcile(next.settings);
       return;
     }
-    // For Preact themes, if settings came from the extension panel, re-mount or sync cleanly.
     if (activeThemeId !== 'native' && unmountThemeFn) {
-      // Re-mount cleanly so Preact useSettings picks up the latest mirrored settings without leak.
-      await mountActiveTheme(activeThemeId);
+      notifyExternalSettings(next.settings);
     }
     return;
   }

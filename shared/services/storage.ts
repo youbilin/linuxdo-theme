@@ -74,7 +74,48 @@ export interface StorageBackend {
 }
 
 const GLOBAL_BACKEND_KEY = '__LD_STORAGE_BACKEND__';
+const GLOBAL_SETTINGS_SUBS_KEY = '__LD_SETTINGS_LISTENERS__';
 let customBackend: StorageBackend | null = null;
+
+type SettingsListener = (next: LdSettings) => void;
+
+function getSettingsListenerSet(): Set<SettingsListener> {
+  const g = globalThis as Record<string, unknown>;
+  let set = g[GLOBAL_SETTINGS_SUBS_KEY] as Set<SettingsListener> | undefined;
+  if (!set || !(set instanceof Set)) {
+    set = new Set<SettingsListener>();
+    g[GLOBAL_SETTINGS_SUBS_KEY] = set;
+  }
+  return set;
+}
+
+/**
+ * Subscribe to external settings pushes (e.g. MV3 extension popup updating
+ * settings live without tearing down or remounting an active theme/host).
+ */
+export function subscribeExternalSettings(listener: SettingsListener): () => void {
+  const set = getSettingsListenerSet();
+  set.add(listener);
+  return () => {
+    set.delete(listener);
+  };
+}
+
+/**
+ * Push a freshly synchronized settings object to all mounted Preact hooks
+ * across independent lazy ES chunks in the current tab.
+ */
+export function notifyExternalSettings(next: LdSettings): void {
+  const normalized = normalizeSettingsObject(next);
+  memory.settings = normalized;
+  for (const fn of getSettingsListenerSet()) {
+    try {
+      fn(normalized);
+    } catch {
+      /* isolate listener errors */
+    }
+  }
+}
 
 function getActiveBackend(): StorageBackend | null {
   if (customBackend) return customBackend;

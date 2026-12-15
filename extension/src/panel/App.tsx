@@ -8,14 +8,57 @@ import {
   type ExtensionResponse,
   type ExtensionThemeId,
   type HostFusionConfig,
+  type HostTabStatus,
 } from '../types';
+import { GovernanceSection } from './GovernanceSection';
 
 type PanelTab = 'themes' | 'hosts' | 'display' | 'content' | 'backup';
 
+interface SessionProbeState {
+  checking: boolean;
+  tone?: 'ok' | 'warn';
+  text?: string;
+}
+
 const LOCAL_LOGO = './icons/linuxdo-logo.png';
+
+const FORUM_HOST_RE = /^https:\/\/(?:www\.)?(?:linux\.do|idcflare\.com)(?:\/|$)/i;
+const WORKPLACE_MATCHERS: Array<{ id: string; label: string; re: RegExp }> = [
+  { id: 'github', label: 'GitHub', re: /^https:\/\/github\.com\//i },
+  {
+    id: 'feishu-chat',
+    label: '飞书网页聊天',
+    re: /^https:\/\/[^/]+\.(?:feishu\.cn|larkoffice\.com|larksuite\.com)\/next\/messenger/i,
+  },
+  {
+    id: 'feishu-docs',
+    label: '飞书云文档 / 知识库',
+    re: /^https:\/\/[^/]+\.(?:feishu\.cn|larkoffice\.com|larksuite\.com)\//i,
+  },
+  {
+    id: 'tencent-docs',
+    label: '腾讯文档 / 企微微文档',
+    re: /^https:\/\/(?:[^/]+\.)?(?:docs\.qq\.com|doc\.weixin\.qq\.com)\//i,
+  },
+  { id: 'dingtalk-chat', label: '钉钉网页版', re: /^https:\/\/im\.dingtalk\.com\//i },
+  {
+    id: 'enterprise-mail',
+    label: '腾讯企业邮箱',
+    re: /^https:\/\/(?:(?:[^/]+\.)?exmail\.qq\.com|wx\.mail\.qq\.com|mail\.qq\.com)\//i,
+  },
+];
 
 async function sendMsg(msg: ExtensionMessage): Promise<ExtensionResponse> {
   return chrome.runtime.sendMessage(msg) as Promise<ExtensionResponse>;
+}
+
+function classifyUrl(url?: string): HostTabStatus {
+  if (!url) return { kind: 'other' };
+  if (FORUM_HOST_RE.test(url)) return { kind: 'forum', url };
+  for (const m of WORKPLACE_MATCHERS) {
+    if (m.re.test(url)) return { kind: 'host', hostId: m.id, hostLabel: m.label, url };
+  }
+  return { kind: 'other', url };
 }
 
 function ThemeSwatch({ id }: { id: ExtensionThemeId }) {
@@ -128,16 +171,47 @@ function ThemeSwatch({ id }: { id: ExtensionThemeId }) {
 export function PanelApp() {
   const [tab, setTab] = useState<PanelTab>('themes');
   const [config, setConfig] = useState<ExtensionConfig | null>(null);
-  const [status, setStatus] = useState('就绪 · 跨标签页实时同步');
+  const [status, setStatus] = useState('就绪 · 跨标签页零重载热同步');
   const [busy, setBusy] = useState(false);
-  const [tagDraft, setTagDraft] = useState('');
+  const [activeTabId, setActiveTabId] = useState<number | null>(null);
+  const [activeWindowId, setActiveWindowId] = useState<number | null>(null);
+  const [tabCtx, setTabCtx] = useState<HostTabStatus>({ kind: 'other' });
+  const [sessionProbe, setSessionProbe] = useState<SessionProbeState>({ checking: false });
   const importRef = useRef<HTMLInputElement>(null);
+
+  const refreshActiveTabContext = async () => {
+    try {
+      const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+      const active = tabs[0];
+      if (!active) return;
+      setActiveTabId(active.id ?? null);
+      setActiveWindowId(active.windowId ?? null);
+      const base = classifyUrl(active.url);
+      if (base.kind === 'host' && active.id !== undefined) {
+        try {
+          const live = (await chrome.tabs.sendMessage(active.id, {
+            type: 'LD_HOST_GET_STATUS',
+          } satisfies ExtensionMessage)) as HostTabStatus | undefined;
+          if (live && live.kind === 'host') {
+            setTabCtx(live);
+            return;
+          }
+        } catch {
+          /* content script not ready yet */
+        }
+      }
+      setTabCtx(base);
+    } catch {
+      /* ignore */
+    }
+  };
 
   useEffect(() => {
     void sendMsg({ type: 'LD_GET_CONFIG' }).then((res) => {
       if (res?.ok) setConfig(res.config);
       else setStatus(res?.error || '读取配置失败');
     });
+    void refreshActiveTabContext();
   }, []);
 
   // Keep panel theme synced with user's light/dark setting
@@ -170,7 +244,7 @@ export function PanelApp() {
     const res = await sendMsg({ type: 'LD_PATCH_SETTINGS', patch });
     if (res?.ok) {
       setConfig(res.config);
-      setStatus('设置已实时同步到所有标签页');
+      setStatus('设置已原地热同步到所有标签页');
     } else {
       setStatus(res?.error || '保存失败');
     }
@@ -181,13 +255,81 @@ export function PanelApp() {
     if (res?.ok) {
       setConfig(res.config);
       setStatus('真实站点穿插与老板键配置已同步');
+      void refreshActiveTabContext();
     } else {
       setStatus(res?.error || '保存失败');
     }
   };
 
+  const toggleActiveHostFusion = async () => {
+    if (activeTabId === null) return;
+    try {
+      const res = (await chrome.tabs.sendMessage(activeTabId, {
+        type: 'LD_HOST_TOGGLE',
+      } satisfies ExtensionMessage)) as { ok?: boolean; mounted?: boolean } | undefined;
+      if (res?.ok) {
+        setTabCtx((prev) => ({ ...prev, mounted: Boolean(res.mounted) }));
+        setStatus(res.mounted ? '已在当前办公站点展开穿插页' : '已 0ms 还原当前办公站点');
+      } else {
+        setStatus('请先开启该站点穿插开关或刷新页面后再试');
+      }
+    } catch {
+      setStatus('当前页面尚未就绪，刷新办公页面后即可穿插');
+    }
+  };
+
+  const probeSession = async () => {
+    setSessionProbe({ checking: true });
+    try {
+      const res = (await chrome.runtime.sendMessage({
+        type: 'LD_CHECK_SESSION',
+      } satisfies ExtensionMessage)) as {
+        ok?: boolean;
+        loggedIn?: boolean;
+        username?: string;
+        trustLevel?: number;
+        cf?: boolean;
+        error?: string;
+      };
+      if (res?.ok && res.loggedIn && res.username) {
+        setSessionProbe({
+          checking: false,
+          tone: 'ok',
+          text: `已登录 @${res.username} (TL${res.trustLevel ?? 0})`,
+        });
+      } else if (res?.cf) {
+        setSessionProbe({ checking: false, tone: 'warn', text: '需前往源站完成人机验证' });
+      } else if (res?.ok && !res.loggedIn) {
+        setSessionProbe({ checking: false, tone: 'warn', text: '未登录 LINUX DO' });
+      } else {
+        setSessionProbe({ checking: false, tone: 'warn', text: res?.error || '连接检测失败' });
+      }
+    } catch {
+      setSessionProbe({ checking: false, tone: 'warn', text: '检测服务暂不可用' });
+    }
+  };
+
+  const openSidePanel = async () => {
+    try {
+      if (chrome.sidePanel?.open && activeWindowId !== null) {
+        await chrome.sidePanel.open({ windowId: activeWindowId });
+        window.close();
+      } else {
+        setStatus('当前浏览器版本不支持一键打开侧边栏');
+      }
+    } catch {
+      setStatus('请在浏览器右上角侧边栏菜单中打开');
+    }
+  };
+
+  const clearRelayTraces = async () => {
+    await chrome.runtime.sendMessage({ type: 'LD_CLEAR_RELAY' } satisfies ExtensionMessage);
+    setStatus('已清空跨站阅读接力进度与回复草稿');
+  };
+
   const triggerBossKeyNow = async () => {
     await chrome.runtime.sendMessage({ type: 'LD_BOSS_TRIGGER' } satisfies ExtensionMessage);
+    setTabCtx((prev) => (prev.kind === 'host' ? { ...prev, mounted: false } : prev));
     setStatus('已向所有标签页广播老板键指令');
   };
 
@@ -240,7 +382,7 @@ export function PanelApp() {
     const res = await sendMsg({ type: 'LD_IMPORT_CONFIG', rawJson });
     if (res?.ok) {
       setConfig(res.config);
-      setStatus('配置导入成功并已生效');
+      setStatus('配置导入成功并已实时生效');
     } else {
       setStatus(res?.error || '导入失败');
     }
@@ -295,6 +437,8 @@ export function PanelApp() {
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-color-scheme: dark)').matches);
 
+  const isSidePanelView = typeof window !== 'undefined' && window.innerHeight >= 640;
+
   return (
     <div class="ext-app">
       {/* ── Liquid Glass Header with Official LINUX DO Logo ────────────── */}
@@ -313,15 +457,27 @@ export function PanelApp() {
             <div class="ext-brand-copy">
               <div class="ext-title-row">
                 <h1 class="ext-title">LINUX DO</h1>
-                <span class="ext-ver">v2.2</span>
+                <span class="ext-ver">v2.3</span>
               </div>
-              <span class="ext-subtitle">
-                当前：{activeMeta?.name || '原版界面'}
-              </span>
+              <span class="ext-subtitle">当前：{activeMeta?.name || '原版界面'}</span>
             </div>
           </div>
 
           <div class="ext-head-acts">
+            {!isSidePanelView && (
+              <button
+                type="button"
+                class="ext-circle-btn"
+                title="在 Chrome 侧边栏展开大屏管理"
+                aria-label="在侧边栏展开"
+                onClick={() => void openSidePanel()}
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="3" y="4" width="18" height="16" rx="3" />
+                  <path d="M15 4v16" />
+                </svg>
+              </button>
+            )}
             <button
               type="button"
               class="ext-circle-btn"
@@ -377,6 +533,68 @@ export function PanelApp() {
       </header>
 
       <main class="ext-body">
+        {/* ── Smart Active-Tab Context Banner ─────────────────────────── */}
+        <section class="ext-context-card" data-context-kind={tabCtx.kind}>
+          <div class="ext-context-top">
+            <div class="ext-context-meta">
+              <div class="ext-context-title">
+                <span
+                  class={`ext-live-dot${tabCtx.mounted || tabCtx.kind === 'forum' ? ' is-live' : ''}`}
+                  aria-hidden="true"
+                />
+                {tabCtx.kind === 'host'
+                  ? `当前站点：${tabCtx.hostLabel || '真实办公站点'}`
+                  : tabCtx.kind === 'forum'
+                    ? `当前位于 LINUX DO · ${activeMeta?.name || '原版界面'}`
+                    : '通用标签页 · 浏览器级老板键待命'}
+              </div>
+              <span class="ext-context-sub">
+                {tabCtx.kind === 'host'
+                  ? tabCtx.mounted
+                    ? '无壳穿插已激活 · 随时按 Alt+B / Esc 0ms 瞬回'
+                    : `休眠零占用 · 点击按钮或按 ${config?.hostFusion.toggleShortcut || 'Alt+M'} 穿插`
+                  : tabCtx.kind === 'forum'
+                    ? '0ms 零闪屏预绘 + 零重载热更新生效中'
+                    : '打开 GitHub / 飞书 / 腾讯文档 / 钉钉 / 企邮可原地穿插'}
+              </span>
+            </div>
+
+            {tabCtx.kind === 'host' && (
+              <button
+                type="button"
+                class={`ext-btn ext-btn-sm${tabCtx.mounted ? '' : ' ext-btn-primary'}`}
+                onClick={() => void toggleActiveHostFusion()}
+              >
+                {tabCtx.mounted ? '退出穿插' : '开启穿插'}
+              </button>
+            )}
+          </div>
+
+          <div class="ext-context-acts">
+            <button
+              type="button"
+              class="ext-btn ext-btn-sm"
+              disabled={sessionProbe.checking}
+              onClick={() => void probeSession()}
+            >
+              {sessionProbe.checking ? '检测中…' : '检测源站登录态'}
+            </button>
+            {sessionProbe.text && (
+              <span
+                class={`ext-session-pill${
+                  sessionProbe.tone === 'ok'
+                    ? ' is-ok'
+                    : sessionProbe.tone === 'warn'
+                      ? ' is-warn'
+                      : ''
+                }`}
+              >
+                {sessionProbe.text}
+              </span>
+            )}
+          </div>
+        </section>
+
         {!config && <div class="ext-subtitle">正在同步配置…</div>}
 
         {config && tab === 'themes' && (
@@ -422,7 +640,7 @@ export function PanelApp() {
 
         {config && tab === 'hosts' && (
           <>
-            <div class="ext-section-title">真实办公站点无壳穿插（Alt+M 切换）</div>
+            <div class="ext-section-title">真实办公站点无壳穿插（{config.hostFusion.toggleShortcut}）</div>
             <div class="ext-group">
               {renderHostToggle('GitHub 原生寄生', 'github.com · Primer Issues / Thread', 'githubEnabled')}
               {renderHostToggle('飞书云文档 / 知识库', '*.feishu.cn / *.larkoffice.com 任意租户', 'feishuDocsEnabled')}
@@ -432,12 +650,28 @@ export function PanelApp() {
               {renderHostToggle('腾讯企业邮箱', 'exmail.qq.com / wx.mail.qq.com / mail.qq.com', 'mailEnabled')}
             </div>
 
-            <div class="ext-section-title">隐蔽入口与伪装文案</div>
+            <div class="ext-section-title">源站与伪装入口文案</div>
             <div class="ext-group">
               <div class="ext-row">
                 <div class="ext-row-label">
+                  <span class="ext-row-title">跨站代理源站</span>
+                  <span class="ext-row-hint">仅限白名单源站，复用浏览器登录态</span>
+                </div>
+                <select
+                  class="ext-select"
+                  value={config.hostFusion.apiOrigin}
+                  onChange={(e) =>
+                    void patchHostFusion({ apiOrigin: (e.target as HTMLSelectElement).value })
+                  }
+                >
+                  <option value="https://linux.do">linux.do</option>
+                  <option value="https://idcflare.com">idcflare.com</option>
+                </select>
+              </div>
+              <div class="ext-row">
+                <div class="ext-row-label">
                   <span class="ext-row-title">在宿主导航/会话栏显示入口</span>
-                  <span class="ext-row-hint">关闭后零 DOM 痕迹，仅按 {config.hostFusion.toggleShortcut} 唤出</span>
+                  <span class="ext-row-hint">关闭后零 DOM 痕迹，仅按快捷键唤出</span>
                 </div>
                 <button
                   type="button"
@@ -452,6 +686,34 @@ export function PanelApp() {
                     })
                   }
                 />
+              </div>
+              <div class="ext-row">
+                <div class="ext-row-label">
+                  <span class="ext-row-title">飞书文档 / 企邮入口名</span>
+                  <span class="ext-row-hint">失焦自动保存</span>
+                </div>
+                <div style={{ display: 'flex', gap: '6px' }}>
+                  <input
+                    class="ext-input"
+                    type="text"
+                    value={config.hostFusion.feishuDocsNavLabel}
+                    title="飞书文档入口名"
+                    style={{ width: '88px' }}
+                    onBlur={(e) =>
+                      void patchHostFusion({ feishuDocsNavLabel: (e.target as HTMLInputElement).value })
+                    }
+                  />
+                  <input
+                    class="ext-input"
+                    type="text"
+                    value={config.hostFusion.mailFolderLabel}
+                    title="企业邮箱文件夹名"
+                    style={{ width: '88px' }}
+                    onBlur={(e) =>
+                      void patchHostFusion({ mailFolderLabel: (e.target as HTMLInputElement).value })
+                    }
+                  />
+                </div>
               </div>
               <div class="ext-row">
                 <div class="ext-row-label">
@@ -483,12 +745,12 @@ export function PanelApp() {
               </div>
             </div>
 
-            <div class="ext-section-title">老板键与防穿帮</div>
+            <div class="ext-section-title">老板键、快捷键与跨站痕迹</div>
             <div class="ext-group">
               {renderHostToggle('窗口失焦自动隐身', '切出浏览器立即退出寄生页或遮罩', 'hideOnBlur')}
               <div class="ext-row">
                 <div class="ext-row-label">
-                  <span class="ext-row-title">站内老板键 ({config.hostFusion.bossKeyShortcut})</span>
+                  <span class="ext-row-title">站内老板键动作</span>
                   <span class="ext-row-hint">真实办公站恒定 0ms 瞬回原内容</span>
                 </div>
                 <select
@@ -519,15 +781,58 @@ export function PanelApp() {
                   />
                 </div>
               )}
+              <div class="ext-row">
+                <div class="ext-row-label">
+                  <span class="ext-row-title">页内快捷键（穿插 / 老板）</span>
+                  <span class="ext-row-hint">如 Alt+M、Alt+B</span>
+                </div>
+                <div style={{ display: 'flex', gap: '6px' }}>
+                  <input
+                    class="ext-input"
+                    type="text"
+                    value={config.hostFusion.toggleShortcut}
+                    style={{ width: '74px' }}
+                    onBlur={(e) =>
+                      void patchHostFusion({ toggleShortcut: (e.target as HTMLInputElement).value })
+                    }
+                  />
+                  <input
+                    class="ext-input"
+                    type="text"
+                    value={config.hostFusion.bossKeyShortcut}
+                    style={{ width: '74px' }}
+                    onBlur={(e) =>
+                      void patchHostFusion({ bossKeyShortcut: (e.target as HTMLInputElement).value })
+                    }
+                  />
+                </div>
+              </div>
             </div>
 
+            <div class="ext-btn-row">
+              <button
+                type="button"
+                class="ext-btn ext-btn-primary"
+                style={{ flex: 1 }}
+                data-boss-trigger-btn="1"
+                onClick={() => void triggerBossKeyNow()}
+              >
+                触发全局老板键 ({config.hostFusion.bossKeyShortcut})
+              </button>
+              <button
+                type="button"
+                class="ext-btn"
+                onClick={() => void chrome.tabs.create({ url: 'chrome://extensions/shortcuts' })}
+              >
+                浏览器快捷键
+              </button>
+            </div>
             <button
               type="button"
-              class="ext-btn ext-btn-primary ext-btn-full"
-              data-boss-trigger-btn="1"
-              onClick={() => void triggerBossKeyNow()}
+              class="ext-btn ext-btn-full ext-btn-danger"
+              onClick={() => void clearRelayTraces()}
             >
-              立即触发全局老板键 ({config.hostFusion.bossKeyShortcut})
+              一键清空跨站接力进度与回复草稿痕迹
             </button>
           </>
         )}
@@ -538,7 +843,7 @@ export function PanelApp() {
             <div class="ext-group">
               {renderToggle('隐藏头像', '快捷键 Q', 'hideAvatars')}
               {renderToggle('隐藏表情（转 [alt]）', '快捷键 W', 'hideEmoji')}
-              {renderToggle('隐藏楼内图片（[图] 占位）', '点击临时展开 · 快捷键 E', 'hidePostImages')}
+              {renderToggle('隐藏楼内图片（[图] 占位）', '点击临时展开并按需代理 · 快捷键 E', 'hidePostImages')}
               {renderToggle('隐藏用户头衔', '隐藏 flair / 状态文案', 'hideUserTitles')}
             </div>
 
@@ -551,7 +856,7 @@ export function PanelApp() {
               <div class="ext-row">
                 <div class="ext-row-label">
                   <span class="ext-row-title">正文字号偏移 ({config.settings.fontSizeOffset}px)</span>
-                  <span class="ext-row-hint">-4px ~ +4px 实时生效</span>
+                  <span class="ext-row-hint">-4px ~ +4px 零重载实时生效</span>
                 </div>
                 <input
                   class="ext-range"
@@ -587,58 +892,13 @@ export function PanelApp() {
         )}
 
         {config && tab === 'content' && (
-          <>
-            <div class="ext-section-title">阅读与降噪</div>
-            <div class="ext-group">
-              {renderToggle('高亮楼主', '标记 OP 后续回复', 'highlightOP')}
-              {renderToggle('只看楼主', '快捷键 R', 'onlyOP')}
-              {renderToggle('水贴自动折叠', '折叠短水回复并支持点击展开', 'spamFilterEnabled')}
-              {renderToggle('关注词高亮', '标题微指示条 + 正文高亮', 'watchHighlightEnabled')}
-              <div class="ext-row">
-                <div class="ext-row-label">
-                  <span class="ext-row-title">添加关注词</span>
-                  <span class="ext-row-hint">
-                    {config.settings.watchKeywords.join('、') || '暂无关注词'}
-                  </span>
-                </div>
-                <div style={{ display: 'flex', gap: '5px' }}>
-                  <input
-                    class="ext-input"
-                    style={{ width: '104px' }}
-                    placeholder="输入关键词"
-                    value={tagDraft}
-                    onInput={(e) => setTagDraft((e.target as HTMLInputElement).value)}
-                  />
-                  <button
-                    type="button"
-                    class="ext-btn ext-btn-primary"
-                    style={{ height: '28px', padding: '0 10px' }}
-                    onClick={() => {
-                      const clean = tagDraft.trim();
-                      if (!clean) return;
-                      void patchSettings({
-                        watchHighlightEnabled: true,
-                        watchKeywords: [...new Set([...config.settings.watchKeywords, clean])],
-                      });
-                      setTagDraft('');
-                    }}
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <div class="ext-section-title">交互增强</div>
-            <div class="ext-group">
-              {renderToggle('新标签打开话题', '绕过 SPA 路由劫持', 'openTopicInNewTab')}
-              {renderToggle('增强图片预览灯箱', '缩放 / 拖拽 / 旋转 / 切图', 'enhancedImageViewer')}
-              {renderToggle('引用跳转与返回栈', '点击引用块跳源楼并可返回', 'quoteJumpEnabled')}
-              {renderToggle('防窥屏幕水印', '平铺斜排防窥文字', 'watermarkEnabled')}
-              {renderToggle('悬浮快捷钮 (FAB)', '仅对原生与非伪装主题生效', 'showFabTools')}
-              {renderToggle('启用全局快捷键', 'Q/W/E/R/S/H 动态键位', 'dynamicShortcutsEnabled')}
-            </div>
-          </>
+          <GovernanceSection
+            settings={config.settings}
+            disabled={busy}
+            onPatch={patchSettings}
+            onStatus={setStatus}
+            renderToggle={renderToggle}
+          />
         )}
 
         {config && tab === 'backup' && (
@@ -655,7 +915,7 @@ export function PanelApp() {
               <div class="ext-row">
                 <div class="ext-row-label">
                   <span class="ext-row-title">配置修订号</span>
-                  <span class="ext-row-hint">chrome.storage.local 跨页同步</span>
+                  <span class="ext-row-hint">chrome.storage.local 跨页热同步</span>
                 </div>
                 <span class="ext-ver">rev {config.revision}</span>
               </div>

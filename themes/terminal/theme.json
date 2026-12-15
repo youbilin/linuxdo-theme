@@ -1,0 +1,74 @@
+{
+  "id": "terminal",
+  "name": "linuxdo-terminal",
+  "displayName": "终端 TUI (Claude / Codex)",
+  "version": "0.5.1",
+  "author": "youbilin (ported from czm15053/linuxdo-idea-ui)",
+  "license": "MIT",
+  "description": "LINUX DO 终端 AI TUI 外观（基于 czm15053/linuxdo-terminal.user.js 的 Preact 实现，内置 Claude Code / Codex CLI 双配色与全部脚手架共享能力）",
+  "entry": "src/main.tsx",
+  "dist": "dist/linuxdo-terminal.user.js",
+  "build": {
+    "budget": {
+      "raw": 389120,
+      "gzip": 122880
+    }
+  },
+  "tags": ["terminal", "tui", "claude", "codex", "linuxdo", "discourse"],
+  "runtime": {
+    "classPrefix": "ld-term",
+    "mountId": "ld-term-host",
+    "storagePrefix": "ld_term",
+    "uploadClientId": "ld-term",
+    "siteOrigin": "https://linux.do",
+    "preset": "terminal",
+    "features": ["sites", "search", "reactions", "composer"],
+    "defaults": {
+      "density": "compact",
+      "layoutMode": "topbar",
+      "readerMode": "centered",
+      "motionProfile": "reduced",
+      "accentPreset": "violet",
+      "fontScale": "sm"
+    },
+    "themeSettings": [
+      {
+        "key": "variant",
+        "label": "终端配色方案",
+        "kind": "select",
+        "default": "claude",
+        "options": [
+          { "value": "claude", "label": "Claude Code (薰衣草紫 / 螃蟹橙)" },
+          { "value": "codex", "label": "Codex CLI (天空蓝 / 琥珀金)" }
+        ]
+      },
+      {
+        "key": "showThinkingBlocks",
+        "label": "显示折叠式 Thinking / Tool 装饰块",
+        "kind": "boolean",
+        "default": true
+      }
+    ],
+    "brand": {
+      "name": "linux.do — pwsh",
+      "logoSmall": "https://cdn3.ldstatic.com/original/4X/c/c/d/ccd8c210609d498cbeb3d5201d4c259348447562.png",
+      "logoFull": "https://cdn3.ldstatic.com/original/4X/d/1/4/d146c68151340881c884d95e0da4acdf369258c6.png"
+    },
+    "colors": {
+      "light": "#17171a",
+      "dark": "#17171a"
+    },
+    "menu": {
+      "toggleLabel": "切换终端 TUI / 原版界面"
+    },
+    "stickerPacks": []
+  },
+  "userscript": {
+    "namespace": "https://github.com/youbilin/linuxdo-theme",
+    "homepage": "https://github.com/youbilin/linuxdo-theme",
+    "support": "https://github.com/youbilin/linuxdo-theme/issues",
+    "rawBase": "https://raw.githubusercontent.com/youbilin/linuxdo-theme/main",
+    "origins": ["https://linux.do", "https://www.linux.do", "https://idcflare.com"],
+    "connect": []
+  }
+}

@@ -1,0 +1,547 @@
+/* ==========================================================================
+   企业微信 5.x 独立外观 — 1:1 Fidelity to czm15053/linuxdo-idea-ui (WeCom ONLY)
+   ========================================================================== */
+
+.ld-wecom-root {
+  --wc-blue: #4389f5;
+  --wc-blue-hover: #2f78e8;
+  --wc-blue-soft: #dcebff;
+  --wc-rail-bg: #d6e4f4;
+  --wc-bg: #ffffff;
+  --wc-chat-bg: #f5f7fa;
+  --wc-hover: #e7eef8;
+  --wc-active: #4b8ff7;
+  --wc-bubble-other: #ffffff;
+  --wc-bubble-me: #cce5ff;
+  --wc-border: #d9e0e9;
+  --wc-text: #172033;
+  --wc-text-2: #526175;
+  --wc-text-3: #8b98aa;
+  --wc-danger: #fa5151;
+
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  background: var(--wc-bg);
+  color: var(--wc-text);
+  font-family: "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 13.5px;
+}
+
+.ld-wecom-root[data-theme='dark'] {
+  --wc-rail-bg: #171c26;
+  --wc-bg: #1c2028;
+  --wc-chat-bg: #14171d;
+  --wc-hover: #262c38;
+  --wc-active: #2e65b8;
+  --wc-bubble-other: #242934;
+  --wc-bubble-me: #1d426c;
+  --wc-border: #2c3340;
+  --wc-text: #e4e8f0;
+  --wc-text-2: #a5b0c0;
+  --wc-text-3: #758296;
+  --wc-blue-soft: rgba(67, 137, 245, 0.2);
+}
+
+.ld-wecom-root * {
+  box-sizing: border-box;
+}
+
+/* ── Column 1: Resizable WeCom 5.x Left Rail ───────────────────────────── */
+.ld-wecom-rail {
+  flex-shrink: 0;
+  background: var(--wc-rail-bg);
+  display: flex;
+  flex-direction: column;
+  padding: 12px 8px;
+  user-select: none;
+}
+
+.ld-wecom-rail-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 12px;
+}
+
+.ld-wecom-rail-logo {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+
+.ld-wecom-rail-org {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--wc-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ld-wecom-rail-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  overflow-y: auto;
+}
+
+.ld-wecom-rail-item {
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--wc-text-2);
+  font: inherit;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+  width: 100%;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.ld-wecom-rail-item:hover {
+  background: var(--wc-hover);
+  color: var(--wc-text);
+}
+
+.ld-wecom-rail-item.is-active {
+  background: var(--wc-blue-soft);
+  color: var(--wc-blue);
+  font-weight: 600;
+}
+
+.ld-wecom-rail-badge {
+  margin-left: auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--wc-danger);
+  color: #ffffff;
+  font-size: 10.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ld-wecom-rail-sep {
+  height: 1px;
+  background: var(--wc-border);
+  margin: 8px 6px;
+}
+
+.ld-wecom-rail-bottom {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--wc-border);
+}
+
+/* ── Draggable Column Resizer ──────────────────────────────────────────── */
+.ld-wecom-resizer {
+  width: 4px;
+  flex-shrink: 0;
+  cursor: col-resize;
+  background: transparent;
+  border-left: 1px solid var(--wc-border);
+  transition: background 0.12s ease;
+}
+
+.ld-wecom-resizer:hover {
+  background: rgba(67, 137, 245, 0.28);
+}
+
+/* ── Optional Category Drawer ──────────────────────────────────────────── */
+.ld-wecom-cat-drawer {
+  width: 210px;
+  flex-shrink: 0;
+  background: var(--wc-bg);
+  border-right: 1px solid var(--wc-border);
+  padding: 10px 8px;
+  overflow-y: auto;
+}
+
+.ld-wecom-cat-head {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--wc-text-3);
+  padding: 4px 8px 8px;
+}
+
+/* ── Column 2: Resizable Session List ──────────────────────────────────── */
+.ld-wecom-list-col {
+  flex-shrink: 0;
+  background: var(--wc-bg);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ld-wecom-list-top {
+  padding: 10px 10px 8px;
+  border-bottom: 1px solid var(--wc-border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ld-wecom-search-row {
+  display: flex;
+  gap: 6px;
+}
+
+.ld-wecom-search-btn {
+  flex: 1;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--wc-border);
+  background: var(--wc-chat-bg);
+  color: var(--wc-text-3);
+  font: inherit;
+  font-size: 12.5px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.ld-wecom-mini-btn {
+  height: 30px;
+  min-width: 30px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--wc-border);
+  background: var(--wc-bg);
+  color: var(--wc-text-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.ld-wecom-mini-btn:hover {
+  background: var(--wc-hover);
+}
+
+.ld-wecom-mini-btn.is-active {
+  background: var(--wc-blue-soft);
+  border-color: var(--wc-blue);
+  color: var(--wc-blue);
+}
+
+.ld-wecom-chips {
+  display: flex;
+  gap: 4px;
+}
+
+.ld-wecom-chip {
+  height: 23px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--wc-chat-bg);
+  color: var(--wc-text-2);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.ld-wecom-chip.is-active {
+  background: var(--wc-blue);
+  color: #ffffff;
+}
+
+.ld-wecom-sessions {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.ld-wecom-session {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--wc-border) 42%, transparent);
+  cursor: pointer;
+}
+
+.ld-wecom-session:hover {
+  background: var(--wc-hover);
+}
+
+.ld-wecom-session.is-active {
+  background: var(--wc-active);
+  color: #ffffff;
+}
+
+.ld-wecom-session.is-active .ld-wecom-sess-sub,
+.ld-wecom-session.is-active .ld-wecom-sess-time {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.ld-wecom-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.ld-wecom-sess-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.ld-wecom-sess-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.ld-wecom-sess-title {
+  font-weight: 500;
+  font-size: 13.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: inherit;
+  text-decoration: none;
+}
+
+.ld-wecom-sess-time {
+  font-size: 11px;
+  color: var(--wc-text-3);
+  flex-shrink: 0;
+}
+
+.ld-wecom-sess-sub {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--wc-text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Column 3: Chat Detail Area ────────────────────────────────────────── */
+.ld-wecom-chat-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--wc-chat-bg);
+}
+
+.ld-wecom-chat-header {
+  height: 54px;
+  flex-shrink: 0;
+  padding: 0 18px;
+  background: var(--wc-bg);
+  border-bottom: 1px solid var(--wc-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ld-wecom-chat-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ld-wecom-chat-tools {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.ld-wecom-chat-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ld-wecom-empty {
+  margin: auto;
+  text-align: center;
+  color: var(--wc-text-3);
+}
+
+.ld-wecom-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 86%;
+}
+
+.ld-wecom-msg.is-mine {
+  align-self: flex-end;
+  flex-direction: row-reverse;
+}
+
+.ld-wecom-msg-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.ld-wecom-msg-col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ld-wecom-msg-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--wc-text-3);
+}
+
+.ld-wecom-bubble {
+  padding: 10px 13px;
+  border-radius: 8px;
+  background: var(--wc-bubble-other);
+  border: 1px solid color-mix(in srgb, var(--wc-border) 65%, transparent);
+  color: var(--wc-text);
+  font-size: 14px;
+  line-height: 1.62;
+  word-break: break-word;
+}
+
+.ld-wecom-msg.is-mine .ld-wecom-bubble {
+  background: var(--wc-bubble-me);
+  border-color: transparent;
+}
+
+.ld-wecom-bubble a {
+  color: var(--wc-blue);
+}
+
+.ld-wecom-bubble pre {
+  background: rgba(0, 0, 0, 0.05);
+  padding: 8px 10px;
+  border-radius: 6px;
+  overflow-x: auto;
+  font-size: 12.5px;
+}
+
+/* IM-style compact thumbnail images inside chat bubbles */
+.ld-wecom-bubble img:not(.emoji) {
+  max-width: min(100%, 340px);
+  max-height: 220px;
+  object-fit: cover;
+  border-radius: 6px;
+  cursor: zoom-in;
+}
+
+.ld-wecom-composer {
+  flex-shrink: 0;
+  padding: 10px 16px 12px;
+  background: var(--wc-bg);
+  border-top: 1px solid var(--wc-border);
+}
+
+.ld-wecom-composer-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 6px;
+}
+
+.ld-wecom-composer-hint {
+  font-size: 11.5px;
+  color: var(--wc-text-3);
+}
+
+.ld-wecom-send-btn {
+  height: 28px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--wc-blue);
+  color: #ffffff;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.ld-wecom-send-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ld-wecom-load-more {
+  margin: 10px auto;
+  display: block;
+  height: 28px;
+  padding: 0 16px;
+  border-radius: 5px;
+  border: 1px solid var(--wc-border);
+  background: var(--wc-bg);
+  color: var(--wc-text-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ld-wecom-toast-stack {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ld-wecom-toast {
+  padding: 8px 14px;
+  border-radius: 6px;
+  background: #172033;
+  color: #ffffff;
+  font-size: 12.5px;
+}
+
+@media (max-width: 960px) {
+  .ld-wecom-rail-org,
+  .ld-wecom-rail-label {
+    display: none;
+  }
+}

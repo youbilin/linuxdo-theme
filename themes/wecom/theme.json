@@ -1,0 +1,71 @@
+{
+  "id": "wecom",
+  "name": "linuxdo-wecom",
+  "displayName": "企业微信",
+  "version": "5.0.0",
+  "author": "youbilin (ported from czm15053/linuxdo-idea-ui WeCom skin)",
+  "license": "MIT",
+  "description": "LINUX DO 纯独立企业微信 5.x 三栏 IM 外观（独立拆出、无三合一杂交，基于 Preact 集成脚手架全部共享能力）",
+  "entry": "src/main.tsx",
+  "dist": "dist/linuxdo-wecom.user.js",
+  "build": {
+    "budget": {
+      "raw": 389120,
+      "gzip": 122880
+    }
+  },
+  "tags": ["wecom", "im", "chat", "linuxdo", "discourse"],
+  "runtime": {
+    "classPrefix": "ld-wecom",
+    "mountId": "ld-wecom-host",
+    "storagePrefix": "ld_wecom",
+    "uploadClientId": "ld-wecom",
+    "siteOrigin": "https://linux.do",
+    "preset": "minimal",
+    "features": ["sites", "search", "reactions", "composer"],
+    "defaults": {
+      "density": "compact",
+      "layoutMode": "split",
+      "readerMode": "split",
+      "motionProfile": "snappy",
+      "accentPreset": "ocean",
+      "fontScale": "md"
+    },
+    "themeSettings": [
+      {
+        "key": "orgName",
+        "label": "左上角企业名称",
+        "kind": "text",
+        "default": "企业微信"
+      },
+      {
+        "key": "privacyDisguise",
+        "label": "会话伪装模式（工作群名 + 文字头像）",
+        "hint": "把真实标题下沉到最近消息行，顶部显示工作群名",
+        "kind": "boolean",
+        "default": false
+      }
+    ],
+    "brand": {
+      "name": "企业微信",
+      "logoSmall": "https://cdn3.ldstatic.com/original/4X/c/c/d/ccd8c210609d498cbeb3d5201d4c259348447562.png",
+      "logoFull": "https://cdn3.ldstatic.com/original/4X/d/1/4/d146c68151340881c884d95e0da4acdf369258c6.png"
+    },
+    "colors": {
+      "light": "#f5f7fa",
+      "dark": "#161920"
+    },
+    "menu": {
+      "toggleLabel": "切换企业微信 / 原版界面"
+    },
+    "stickerPacks": []
+  },
+  "userscript": {
+    "namespace": "https://github.com/youbilin/linuxdo-theme",
+    "homepage": "https://github.com/youbilin/linuxdo-theme",
+    "support": "https://github.com/youbilin/linuxdo-theme/issues",
+    "rawBase": "https://raw.githubusercontent.com/youbilin/linuxdo-theme/main",
+    "origins": ["https://linux.do", "https://www.linux.do", "https://idcflare.com"],
+    "connect": []
+  }
+}

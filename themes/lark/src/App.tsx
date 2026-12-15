@@ -2,6 +2,7 @@ import { Fragment } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import type { LdFeedKind } from '@ld-shared/types/discourse';
 import { useThemeShell } from '@ld-shared/hooks/useThemeShell';
+import { formatSubcategoryLabel } from '@ld-shared/utils/categories';
 import { svgToDataUrl } from '@ld-shared/runtime/favicon';
 import { resolveAvatarUrl, formatRelativeTime } from '@ld-shared/utils/format';
 import { classifySpamPost } from '@ld-shared/features/spam-filter';
@@ -88,6 +89,7 @@ export function App({ onDisableOverride }: LarkAppProps = {}) {
     capabilities,
     categories,
     categoryMap,
+    categoryContext,
     user,
     unreadTotal,
     feed,
@@ -310,7 +312,7 @@ export function App({ onDisableOverride }: LarkAppProps = {}) {
                 <button
                   key={cat.id}
                   type="button"
-                  class={`ld-lark-side-item${!activeTopic && feed.state.activeCategoryId === cat.id ? ' is-active' : ''}`}
+                  class={`ld-lark-side-item${!activeTopic && categoryContext.parentCategory?.id === cat.id ? ' is-active' : ''}`}
                   onClick={() => navigateFeed('category', cat.id)}
                 >
                   <span class="ld-lark-cat-dot" style={{ backgroundColor: `#${cat.color}` }} />
@@ -329,11 +331,31 @@ export function App({ onDisableOverride }: LarkAppProps = {}) {
           {!activeTopic ? (
             <div class="ld-lark-table-wrap">
               <div class="ld-lark-table-toolbar">
-                <h1 class="ld-lark-table-title">
-                  {feed.state.activeCategoryId
-                    ? categoryMap.get(feed.state.activeCategoryId)?.name || '知识库'
-                    : FEED_NAV.find((x) => x.kind === feed.state.feedKind)?.label || '最近访问'}
-                </h1>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <h1 class="ld-lark-table-title">
+                    {categoryContext.parentCategory
+                      ? categoryContext.parentCategory.name
+                      : FEED_NAV.find((x) => x.kind === feed.state.feedKind)?.label || '最近访问'}
+                  </h1>
+                  {categoryContext.parentCategory && categoryContext.subcategories.length > 0 && (
+                    <select
+                      class="ld-lark-select"
+                      aria-label="细选分类等级"
+                      value={feed.state.activeCategoryId ?? categoryContext.parentCategory.id}
+                      onChange={(e) => {
+                        const v = Number((e.target as HTMLSelectElement).value);
+                        if (v > 0) navigateFeed('category', v);
+                      }}
+                    >
+                      <option value={categoryContext.parentCategory.id}>全部等级</option>
+                      {categoryContext.subcategories.map((sub) => (
+                        <option key={sub.id} value={sub.id}>
+                          {formatSubcategoryLabel(sub, categoryContext.parentCategory)}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
                 <span class="ld-lark-doc-cell">{visibleTopics.length} 项文档</span>
               </div>
 

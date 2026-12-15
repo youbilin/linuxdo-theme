@@ -3,6 +3,7 @@ import { useRef, useState } from 'preact/hooks';
 import { useThemeShell } from '@ld-shared/hooks/useThemeShell';
 import { svgToDataUrl } from '@ld-shared/runtime/favicon';
 import { formatRelativeTime } from '@ld-shared/utils/format';
+import { formatSubcategoryLabel } from '@ld-shared/utils/categories';
 import { classifySpamPost } from '@ld-shared/features/spam-filter';
 import { isUserBlocked } from '@ld-shared/features/ban-and-mark';
 import { matchesWatchKeywords } from '@ld-shared/features/keyword-highlight';
@@ -70,6 +71,7 @@ export function App({ onDisableOverride }: WordAppProps = {}) {
     capabilities,
     categories,
     categoryMap,
+    categoryContext,
     user,
     unreadTotal,
     feed,
@@ -346,7 +348,7 @@ export function App({ onDisableOverride }: WordAppProps = {}) {
                 <button
                   key={cat.id}
                   type="button"
-                  class={`ld-word-nav-item${!activeTopic && feed.state.activeCategoryId === cat.id ? ' is-active' : ''}`}
+                  class={`ld-word-nav-item${!activeTopic && categoryContext.parentCategory?.id === cat.id ? ' is-active' : ''}`}
                   onClick={() => navigateFeed('category', cat.id)}
                 >
                   2.{idx + 1} {cat.name}
@@ -364,11 +366,36 @@ export function App({ onDisableOverride }: WordAppProps = {}) {
           {!activeTopic ? (
             <div class="ld-word-paper">
               <div class="ld-word-list-header">
-                <strong>
-                  {feed.state.activeCategoryId
-                    ? categoryMap.get(feed.state.activeCategoryId)?.name || '文档目录'
-                    : '目录'}
-                </strong>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                  <strong>
+                    {categoryContext.parentCategory ? categoryContext.parentCategory.name : '目录'}
+                  </strong>
+                  {categoryContext.parentCategory && categoryContext.subcategories.length > 0 && (
+                    <select
+                      aria-label="细选分类等级"
+                      style={{
+                        fontSize: '12px',
+                        padding: '2px 6px',
+                        borderRadius: '3px',
+                        border: '1px solid var(--wd-border, #d1d5db)',
+                        background: 'var(--wd-paper, #fff)',
+                        color: 'inherit',
+                      }}
+                      value={feed.state.activeCategoryId ?? categoryContext.parentCategory.id}
+                      onChange={(e) => {
+                        const v = Number((e.target as HTMLSelectElement).value);
+                        if (v > 0) navigateFeed('category', v);
+                      }}
+                    >
+                      <option value={categoryContext.parentCategory.id}>全部等级</option>
+                      {categoryContext.subcategories.map((sub) => (
+                        <option key={sub.id} value={sub.id}>
+                          {formatSubcategoryLabel(sub, categoryContext.parentCategory)}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
                 <span class="ld-word-row-stats">{visibleTopics.length} 节</span>
               </div>
 

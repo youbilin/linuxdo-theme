@@ -4,6 +4,7 @@ import type { LdFeedKind } from '@ld-shared/types/discourse';
 import { useThemeShell } from '@ld-shared/hooks/useThemeShell';
 import { svgToDataUrl, usePageDisguise } from '@ld-shared/runtime/favicon';
 import { formatRelativeTime } from '@ld-shared/utils/format';
+import { formatSubcategoryLabel } from '@ld-shared/utils/categories';
 import { classifySpamPost } from '@ld-shared/features/spam-filter';
 import { isUserBlocked } from '@ld-shared/features/ban-and-mark';
 import { matchesWatchKeywords } from '@ld-shared/features/keyword-highlight';
@@ -78,6 +79,7 @@ export function App({ onDisableOverride }: ExcelAppProps = {}) {
     capabilities,
     categories,
     categoryMap,
+    categoryContext,
     user,
     unreadTotal,
     feed,
@@ -316,16 +318,42 @@ export function App({ onDisableOverride }: ExcelAppProps = {}) {
             >
               {excelTitle}
             </button>
-            {feed.state.activeCategoryId && (
+            {categoryContext.parentCategory && (
               <>
                 <span>›</span>
                 <button
                   type="button"
                   class="ld-excel-fx-link"
-                  onClick={() => navigateFeed('category', feed.state.activeCategoryId)}
+                  onClick={() => navigateFeed('category', categoryContext.parentCategory!.id)}
                 >
-                  {categoryMap.get(feed.state.activeCategoryId)?.name || '分组'}
+                  {categoryContext.parentCategory.name}
                 </button>
+                {categoryContext.subcategories.length > 0 && (
+                  <select
+                    aria-label="细选分类等级"
+                    style={{
+                      fontSize: '11.5px',
+                      height: '20px',
+                      padding: '0 4px',
+                      border: '1px solid var(--ex-border, #d0d7de)',
+                      background: 'var(--ex-surface, #fff)',
+                      color: 'inherit',
+                      borderRadius: '2px',
+                    }}
+                    value={feed.state.activeCategoryId ?? categoryContext.parentCategory.id}
+                    onChange={(e) => {
+                      const v = Number((e.target as HTMLSelectElement).value);
+                      if (v > 0) navigateFeed('category', v);
+                    }}
+                  >
+                    <option value={categoryContext.parentCategory.id}>全部等级</option>
+                    {categoryContext.subcategories.map((sub) => (
+                      <option key={sub.id} value={sub.id}>
+                        {formatSubcategoryLabel(sub, categoryContext.parentCategory)}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </>
             )}
             {activeTopic && reader.detail && (

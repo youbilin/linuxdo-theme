@@ -2,6 +2,7 @@ import { Fragment } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import type { LdFeedKind } from '@ld-shared/types/discourse';
 import { useThemeShell } from '@ld-shared/hooks/useThemeShell';
+import { formatSubcategoryLabel } from '@ld-shared/utils/categories';
 import { svgToDataUrl } from '@ld-shared/runtime/favicon';
 import { formatRelativeTime, resolveAvatarUrl } from '@ld-shared/utils/format';
 import { classifySpamPost } from '@ld-shared/features/spam-filter';
@@ -89,6 +90,7 @@ export function App({ onDisableOverride }: WeComAppProps = {}) {
     setThemePref,
     capabilities,
     categories,
+    categoryContext,
     user,
     unreadTotal,
     feed,
@@ -261,7 +263,7 @@ export function App({ onDisableOverride }: WeComAppProps = {}) {
               <button
                 key={cat.id}
                 type="button"
-                class={`ld-wecom-rail-item${feed.state.activeCategoryId === cat.id ? ' is-active' : ''}`}
+                class={`ld-wecom-rail-item${categoryContext.parentCategory?.id === cat.id ? ' is-active' : ''}`}
                 onClick={() => {
                   navigateFeed('category', cat.id);
                   setCatDrawerOpen(false);
@@ -320,6 +322,27 @@ export function App({ onDisableOverride }: WeComAppProps = {}) {
               </button>
             ))}
           </div>
+          {categoryContext.parentCategory && categoryContext.subcategories.length > 0 && (
+            <div class="ld-wecom-chips" style={{ marginTop: '4px' }}>
+              <button
+                type="button"
+                class={`ld-wecom-chip${!categoryContext.isSubcategory ? ' is-active' : ''}`}
+                onClick={() => navigateFeed('category', categoryContext.parentCategory!.id)}
+              >
+                {categoryContext.parentCategory.name}·全部
+              </button>
+              {categoryContext.subcategories.map((sub) => (
+                <button
+                  key={sub.id}
+                  type="button"
+                  class={`ld-wecom-chip${feed.state.activeCategoryId === sub.id ? ' is-active' : ''}`}
+                  onClick={() => navigateFeed('category', sub.id)}
+                >
+                  {formatSubcategoryLabel(sub, categoryContext.parentCategory)}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <div class="ld-wecom-sessions ld-main-scroll" data-ld-scroller="">

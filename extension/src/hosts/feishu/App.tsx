@@ -2,6 +2,7 @@ import { Fragment } from 'preact';
 import { useRef } from 'preact/hooks';
 import type { LdFeedKind } from '../../../../shared/types/discourse';
 import { formatRelativeTime } from '../../../../shared/utils/format';
+import { formatSubcategoryLabel } from '../../../../shared/utils/categories';
 import { classifySpamPost } from '../../../../shared/features/spam-filter';
 import { isUserBlocked } from '../../../../shared/features/ban-and-mark';
 import { matchesWatchKeywords } from '../../../../shared/features/keyword-highlight';
@@ -67,26 +68,46 @@ export function FeishuEmbeddedApp({ apiOrigin, hostFusion, initialTopic, onExit 
         )}
 
         {!f.activeTopic && f.categories.length > 0 && (
-          <select
-            class="ld-ef-cat-select"
-            aria-label="知识库分类"
-            value={f.feed.state.activeCategoryId ?? ''}
-            onChange={(e) => {
-              const v = Number((e.target as HTMLSelectElement).value);
-              if (v > 0) f.navigateFeed('category', v);
-              else f.navigateFeed('latest', null);
-            }}
-          >
-            <option value="">全部知识库</option>
-            {f.categories
-              .filter((c) => c.parent_category_id === null)
-              .slice(0, 18)
-              .map((cat) => (
-                <option key={cat.id} value={cat.id}>
-                  {cat.name}
-                </option>
-              ))}
-          </select>
+          <>
+            <select
+              class="ld-ef-cat-select"
+              aria-label="知识库分类"
+              value={f.categoryContext.parentCategory?.id ?? ''}
+              onChange={(e) => {
+                const v = Number((e.target as HTMLSelectElement).value);
+                if (v > 0) f.navigateFeed('category', v);
+                else f.navigateFeed('latest', null);
+              }}
+            >
+              <option value="">全部知识库</option>
+              {f.categories
+                .filter((c) => c.parent_category_id === null)
+                .slice(0, 18)
+                .map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.name}
+                  </option>
+                ))}
+            </select>
+            {f.categoryContext.parentCategory && f.categoryContext.subcategories.length > 0 && (
+              <select
+                class="ld-ef-cat-select"
+                aria-label="细选分类等级"
+                value={f.feed.state.activeCategoryId ?? f.categoryContext.parentCategory.id}
+                onChange={(e) => {
+                  const v = Number((e.target as HTMLSelectElement).value);
+                  if (v > 0) f.navigateFeed('category', v);
+                }}
+              >
+                <option value={f.categoryContext.parentCategory.id}>全部等级</option>
+                {f.categoryContext.subcategories.map((sub) => (
+                  <option key={sub.id} value={sub.id}>
+                    {formatSubcategoryLabel(sub, f.categoryContext.parentCategory)}
+                  </option>
+                ))}
+              </select>
+            )}
+          </>
         )}
 
         <div class="ld-ef-bar-right">

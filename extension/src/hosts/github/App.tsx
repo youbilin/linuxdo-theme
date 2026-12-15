@@ -5,6 +5,7 @@ import { classifySpamPost } from '../../../../shared/features/spam-filter';
 import { isUserBlocked } from '../../../../shared/features/ban-and-mark';
 import { matchesWatchKeywords } from '../../../../shared/features/keyword-highlight';
 import { formatRelativeTime, resolveAvatarUrl } from '../../../../shared/utils/format';
+import { formatSubcategoryLabel } from '../../../../shared/utils/categories';
 import { QuickSearch } from '../../../../shared/ui/QuickSearch';
 import { SettingsPanel } from '../../../../shared/ui/SettingsPanel';
 import { MarkdownComposer } from '../../../../shared/ui/MarkdownComposer';
@@ -93,6 +94,7 @@ export function GitHubHostApp({ apiOrigin, hostFusion, initialTopic, onExit }: H
     user,
     categories,
     categoryMap,
+    categoryContext,
     feed,
     visibleTopics,
     readTopicIds,
@@ -268,7 +270,7 @@ export function GitHubHostApp({ apiOrigin, hostFusion, initialTopic, onExit }: H
                   <button
                     key={cat.id}
                     type="button"
-                    class={`ld-gh-cat-pill${feed.state.activeCategoryId === cat.id ? ' is-active' : ''}`}
+                    class={`ld-gh-cat-pill${categoryContext.parentCategory?.id === cat.id ? ' is-active' : ''}`}
                     onClick={() =>
                       feed.applyRoute({
                         feedKind: 'category',
@@ -281,6 +283,42 @@ export function GitHubHostApp({ apiOrigin, hostFusion, initialTopic, onExit }: H
                     {cat.name}
                   </button>
                 ))}
+              {categoryContext.parentCategory && categoryContext.subcategories.length > 0 && (
+                <>
+                  <span style={{ opacity: 0.4, alignSelf: 'center' }}>|</span>
+                  <button
+                    type="button"
+                    class={`ld-gh-cat-pill${!categoryContext.isSubcategory ? ' is-active' : ''}`}
+                    onClick={() =>
+                      feed.applyRoute({
+                        feedKind: 'category',
+                        activeCategoryId: categoryContext.parentCategory!.id,
+                        activeTagSlug: undefined,
+                        topPeriod: feed.state.topPeriod,
+                      })
+                    }
+                  >
+                    All levels
+                  </button>
+                  {categoryContext.subcategories.map((sub) => (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      class={`ld-gh-cat-pill${feed.state.activeCategoryId === sub.id ? ' is-active' : ''}`}
+                      onClick={() =>
+                        feed.applyRoute({
+                          feedKind: 'category',
+                          activeCategoryId: sub.id,
+                          activeTagSlug: undefined,
+                          topPeriod: feed.state.topPeriod,
+                        })
+                      }
+                    >
+                      {formatSubcategoryLabel(sub, categoryContext.parentCategory)}
+                    </button>
+                  ))}
+                </>
+              )}
             </div>
           )}
 

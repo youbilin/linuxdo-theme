@@ -4,6 +4,7 @@ import type { LdFeedKind } from '@ld-shared/types/discourse';
 import { useThemeShell } from '@ld-shared/hooks/useThemeShell';
 import { svgToDataUrl, usePageDisguise } from '@ld-shared/runtime/favicon';
 import { formatRelativeTime } from '@ld-shared/utils/format';
+import { formatSubcategoryLabel } from '@ld-shared/utils/categories';
 import { classifySpamPost } from '@ld-shared/features/spam-filter';
 import { isUserBlocked } from '@ld-shared/features/ban-and-mark';
 import { matchesWatchKeywords } from '@ld-shared/features/keyword-highlight';
@@ -87,6 +88,7 @@ export function App({ onDisableOverride }: TerminalAppProps = {}) {
     setThemePref,
     categories,
     categoryMap,
+    categoryContext,
     capabilities,
     user,
     unreadTotal,
@@ -390,14 +392,37 @@ export function App({ onDisableOverride }: TerminalAppProps = {}) {
                     --{m.label}
                   </button>
                 ))}
-                {activeCat && (
-                  <button
-                    type="button"
-                    class="ld-term-feed-btn is-active"
-                    onClick={() => navigateFeed('latest', null)}
-                  >
-                    #{activeCat.name} ×
-                  </button>
+                {categoryContext.parentCategory && (
+                  <>
+                    <button
+                      type="button"
+                      class="ld-term-feed-btn is-active"
+                      onClick={() => navigateFeed('latest', null)}
+                    >
+                      #{categoryContext.parentCategory.name} ×
+                    </button>
+                    {categoryContext.subcategories.length > 0 && (
+                      <>
+                        <button
+                          type="button"
+                          class={`ld-term-feed-btn${!categoryContext.isSubcategory ? ' is-active' : ''}`}
+                          onClick={() => navigateFeed('category', categoryContext.parentCategory!.id)}
+                        >
+                          --all
+                        </button>
+                        {categoryContext.subcategories.map((sub) => (
+                          <button
+                            key={sub.id}
+                            type="button"
+                            class={`ld-term-feed-btn${feed.state.activeCategoryId === sub.id ? ' is-active' : ''}`}
+                            onClick={() => navigateFeed('category', sub.id)}
+                          >
+                            --{formatSubcategoryLabel(sub, categoryContext.parentCategory)}
+                          </button>
+                        ))}
+                      </>
+                    )}
+                  </>
                 )}
                 <span class="ld-term-feed-hint">j/k move · Enter open · ? help</span>
               </div>

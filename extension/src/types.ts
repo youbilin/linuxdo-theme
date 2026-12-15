@@ -153,6 +153,56 @@ export type ProxyFetchResponse =
   | { ok: true; status: number; text: string; headers: string; finalUrl: string }
   | { ok: false; status: number; error: string };
 
+export interface ProxyMediaRequest {
+  type: 'LD_PROXY_MEDIA';
+  url: string;
+  timeoutMs?: number;
+}
+
+export type ProxyMediaResponse =
+  | { ok: true; dataUrl: string; mime: string; bytes: number }
+  | { ok: false; status: number; error: string };
+
+export interface HostTabStatus {
+  kind: 'forum' | 'host' | 'other';
+  hostId?: string;
+  hostLabel?: string;
+  enabled?: boolean;
+  mounted?: boolean;
+  url?: string;
+}
+
+export interface HostRelayTopic {
+  id: number;
+  slug?: string;
+  title?: string;
+  postNumber?: number;
+}
+
+export interface HostRelayState {
+  feedKind: string;
+  activeCategoryId: number | null;
+  activeTopic: HostRelayTopic | null;
+  scrollTop: number;
+  drafts: Record<string, string>;
+  updatedAt: number;
+}
+
+export interface ReadLaterItem {
+  id: number;
+  slug?: string;
+  title: string;
+  categoryName?: string;
+  postsCount?: number;
+  savedAt: number;
+}
+
+export interface SyncStatus {
+  enabled: boolean;
+  lastSyncedAt: number | null;
+  lastError: string | null;
+}
+
 export type ExtensionMessage =
   | { type: 'LD_GET_CONFIG' }
   | { type: 'LD_SET_THEME'; themeId: ExtensionThemeId }
@@ -162,7 +212,21 @@ export type ExtensionMessage =
   | { type: 'LD_IMPORT_CONFIG'; rawJson: string }
   | { type: 'LD_CONFIG_UPDATED'; config: ExtensionConfig }
   | { type: 'LD_BOSS_TRIGGER'; sourceTabId?: number }
-  | ProxyFetchRequest;
+  | { type: 'LD_HOST_TOGGLE'; topic?: HostRelayTopic }
+  | { type: 'LD_HOST_GET_STATUS' }
+  | { type: 'LD_CHECK_SESSION' }
+  | { type: 'LD_GET_RELAY' }
+  | { type: 'LD_SET_RELAY'; relay: HostRelayState }
+  | { type: 'LD_CLEAR_RELAY' }
+  | { type: 'LD_GET_READ_LATER' }
+  | { type: 'LD_TOGGLE_READ_LATER'; item: Omit<ReadLaterItem, 'savedAt'> }
+  | { type: 'LD_REMOVE_READ_LATER'; topicId: number }
+  | { type: 'LD_SYNC_GET_STATUS' }
+  | { type: 'LD_SYNC_SET_ENABLED'; enabled: boolean }
+  | { type: 'LD_SYNC_PUSH' }
+  | { type: 'LD_SYNC_PULL' }
+  | ProxyFetchRequest
+  | ProxyMediaRequest;
 
 export type ExtensionResponse =
   | { ok: true; config: ExtensionConfig }

@@ -1,10 +1,12 @@
-import type { HostFusionConfig } from '../types';
+import type { HostFusionConfig, HostRelayTopic } from '../types';
 
 export interface HostMountOptions {
   apiOrigin: string;
   hostFusion: HostFusionConfig;
   /** Sub-variant hint for multi-mode hosts (e.g. 'sheet' | 'doc' | 'desktop', 'feishu' | 'dingtalk'). */
   variant?: string;
+  /** Optional target topic to open directly (e.g. from Read-Later list in extension panel). */
+  initialTopic?: HostRelayTopic;
   onExit: () => void;
   onBossKey: () => void;
 }

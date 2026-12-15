@@ -41,6 +41,15 @@ const HOST_ADAPTERS: readonly HostSiteAdapter[] = [
   createEnterpriseMailAdapter(),
 ];
 
+const HOST_LABELS: Record<string, string> = {
+  github: 'GitHub',
+  'feishu-chat': '飞书网页聊天',
+  'feishu-docs': '飞书云文档 / 知识库',
+  'tencent-docs': '腾讯文档 / 企微微文档',
+  'dingtalk-chat': '钉钉网页版',
+  'enterprise-mail': '腾讯企业邮箱',
+};
+
 const OWN_TRIGGER_SELECTOR =
   '[data-ld-gh-nav-tab="1"], [data-ld-feishu-doc-nav="1"], [data-ld-tencent-nav="1"], [data-ld-chat-host-entry="1"], [data-ld-mail-folder-entry="1"]';
 
@@ -324,11 +333,38 @@ async function boot(): Promise<void> {
     }
   });
 
-  chrome.runtime.onMessage.addListener((msg: ExtensionMessage) => {
-    if (!msg) return;
+  chrome.runtime.onMessage.addListener((msg: ExtensionMessage, _sender, sendResponse) => {
+    if (!msg) return false;
     if (msg.type === 'LD_BOSS_TRIGGER') {
       deactivate();
-      return;
+      return false;
+    }
+    if (msg.type === 'LD_HOST_GET_STATUS') {
+      const adapter = resolveAdapter();
+      sendResponse({
+        kind: adapter ? 'host' : 'other',
+        hostId: adapter?.id,
+        hostLabel: adapter ? HOST_LABELS[adapter.id] || adapter.id : undefined,
+        enabled: adapter ? adapter.isEnabled(currentConfig.hostFusion) : false,
+        mounted,
+        url: location.href,
+      });
+      return false;
+    }
+    if (msg.type === 'LD_HOST_TOGGLE') {
+      const adapter = resolveAdapter();
+      if (!adapter || !adapter.isEnabled(currentConfig.hostFusion)) {
+        sendResponse({ ok: false, mounted });
+        return false;
+      }
+      if (mounted && !msg.topic) {
+        deactivate();
+        sendResponse({ ok: true, mounted: false });
+      } else {
+        void activate().then(() => sendResponse({ ok: true, mounted }));
+        return true;
+      }
+      return false;
     }
     if (msg.type === 'LD_CONFIG_UPDATED' && msg.config) {
       currentConfig = {
@@ -341,6 +377,7 @@ async function boot(): Promise<void> {
         syncTrigger();
       }
     }
+    return false;
   });
 }
 

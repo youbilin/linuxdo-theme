@@ -27,7 +27,73 @@ interface LazyThemeModule {
 
 const HOST_ID = 'ld-ext-theme-host';
 const HIDE_STYLE_ID = 'ld-ext-native-hide';
+const PREPAINT_STYLE_ID = 'ld-ext-zero-fouc';
 const BOSS_MASK_ID = 'ld-ext-boss-mask';
+const THEME_HINT_KEY = '__ld_ext_theme_hint__';
+const COLOR_HINT_KEY = '__ld_ext_color_hint__';
+
+function saveThemeHint(themeId: ExtensionThemeId, colorMode?: string): void {
+  try {
+    localStorage.setItem(THEME_HINT_KEY, themeId);
+    if (colorMode) localStorage.setItem(COLOR_HINT_KEY, colorMode);
+  } catch {
+    /* ignore */
+  }
+}
+
+function readThemeHint(): { theme: string; color: string } {
+  try {
+    return {
+      theme: localStorage.getItem(THEME_HINT_KEY) || 'native',
+      color: localStorage.getItem(COLOR_HINT_KEY) || 'auto',
+    };
+  } catch {
+    return { theme: 'native', color: 'auto' };
+  }
+}
+
+function removePrepaintShield(): void {
+  document.getElementById(PREPAINT_STYLE_ID)?.remove();
+}
+
+/**
+ * Synchronous 0ms Zero-FOUC Prepaint Shield at `document_start`.
+ * Prevents the native LINUX DO UI from flashing visibly before the disguise
+ * theme chunk finishes loading. Automatically releases on Cloudflare challenge
+ * pages or after a safe failsafe timeout so auth/verification is never blocked.
+ */
+function applySyncPrepaintShield(): void {
+  if (window.top !== window.self) return;
+  if (isExcludedPath(location.pathname) || !isSupportedThemeRoute(location.pathname)) return;
+  const hint = readThemeHint();
+  if (!hint.theme || hint.theme === 'native') return;
+
+  const isDark =
+    hint.color === 'dark' ||
+    (hint.color !== 'light' &&
+      (hint.theme === 'terminal' ||
+        Boolean(window.matchMedia?.('(prefers-color-scheme: dark)').matches)));
+  const bg = isDark ? '#141518' : '#ffffff';
+
+  if (!document.getElementById(PREPAINT_STYLE_ID)) {
+    const style = document.createElement('style');
+    style.id = PREPAINT_STYLE_ID;
+    style.textContent =
+      `html,body{background:${bg}!important}` +
+      'body>section#main,body>#d-splash,body>.d-modal,body>#discourse-modal{visibility:hidden!important;opacity:0!important}';
+    (document.head || document.documentElement).appendChild(style);
+  }
+
+  // Failsafe: if Cloudflare challenge appears or boot stalls, always release shield
+  window.setTimeout(() => {
+    if (isCloudflareChallengeDocument() || !document.getElementById(HOST_ID)) {
+      removePrepaintShield();
+    }
+  }, 4500);
+}
+
+// Execute synchronously at document_start BEFORE any async storage read!
+applySyncPrepaintShield();
 
 let currentConfig: ExtensionConfig = {
   activeTheme: 'native',
@@ -170,10 +236,17 @@ async function applyConfig(next: ExtensionConfig): Promise<void> {
 async function mountActiveTheme(themeId: ExtensionThemeId): Promise<void> {
   teardownCurrent();
   activeThemeId = themeId;
+  saveThemeHint(themeId, currentConfig.settings?.theme);
+
+  if (isCloudflareChallengeDocument()) {
+    removePrepaintShield();
+    return;
+  }
 
   if (!document.body) return;
 
   if (themeId === 'native' || !isSupportedThemeRoute(location.pathname)) {
+    removePrepaintShield();
     nativeFeatureHost = mountFeatureHost({
       root: document.body,
       initialSettings: currentConfig.settings,
@@ -211,8 +284,10 @@ async function mountActiveTheme(themeId: ExtensionThemeId): Promise<void> {
           .catch(() => {});
       },
     });
+    removePrepaintShield();
   } catch (err) {
     console.error(`[ld-ext] failed to load theme "${themeId}"`, err);
+    removePrepaintShield();
     teardownCurrent();
     activeThemeId = 'native';
   }

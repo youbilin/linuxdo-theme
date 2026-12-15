@@ -13,8 +13,9 @@ import {
   type ExtensionThemeId,
   type HostFusionConfig,
   type ProxyFetchResponse,
+  type ProxyMediaResponse,
 } from '../types';
-import { executeProxyFetch, isAllowedProxyUrl } from './proxy';
+import { executeProxyFetch, executeProxyMedia, isAllowedProxyUrl } from './proxy';
 
 const MANAGED_TAB_PATTERNS = [
   'https://linux.do/*',
@@ -160,11 +161,40 @@ function enqueue<T>(task: () => Promise<T>): Promise<T> {
   return next;
 }
 
+// Browser-level MV3 commands: work globally even when focus is on an unrelated tab,
+// DevTools, or the address bar.
+if (chrome.commands?.onCommand) {
+  chrome.commands.onCommand.addListener((command) => {
+    if (command === 'boss-key') {
+      void broadcastMessage({ type: 'LD_BOSS_TRIGGER' });
+      return;
+    }
+    if (command === 'toggle-host-fusion') {
+      void chrome.tabs
+        .query({ active: true, currentWindow: true })
+        .then((tabs) => {
+          const active = tabs[0];
+          if (active?.id !== undefined) {
+            void chrome.tabs.sendMessage(active.id, { type: 'LD_HOST_TOGGLE' } satisfies ExtensionMessage).catch(() => {});
+          }
+        })
+        .catch(() => {});
+    }
+  });
+}
+
 chrome.runtime.onMessage.addListener(
   (
     msg: ExtensionMessage,
     sender,
-    sendResponse: (res: ExtensionResponse | ProxyFetchResponse | { ok: true }) => void
+    sendResponse: (
+      res:
+        | ExtensionResponse
+        | ProxyFetchResponse
+        | ProxyMediaResponse
+        | { ok: true; [k: string]: unknown }
+        | { ok: false; error: string; [k: string]: unknown }
+    ) => void
   ) => {
     if (!msg || typeof msg !== 'object' || !('type' in msg)) return false;
 
@@ -178,6 +208,70 @@ chrome.runtime.onMessage.addListener(
             error: err instanceof Error ? err.message : String(err),
           })
         );
+      return true;
+    }
+
+    if (msg.type === 'LD_PROXY_MEDIA') {
+      void executeProxyMedia(msg)
+        .then((res) => sendResponse(res))
+        .catch((err) =>
+          sendResponse({
+            ok: false,
+            status: 0,
+            error: err instanceof Error ? err.message : String(err),
+          })
+        );
+      return true;
+    }
+
+    if (msg.type === 'LD_CHECK_SESSION') {
+      void readConfig()
+        .then(async (cfg) => {
+          const origin = (cfg.hostFusion.apiOrigin || 'https://linux.do').replace(/\/+$/, '');
+          const res = await executeProxyFetch({
+            type: 'LD_PROXY_FETCH',
+            url: `${origin}/session/current.json`,
+            method: 'GET',
+            timeoutMs: 10_000,
+          });
+          if (!res.ok) {
+            sendResponse({ ok: false, error: res.error, origin });
+            return;
+          }
+          if (res.status === 403 || /Just a moment|cf-turnstile|challenge-platform/i.test(res.text)) {
+            sendResponse({ ok: false, status: res.status, cf: true, origin, error: '需要先前往源站完成人机验证' });
+            return;
+          }
+          if (res.status === 404 || res.status === 401) {
+            sendResponse({ ok: true, loggedIn: false, status: res.status, origin });
+            return;
+          }
+          if (res.status === 429) {
+            sendResponse({ ok: false, status: 429, origin, error: '触发频控 (429)，请稍后再试' });
+            return;
+          }
+          try {
+            const parsed = JSON.parse(res.text) as {
+              current_user?: { username?: string; name?: string; trust_level?: number };
+            };
+            const u = parsed.current_user;
+            if (u?.username) {
+              sendResponse({
+                ok: true,
+                loggedIn: true,
+                username: u.username,
+                name: u.name || u.username,
+                trustLevel: u.trust_level ?? 0,
+                origin,
+              });
+            } else {
+              sendResponse({ ok: true, loggedIn: false, status: res.status, origin });
+            }
+          } catch {
+            sendResponse({ ok: false, status: res.status, origin, error: '会话响应解析失败' });
+          }
+        })
+        .catch((err) => sendResponse({ ok: false, error: String(err) }));
       return true;
     }
 

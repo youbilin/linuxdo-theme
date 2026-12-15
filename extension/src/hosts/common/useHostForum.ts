@@ -22,12 +22,14 @@ import { useTopicReader } from '../../../../shared/hooks/useTopicReader';
 import { useFeatureHost } from '../../../../shared/features/host';
 import { enhanceDiscourseProse } from '../../../../shared/utils/rich-render';
 import { detectHostColorMode } from '../slot-engine';
+import {
+  clearMediaProxyCache,
+  hydrateProxiedImages,
+  rewriteCookedForHost,
+} from './media-proxy';
 
 export function rewriteCookedUrls(html: string, origin: string): string {
-  const base = (origin || 'https://linux.do').replace(/\/+$/, '');
-  return html
-    .replace(/\b(src|href)="\/(?!\/)/gi, `$1="${base}/`)
-    .replace(/\b(src|href)='\/(?!\/)/gi, `$1='${base}/`);
+  return rewriteCookedForHost(html, origin);
 }
 
 export interface UseHostForumOptions {
@@ -190,12 +192,40 @@ export function useHostForum({ rootRef, scrollRef, apiOrigin, onExit }: UseHostF
 
   useEffect(() => {
     const root = rootRef.current;
-    if (!root || reader.posts.length === 0) return;
-    enhanceDiscourseProse(root, {
-      autoFoldLongCode: settings.autoFoldLongCode,
-      onToast: pushToast,
+    if (!root) return;
+    if (reader.posts.length > 0) {
+      enhanceDiscourseProse(root, {
+        autoFoldLongCode: settings.autoFoldLongCode,
+        onToast: pushToast,
+      });
+    }
+    hydrateProxiedImages(root, {
+      apiOrigin,
+      hidePostImages: settings.hidePostImages,
+      hideAvatars: settings.hideAvatars,
     });
-  }, [rootRef, reader.posts, settings.autoFoldLongCode, pushToast]);
+  }, [rootRef, reader.posts, visibleTopics, apiOrigin, settings.autoFoldLongCode, settings.hidePostImages, settings.hideAvatars, pushToast]);
+
+  // When hidePostImages is enabled and the user clicks a placeholder to reveal one image,
+  // hydrate that newly revealed image through the SW media proxy on demand.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const onRevealClick = () => {
+      requestAnimationFrame(() => {
+        if (!root.isConnected) return;
+        hydrateProxiedImages(root, {
+          apiOrigin,
+          hidePostImages: settings.hidePostImages,
+          hideAvatars: settings.hideAvatars,
+        });
+      });
+    };
+    root.addEventListener('click', onRevealClick, true);
+    return () => root.removeEventListener('click', onRevealClick, true);
+  }, [rootRef, apiOrigin, settings.hidePostImages, settings.hideAvatars]);
+
+  useEffect(() => () => clearMediaProxyCache(), []);
 
   useFeatureHost(rootRef, settings, {
     onUpdateSettings: updateSettings,

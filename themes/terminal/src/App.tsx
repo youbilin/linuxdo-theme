@@ -17,19 +17,18 @@ import { PostGapBar, PostTailLoader } from '@ld-shared/ui/PostGapBar';
 import { UserCardPopover } from '@ld-shared/ui/UserCardPopover';
 import { PostActionBar } from '@ld-shared/ui/PostActionBar';
 import { NotificationPopover } from '@ld-shared/ui/NotificationPopover';
-import { IconRefresh, IconSearch, IconSettings } from '@ld-shared/ui/DisguiseIcons';
 import { buildTopicUrl } from '@ld-shared/router/routes';
 import { Scope } from '@ld-shared/runtime/scope';
 
-const IS_MAC = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent || '');
+const IS_MAC =
+  typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent || '');
 const SHELL_NAME = IS_MAC ? 'zsh' : 'pwsh';
 
 const TERMINAL_FAVICON = svgToDataUrl(
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#18181c"/><rect x="1" y="1" width="30" height="30" rx="6" fill="none" stroke="#393944" stroke-width="1.5"/><path d="M8 11l6 5-6 5" fill="none" stroke="#b2b9f9" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M16.5 21h7.5" fill="none" stroke="#d97757" stroke-width="2.4" stroke-linecap="round"/></svg>`
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#131312"/><rect x="1" y="1" width="30" height="30" rx="6" fill="none" stroke="#3e3d38" stroke-width="1.5"/><path d="M8 11l6 5-6 5" fill="none" stroke="#d97757" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M16.5 21h7.5" fill="none" stroke="#e8e6dc" stroke-width="2.4" stroke-linecap="round"/></svg>`
 );
 
 const CLAUDE_MASCOT = ` ▐▛███▜▌\n▝▜█████▛▘\n  ▘▘ ▝▝`;
-const CODEX_MASCOT = `╭───────╮\n│  >_   │\n╰───────╯`;
 
 const FEED_MODES: Array<{ kind: LdFeedKind; label: string }> = [
   { kind: 'latest', label: 'latest' },
@@ -118,93 +117,79 @@ export function App({ onDisableOverride }: TerminalAppProps = {}) {
   const variant = getThemePref<string>('variant', 'claude') === 'codex' ? 'codex' : 'claude';
   const showThinking = getThemePref<boolean>('showThinkingBlocks', true);
   const expandImagesDefault = getThemePref<boolean>('termExpandImages', false);
-  const opUsername = reader.posts[0]?.username || reader.detail?.posts?.[0]?.username || '';
+  const isClaude = variant === 'claude';
 
-  const pageTitle = variant === 'codex' ? `codex — ${SHELL_NAME}` : `claude — ${SHELL_NAME}`;
-  usePageDisguise(pageTitle, TERMINAL_FAVICON);
+  usePageDisguise(
+    isClaude
+      ? `claude — ~/workspace/linuxdo-theme (${SHELL_NAME})`
+      : `codex — ~/workspace/linuxdo-theme (${SHELL_NAME})`,
+    TERMINAL_FAVICON
+  );
 
-  // Visibility-aware 15s clock via Scope (zero idle background timer wakeups)
   useEffect(() => {
     const scope = new Scope();
-    scope.interval(() => setClock(nowHHMM()), 15_000, { pauseWhenHidden: true });
+    scope.interval(() => setClock(nowHHMM()), 30_000);
     return () => scope.dispose();
   }, []);
 
-  // Terminal-specific inline image collapse: replace giant inline images with
-  // clickable monospace tokens `[img: filename.png — click to preview]`
+  // Collapse inline prose images into clickable CLI tokens `[img: filename — click to preview]`
   useEffect(() => {
-    const host = scrollRef.current;
-    if (!host || !activeTopic) return;
-    const imgs = host.querySelectorAll<HTMLImageElement>(
+    const root = rootRef.current;
+    if (!root || !activeTopic || expandImagesDefault) return;
+    const imgs = root.querySelectorAll<HTMLImageElement>(
       '.ld-term-prose img:not(.emoji):not(.avatar)'
     );
     imgs.forEach((img) => {
-      if (img.dataset.termImgBound === '1') {
-        const btn = img.previousElementSibling as HTMLButtonElement | null;
-        if (btn?.dataset.termImgBtn === '1') {
-          const label = btn.dataset.termImgLabel || 'attachment.png';
-          if (expandImagesDefault) {
-            img.classList.remove('ld-term-img-collapsed');
-            img.classList.add('ld-term-img-expanded');
-            btn.textContent = `[img: ${label} — hide]`;
-          } else {
-            img.classList.add('ld-term-img-collapsed');
-            img.classList.remove('ld-term-img-expanded');
-            btn.textContent = `[img: ${label} — click to preview]`;
-          }
-        }
-        return;
-      }
-
+      if (img.dataset.termImgBound === '1') return;
       img.dataset.termImgBound = '1';
-      const label = extractImageLabel(img);
+      img.classList.add('ld-term-img-hidden');
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'ld-term-img-token';
-      btn.dataset.termImgBtn = '1';
-      btn.dataset.termImgLabel = label;
-
-      const setExpanded = (expanded: boolean) => {
-        if (expanded) {
-          img.classList.remove('ld-term-img-collapsed');
-          img.classList.add('ld-term-img-expanded');
-          btn.textContent = `[img: ${label} — hide]`;
-        } else {
-          img.classList.add('ld-term-img-collapsed');
-          img.classList.remove('ld-term-img-expanded');
-          btn.textContent = `[img: ${label} — click to preview]`;
-        }
-      };
-
-      setExpanded(expandImagesDefault);
+      const label = extractImageLabel(img);
+      btn.textContent = `[img: ${label} — click to preview]`;
       btn.addEventListener('click', (e) => {
-        e.preventDefault();
         e.stopPropagation();
-        setExpanded(img.classList.contains('ld-term-img-collapsed'));
+        const hidden = img.classList.toggle('ld-term-img-hidden');
+        btn.textContent = hidden
+          ? `[img: ${label} — click to preview]`
+          : `[img: ${label} — click to collapse]`;
       });
-      img.parentNode?.insertBefore(btn, img);
+      img.insertAdjacentElement('beforebegin', btn);
     });
   }, [activeTopic, reader.posts, expandImagesDefault]);
 
-  // Authentic Terminal TUI keyboard navigation (j/k, Enter, Esc, /, ?)
+  // Vim-style terminal keyboard navigation
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || isTypingElement(e.target)) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (isTypingElement(e.target)) return;
       if (e.key === 'Escape') {
-        if (catOverlayOpen) setCatOverlayOpen(false);
-        else if (helpOpen) setHelpOpen(false);
-        else if (notifOpen) setNotifOpen(false);
+        if (helpOpen) setHelpOpen(false);
+        else if (catOverlayOpen) setCatOverlayOpen(false);
         else if (activeTopic) closeTopic();
-        return;
-      }
-      if (e.key === '/') {
-        e.preventDefault();
-        setCatOverlayOpen((v) => !v);
         return;
       }
       if (e.key === '?') {
         e.preventDefault();
         setHelpOpen((v) => !v);
+        return;
+      }
+      if (e.key === '/') {
+        e.preventDefault();
+        setSearchOpen(true);
+        return;
+      }
+      if (e.key === 'c' && !activeTopic) {
+        e.preventDefault();
+        setCatOverlayOpen((v) => !v);
+        return;
+      }
+      if (e.key === '1' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        setThemePref('variant', 'claude');
+        return;
+      }
+      if (e.key === '2' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        setThemePref('variant', 'codex');
         return;
       }
       if (!activeTopic && visibleTopics.length > 0) {
@@ -214,66 +199,84 @@ export function App({ onDisableOverride }: TerminalAppProps = {}) {
         } else if (e.key === 'k' || e.key === 'ArrowUp') {
           e.preventDefault();
           setSelectedIndex((i) => Math.max(0, i - 1));
-        } else if (e.key === 'Enter' && selectedIndex >= 0 && visibleTopics[selectedIndex]) {
-          e.preventDefault();
-          openTopic(visibleTopics[selectedIndex]);
+        } else if (e.key === 'Enter') {
+          const item = visibleTopics[selectedIndex];
+          if (item) openTopic(item);
         }
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [activeTopic, catOverlayOpen, closeTopic, helpOpen, notifOpen, openTopic, selectedIndex, setSelectedIndex, visibleTopics]);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    activeTopic,
+    catOverlayOpen,
+    closeTopic,
+    helpOpen,
+    openTopic,
+    selectedIndex,
+    setSearchOpen,
+    setSelectedIndex,
+    setThemePref,
+    visibleTopics,
+  ]);
 
-  const handleSendReply = async () => {
-    if (!reader.detail || !replyText.trim() || replying) return;
+  const submitReply = async () => {
+    if (!replyText.trim() || replying) return;
     setReplying(true);
     try {
-      const ok = await handleCreateReply(replyText);
+      const ok = await handleCreateReply(replyText.trim());
       if (ok) setReplyText('');
     } finally {
       setReplying(false);
     }
   };
 
+  const opUsername = reader.posts[0]?.username || reader.detail?.posts?.[0]?.username || '';
+  const activeCat = feed.state.activeCategoryId ? categoryMap.get(feed.state.activeCategoryId) : null;
+  const promptGlyph = isClaude ? '❯' : '›';
+
   return (
     <div
       ref={rootRef}
       id="ld-term-root"
       data-ld-theme-root=""
-      data-theme="dark"
       data-variant={variant}
       class="ld-term-root"
     >
-      {/* ── Terminal Window Titlebar ──────────────────────────────────── */}
+      {/* ── Native Terminal Window Tab Bar ─────────────────────────────── */}
       <header class="ld-term-winbar" data-ld-part="topbar">
-        {IS_MAC && (
-          <span class="ld-term-dots" aria-hidden="true">
-            <span class="ld-term-dot ld-term-dot-r" />
-            <span class="ld-term-dot ld-term-dot-y" />
-            <span class="ld-term-dot ld-term-dot-g" />
-          </span>
-        )}
+        <span class="ld-term-dots" aria-hidden="true">
+          <span class="ld-term-dot ld-term-dot-r" />
+          <span class="ld-term-dot ld-term-dot-y" />
+          <span class="ld-term-dot ld-term-dot-g" />
+        </span>
 
-        <div class="ld-term-tabs">
+        <div class="ld-term-tabs" role="tablist" aria-label="Terminal CLI Profile">
           <button
             type="button"
-            class={`ld-term-tab${variant === 'claude' ? ' is-active' : ''}`}
+            role="tab"
+            aria-selected={isClaude}
+            class={`ld-term-tab${isClaude ? ' is-active' : ''}`}
             onClick={() => setThemePref('variant', 'claude')}
           >
-            claude
+            <span class="ld-term-tab-idx">1:</span>
+            <span>claude</span>
           </button>
           <button
             type="button"
-            class={`ld-term-tab${variant === 'codex' ? ' is-active' : ''}`}
+            role="tab"
+            aria-selected={!isClaude}
+            class={`ld-term-tab${!isClaude ? ' is-active' : ''}`}
             onClick={() => setThemePref('variant', 'codex')}
           >
-            codex
+            <span class="ld-term-tab-idx">2:</span>
+            <span>codex</span>
           </button>
         </div>
 
         <span class="ld-term-crumb">
-          ~/workspace/{feed.state.activeCategoryId ? categoryMap.get(feed.state.activeCategoryId)?.slug : feed.state.feedKind}
-          {activeTopic ? `/session-${activeTopic.id}` : ''}
+          ~/workspace/linuxdo-theme{activeCat ? `/${activeCat.slug}` : ''}
+          {activeTopic ? ` · #${activeTopic.id}` : ''}
         </span>
 
         <div class="ld-term-win-right">
@@ -283,174 +286,231 @@ export function App({ onDisableOverride }: TerminalAppProps = {}) {
             data-ld-part="spotlight-trigger"
             onClick={() => setSearchOpen(true)}
           >
-            <IconSearch size={12} />
-            <span>^K</span>
+            /search
           </button>
           <button type="button" class="ld-term-cmd-btn" onClick={() => setCatOverlayOpen(true)}>
-            /scope
+            /cats
           </button>
-          <button type="button" class="ld-term-cmd-btn" onClick={() => setSitesOpen(true)}>
-            remotes
+          <button
+            type="button"
+            class="ld-term-cmd-btn"
+            onClick={() => (activeTopic ? reader.reload() : feed.reload())}
+          >
+            /sync
+          </button>
+          <button
+            type="button"
+            class={`ld-term-cmd-btn${unreadTotal > 0 ? ' is-active' : ''}`}
+            onClick={() => setNotifOpen((v) => !v)}
+          >
+            /inbox{unreadTotal > 0 ? `(${unreadTotal})` : ''}
           </button>
           <button type="button" class="ld-term-cmd-btn" onClick={() => setSettingsOpen(true)}>
-            <IconSettings size={12} />
-            <span>config</span>
+            /config
           </button>
-          {!IS_MAC && (
-            <span class="ld-term-winctrls" aria-hidden="true">
-              <span class="ld-term-winctrl">
-                <svg width="10" height="10" viewBox="0 0 10 10" stroke="currentColor" stroke-width="1.2">
-                  <line x1="1.5" y1="5" x2="8.5" y2="5" />
-                </svg>
-              </span>
-              <span class="ld-term-winctrl">
-                <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.1">
-                  <rect x="2" y="2" width="6" height="6" />
-                </svg>
-              </span>
-              <span class="ld-term-winctrl">
-                <svg width="10" height="10" viewBox="0 0 10 10" stroke="currentColor" stroke-width="1.2">
-                  <line x1="2" y1="2" x2="8" y2="8" />
-                  <line x1="8" y1="2" x2="2" y2="8" />
-                </svg>
-              </span>
-            </span>
-          )}
+          <button type="button" class="ld-term-cmd-btn" onClick={disableTheme}>
+            /exit
+          </button>
         </div>
       </header>
 
-      {/* ── Main Terminal Viewport ────────────────────────────────────── */}
-      <main
-        ref={scrollRef}
-        class="ld-term-body ld-main-scroll"
-        data-ld-scroller=""
-        data-ld-part="sheet-scroll"
-      >
+      {/* ── Main Scrollable Terminal Buffer ────────────────────────────── */}
+      <main ref={scrollRef} class="ld-term-viewport" data-ld-part="sheet-scroll">
         <div class="ld-term-inner">
           {!activeTopic ? (
             <>
-              <div class="ld-term-splash">
-                <div class="ld-term-splash-left">
-                  <pre class="ld-term-mascot" aria-hidden="true">
-                    {variant === 'claude' ? CLAUDE_MASCOT : CODEX_MASCOT}
-                  </pre>
-                  <div>
-                    <div class="ld-term-splash-brand">
-                      {variant === 'claude' ? 'Claude Code' : 'OpenAI Codex CLI'}
-                      <span class="ld-term-splash-brand-ver">
-                        {variant === 'claude' ? 'v2.1.14' : 'v0.42.0'}
-                      </span>
+              {isClaude ? (
+                /* ── Authentic Claude Code v2 Welcome Box ─────────────── */
+                <section class="ld-term-splash" aria-label="Claude Code CLI Banner">
+                  <span class="ld-term-splash-title">Claude Code v2.1.42</span>
+                  <div class="ld-term-splash-grid">
+                    <div class="ld-term-splash-left">
+                      <div class="ld-term-welcome-line">
+                        Welcome back, {user?.username || 'developer'}!
+                      </div>
+                      <pre class="ld-term-mascot">{CLAUDE_MASCOT}</pre>
+                      <div class="ld-term-meta-line">Opus 4.6 · Claude Max</div>
+                      <div class="ld-term-meta-line">~/workspace/linuxdo-theme</div>
                     </div>
-                    <div class="ld-term-splash-meta">
-                      {variant === 'claude'
-                        ? `Opus 4 · ~/workspace · ${SHELL_NAME} · @${user?.username || 'local'}`
-                        : `gpt-5-codex · approval: on-request · ~/workspace`}
+                    <div class="ld-term-splash-right">
+                      <div class="ld-term-tip-head">Tips for getting started</div>
+                      <div class="ld-term-tip-row">
+                        Press <code>j</code>/<code>k</code> + <code>Enter</code> to resume any session
+                      </div>
+                      <div class="ld-term-tip-row">
+                        Press <code>/</code> to search, <code>c</code> for categories, <code>1</code>/<code>2</code> to switch CLI
+                      </div>
+                      <div class="ld-term-tip-head" style={{ marginTop: '4px' }}>
+                        Session feed
+                      </div>
+                      <div class="ld-term-tip-row">
+                        {visibleTopics.length} active threads loaded · {activeCat ? activeCat.name : feed.state.feedKind}
+                      </div>
                     </div>
                   </div>
-                </div>
-                <div class="ld-term-splash-right">
-                  <div>j/k move · Enter attach · / scope · ^K search · ? keys</div>
-                  <div>
-                    sessions: {visibleTopics.length} · inbox: {unreadTotal}
+                </section>
+              ) : (
+                /* ── Authentic OpenAI Codex CLI Header Box ────────────── */
+                <section class="ld-term-splash ld-term-codex-box" aria-label="OpenAI Codex CLI Banner">
+                  <div class="ld-term-codex-head">
+                    <span>&gt;_ OpenAI Codex (v0.28.0)</span>
+                    <span class="ld-term-status-green">● connected</span>
                   </div>
-                </div>
-              </div>
+                  <div class="ld-term-codex-kv">
+                    <span>
+                      model: <strong>gpt-5.3-codex</strong>
+                    </span>
+                    <span>
+                      approval: <strong>full-auto</strong>
+                    </span>
+                    <span>
+                      directory: <strong>~/workspace/linuxdo-theme</strong>
+                    </span>
+                    <span>
+                      user: <strong>@{user?.username || 'dev'}</strong>
+                    </span>
+                  </div>
+                </section>
+              )}
 
-              <div class="ld-term-feed-bar">
-                <span class="ld-term-feed-prompt">$ ls --view</span>
+              {/* ── Interactive CLI Feed Selector ──────────────────────── */}
+              <div class="ld-term-feedbar">
+                <span class="ld-term-feed-prompt">
+                  {isClaude ? '❯ /resume' : '› codex resume --scope'}
+                </span>
                 {FEED_MODES.map((m) => (
                   <button
                     key={m.kind}
                     type="button"
-                    class={`ld-term-tab${feed.state.feedKind === m.kind && !feed.state.activeCategoryId ? ' is-active' : ''}`}
+                    class={`ld-term-feed-btn${
+                      feed.state.feedKind === m.kind && !feed.state.activeCategoryId ? ' is-active' : ''
+                    }`}
                     onClick={() => navigateFeed(m.kind, null)}
                   >
-                    {m.label}
+                    --{m.label}
                   </button>
                 ))}
-                <button type="button" class="ld-term-tab" onClick={() => feed.reload()}>
-                  <IconRefresh size={12} />
-                  <span>sync</span>
-                </button>
+                {activeCat && (
+                  <button
+                    type="button"
+                    class="ld-term-feed-btn is-active"
+                    onClick={() => navigateFeed('latest', null)}
+                  >
+                    #{activeCat.name} ×
+                  </button>
+                )}
+                <span class="ld-term-feed-hint">j/k move · Enter open · ? help</span>
               </div>
 
-              {visibleTopics.map((topic, idx) => {
-                const isRead = readTopicIds.has(topic.id);
-                const watchHit =
-                  settings.watchHighlightEnabled &&
-                  matchesWatchKeywords(topic.title, settings.watchKeywords);
-                return (
-                  <div
-                    key={topic.id}
-                    role="link"
-                    tabIndex={0}
-                    class={`ld-term-row${isRead ? ' is-read' : ''}${selectedIndex === idx ? ' is-selected' : ''}`}
-                    data-ld-part="topic-row"
-                    data-ld-author={topic.author?.username || ''}
-                    data-ld-watch-hit={watchHit ? '1' : undefined}
-                    onClick={() => openTopic(topic)}
-                    onMouseEnter={() => {
-                      setSelectedIndex(idx);
-                      prefetch.schedule(topic.id);
-                    }}
-                    onMouseLeave={() => prefetch.cancel()}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        openTopic(topic);
-                      }
-                    }}
-                  >
-                    <span class="ld-term-dot-status">{isRead ? '○' : '●'}</span>
-                    <a
-                      class="ld-term-row-title"
-                      data-ld-part="topic-title"
-                      href={buildTopicUrl(topic.slug, topic.id)}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        openTopic(topic);
+              {feed.loading && visibleTopics.length === 0 && (
+                <div class="ld-term-meta-line">
+                  {isClaude ? '✻ Loading sessions…' : '⠋ Fetching threads from workspace…'}
+                </div>
+              )}
+
+              {/* ── Session List Rows ─────────────────────────────────── */}
+              <div class="ld-term-list">
+                {visibleTopics.map((topic, idx) => {
+                  const cat = topic.category_id ? categoryMap.get(topic.category_id) : undefined;
+                  const isSelected = idx === selectedIndex;
+                  const isRead = readTopicIds.has(topic.id);
+                  const watchHit =
+                    settings.watchHighlightEnabled &&
+                    matchesWatchKeywords(topic.title, settings.watchKeywords);
+                  return (
+                    <div
+                      key={topic.id}
+                      role="button"
+                      tabIndex={0}
+                      class={`ld-term-row${isSelected ? ' is-selected' : ''}${isRead ? ' is-read' : ''}`}
+                      data-ld-part="topic-row"
+                      data-ld-author={topic.author?.username || ''}
+                      data-ld-watch-hit={watchHit ? '1' : undefined}
+                      onClick={() => openTopic(topic)}
+                      onMouseEnter={() => {
+                        setSelectedIndex(idx);
+                        prefetch.schedule(topic.id);
+                      }}
+                      onMouseLeave={() => prefetch.cancel()}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          openTopic(topic);
+                        }
                       }}
                     >
-                      {topic.pinned && <span class="ld-term-pin">[pin]</span>}
-                      {topic.title}
-                    </a>
-                    <span class="ld-term-dim">@{topic.author?.username || 'anon'}</span>
-                    <span class="ld-term-dim">{Math.max(0, topic.posts_count - 1)}t</span>
-                    <span class="ld-term-dim">
-                      {formatRelativeTime(topic.bumped_at || topic.last_posted_at)}
-                    </span>
-                  </div>
-                );
-              })}
+                      <span class="ld-term-cursor" aria-hidden="true">
+                        {isSelected ? promptGlyph : ' '}
+                      </span>
+                      <div class="ld-term-row-main">
+                        <div class="ld-term-row-top">
+                          <a
+                            class="ld-term-row-title"
+                            data-ld-part="topic-title"
+                            href={buildTopicUrl(topic.slug || 'topic', topic.id)}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              openTopic(topic);
+                            }}
+                          >
+                            {topic.pinned ? '[pinned] ' : ''}
+                            {topic.title}
+                          </a>
+                          {cat && <span class="ld-term-tag">[{cat.name}]</span>}
+                        </div>
+                        <div class="ld-term-row-sub">
+                          <span>#{topic.id}</span>
+                          <span>@{topic.author?.username || 'anon'}</span>
+                          <span>{Math.max(0, topic.posts_count - 1)} turns</span>
+                          <span>{topic.views} reads</span>
+                        </div>
+                      </div>
+                      <div class="ld-term-row-right">
+                        <span>{formatRelativeTime(topic.bumped_at || topic.last_posted_at)}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
 
               {feed.hasMore && (
                 <div style={{ marginTop: '14px' }}>
                   <button
                     type="button"
                     class="ld-term-cmd-btn"
+                    style={{ borderColor: 'var(--tt-border)' }}
                     disabled={feed.loadingMore}
                     onClick={() => void feed.loadMore()}
                   >
-                    {feed.loadingMore ? 'fetching next page…' : '$ fetch --next-page'}
+                    {feed.loadingMore ? '✻ loading more…' : `${promptGlyph} load more sessions`}
                   </button>
                 </div>
               )}
             </>
           ) : (
+            /* ── Authentic Agent Conversation Transcript (Topic View) ─── */
             <section data-ld-part="sheet-panel" data-ld-topic-owner={opUsername}>
-              <div class="ld-term-topic-head">
-                <div class="ld-term-topic-bar">
-                  <button type="button" class="ld-term-cmd-btn" onClick={closeTopic}>
-                    cd .. (Esc)
-                  </button>
-                  <span class="ld-term-splash-meta">
-                    session #{activeTopic.id} · {reader.detail?.posts_count || 0} turns
-                  </span>
-                </div>
-                <h1 class="ld-term-topic-title" data-ld-part="article-title">
-                  {reader.detail?.title || 'Attaching session…'}
-                </h1>
+              <div class="ld-term-thread-bar">
+                <button
+                  type="button"
+                  class="ld-term-cmd-btn"
+                  style={{ borderColor: 'var(--tt-border)' }}
+                  onClick={closeTopic}
+                >
+                  ← Esc · sessions
+                </button>
+                <span class="ld-term-meta-line">
+                  session #{activeTopic.id} · {reader.detail?.posts_count || reader.posts.length} msgs ·{' '}
+                  {reader.detail?.views || 0} reads
+                </span>
+                <button
+                  type="button"
+                  class={`ld-term-cmd-btn${settings.onlyOP ? ' is-active' : ''}`}
+                  onClick={() => updateSettings({ onlyOP: !settings.onlyOP })}
+                >
+                  {settings.onlyOP ? '--only-op=true' : '--only-op=false'}
+                </button>
               </div>
 
               {reader.leadingGap && (
@@ -473,6 +533,58 @@ export function App({ onDisableOverride }: TerminalAppProps = {}) {
                 const isSpamFolded = spam.isSpam && !expandedSpamIds.has(post.id);
                 const isBanFolded = blocked && !revealedBanIds.has(post.id);
 
+                if (post.post_number === 1) {
+                  return (
+                    <Fragment key={post.id}>
+                      <div
+                        class="ld-term-user-prompt"
+                        data-ld-part="post-block"
+                        data-post-number={post.post_number}
+                        data-post-username={post.username}
+                        data-ld-is-op="1"
+                      >
+                        <h1 class="ld-term-user-h1" data-ld-part="article-title">
+                          <span class="ld-term-bullet">{promptGlyph}</span>
+                          <span>{reader.detail?.title || 'Loading session…'}</span>
+                        </h1>
+                        <div class="ld-term-turn-head" style={{ marginBottom: '8px' }}>
+                          {!isClaude && <span class="ld-term-pill ld-term-pill-user">user</span>}
+                          <UserCardPopover
+                            username={post.username}
+                            displayName={post.name || post.username}
+                            avatarTemplate={post.avatar_template}
+                            settings={settings}
+                            onUpdateSettings={updateSettings}
+                          />
+                          <span class="ld-term-turn-meta">
+                            #1 · {formatRelativeTime(post.created_at)}
+                          </span>
+                        </div>
+                        <div
+                          class="ld-term-prose cooked"
+                          dangerouslySetInnerHTML={{ __html: post.cooked }}
+                        />
+                        {post.polls && post.polls.length > 0 && (
+                          <div style={{ marginTop: '8px' }}>
+                            {post.polls.map((poll) => (
+                              <PollCard key={poll.name} postId={post.id} poll={poll} onToast={pushToast} />
+                            ))}
+                          </div>
+                        )}
+                        <div style={{ marginTop: '8px' }}>
+                          <PostActionBar
+                            post={post}
+                            capabilities={capabilities}
+                            onPatch={reader.patchPost}
+                            onReply={() => setReplyText((prev) => `${prev}@${post.username} `)}
+                            onToast={pushToast}
+                          />
+                        </div>
+                      </div>
+                    </Fragment>
+                  );
+                }
+
                 return (
                   <Fragment key={post.id}>
                     {gapBefore && (
@@ -482,85 +594,113 @@ export function App({ onDisableOverride }: TerminalAppProps = {}) {
                         onExpand={(g, edge) => void expandGap(g, edge)}
                       />
                     )}
-                    <div
-                      class="ld-term-turn"
-                      data-is-op={isOp ? '1' : '0'}
-                      data-ld-part="post-block"
-                      data-post-number={post.post_number}
-                      data-post-username={post.username}
-                    >
                     {isBanFolded ? (
                       <SpamFoldBar
                         username={post.username}
                         postNumber={post.post_number}
-                        reason="muted"
-                        preview="muted turn collapsed"
-                        onExpand={() => setRevealedBanIds((prev) => new Set([...prev, post.id]))}
+                        reason="已屏蔽用户"
+                        preview=""
+                        onExpand={() =>
+                          setRevealedBanIds((prev) => new Set([...prev, post.id]))
+                        }
                       />
                     ) : isSpamFolded ? (
                       <SpamFoldBar
                         username={post.username}
                         postNumber={post.post_number}
-                        reason={spam.reason}
+                        reason={spam.reason || '短水回复'}
                         preview={spam.preview}
-                        onExpand={() => setExpandedSpamIds((prev) => new Set([...prev, post.id]))}
+                        onExpand={() =>
+                          setExpandedSpamIds((prev) => new Set([...prev, post.id]))
+                        }
                       />
                     ) : (
-                      <>
-                        <div class="ld-term-tool-line">
-                          <span class="ld-term-tool-bullet">●</span>
-                          <span class="ld-term-tool-fn">
-                            {isOp ? 'UserPrompt' : 'AssistantTurn'}(#{post.post_number},
+                      <article
+                        class="ld-term-turn"
+                        data-ld-part="post-block"
+                        data-post-number={post.post_number}
+                        data-post-username={post.username}
+                        data-ld-is-op={isOp ? '1' : undefined}
+                      >
+                        {showThinking && post.post_number % 4 === 0 && (
+                          <div class="ld-term-thinking">
+                            {isClaude
+                              ? `✻ Thought for ${(post.post_number % 5) + 1}s`
+                              : `• reasoning (${(post.post_number % 5) + 1}s)`}
+                          </div>
+                        )}
+                        <div class="ld-term-turn-head">
+                          {isClaude ? (
+                            <>
+                              <span class="ld-term-bullet">●</span>
+                              <span class="ld-term-turn-tool">
+                                {isOp ? 'Update' : 'Read'}(
+                                <UserCardPopover
+                                  username={post.username}
+                                  displayName={post.name || post.username}
+                                  avatarTemplate={post.avatar_template}
+                                  settings={settings}
+                                  onUpdateSettings={updateSettings}
+                                />
+                                )
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <span class={`ld-term-pill${isOp ? ' ld-term-pill-user' : ''}`}>
+                                {isOp ? 'user' : 'codex'}
+                              </span>
+                              <UserCardPopover
+                                username={post.username}
+                                displayName={post.name || post.username}
+                                avatarTemplate={post.avatar_template}
+                                settings={settings}
+                                onUpdateSettings={updateSettings}
+                              />
+                            </>
+                          )}
+                          <span class="ld-term-turn-meta">
+                            #{post.post_number} · {formatRelativeTime(post.created_at)}
                           </span>
-                          <UserCardPopover
-                            username={post.username}
-                            displayName={`@${post.username}`}
-                            avatarTemplate={post.avatar_template}
-                            settings={settings}
-                            onUpdateSettings={updateSettings}
-                          />
-                          <span class="ld-term-tool-fn">)</span>
-                          <span class="ld-term-splash-meta">{formatRelativeTime(post.created_at)}</span>
                         </div>
 
-                        {showThinking && (
-                          <details class="ld-term-thinking">
-                            <summary>Thinking · read turn #{post.post_number}</summary>
-                            <div>
-                              trace: session/{post.topic_id}#{post.post_number} · score: {post.like_count}
-                            </div>
-                          </details>
-                        )}
-
-                        <div
-                          class="ld-term-prose"
-                          data-ld-part="prose"
-                          dangerouslySetInnerHTML={{ __html: post.cooked }}
-                        />
-
-                        {settings.pollsEnabled &&
-                          post.polls?.map((poll) => (
-                            <PollCard
-                              key={poll.name}
-                              postId={post.id}
-                              poll={poll}
-                              initialVotes={post.polls_votes?.[poll.name]}
-                              onToast={pushToast}
+                        <div class="ld-term-turn-body">
+                          {isClaude && (
+                            <span class="ld-term-tree" aria-hidden="true">
+                              ⎿
+                            </span>
+                          )}
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div
+                              class="ld-term-prose cooked"
+                              dangerouslySetInnerHTML={{ __html: post.cooked }}
                             />
-                          ))}
+                            {post.polls && post.polls.length > 0 && (
+                              <div style={{ marginTop: '6px' }}>
+                                {post.polls.map((poll) => (
+                                  <PollCard
+                                    key={poll.name}
+                                    postId={post.id}
+                                    poll={poll}
+                                    onToast={pushToast}
+                                  />
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
 
-                        <PostActionBar
-                          post={post}
-                          capabilities={capabilities}
-                          canInteract={Boolean(user)}
-                          subtle
-                          onPatch={reader.patchPost}
-                          onReply={(p) => setReplyText((prev) => `${prev}@${p.username} `)}
-                          onToast={pushToast}
-                        />
-                      </>
+                        <div class="ld-term-actions">
+                          <PostActionBar
+                            post={post}
+                            capabilities={capabilities}
+                            onPatch={reader.patchPost}
+                            onReply={() => setReplyText((prev) => `${prev}@${post.username} `)}
+                            onToast={pushToast}
+                          />
+                        </div>
+                      </article>
                     )}
-                  </div>
                   </Fragment>
                 );
               })}
@@ -568,122 +708,109 @@ export function App({ onDisableOverride }: TerminalAppProps = {}) {
               <PostTailLoader
                 trailingCount={reader.trailingCount}
                 loading={reader.loadingMore}
-                paused={reader.autoLoadPaused}
-                loadLabel={`$ stream --next ${Math.min(20, reader.trailingCount)} (${reader.trailingCount} remaining)`}
-                tailLabel="$ tail --end"
                 onLoadMore={() => void reader.loadMore({ manual: true })}
-                onLoadTail={() => void reader.loadTail()}
               />
             </section>
           )}
         </div>
       </main>
 
-      {/* ── Bottom CLI Prompt Composer (Topic View) ───────────────────── */}
-      {activeTopic && user && reader.detail?.can_create_post && (
-        <div class="ld-term-prompt-bar" data-ld-part="reply-dock">
-          <span class="ld-term-prompt-sigil">&gt;</span>
-          <textarea
-            class="ld-term-prompt-input"
-            rows={1}
-            placeholder="Write message (Enter send, Shift+Enter newline, Esc clear)…"
-            value={replyText}
-            onInput={(e) => setReplyText((e.target as HTMLTextAreaElement).value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                void handleSendReply();
-              } else if (e.key === 'Escape') {
-                setReplyText('');
-              }
-            }}
-          />
-          <button
-            type="button"
-            class="ld-term-cmd-btn"
-            disabled={replying || !replyText.trim()}
-            onClick={() => void handleSendReply()}
-          >
-            {replying ? 'sending…' : 'send'}
-          </button>
-        </div>
-      )}
-
-      {/* ── Bottom TUI Status Bar ─────────────────────────────────────── */}
-      <footer class="ld-term-statusbar">
-        <span class="ld-term-mode-badge">{variant === 'codex' ? 'CODEX' : 'CLAUDE'}</span>
-        <span>
-          [#]{' '}
-          {activeTopic && reader.detail
-            ? `${reader.posts.length}/${reader.detail.highest_post_number}`
-            : `${visibleTopics.length} sessions`}
-        </span>
-        {activeTopic && (
-          <button
-            type="button"
-            class={`ld-term-sb-btn${expandImagesDefault ? ' is-active' : ''}`}
-            onClick={() => setThemePref('termExpandImages', !expandImagesDefault)}
-            title="Toggle inline media display"
-          >
-            img:{expandImagesDefault ? 'inline' : 'folded'}
-          </button>
-        )}
-        {activeTopic && (
-          <button
-            type="button"
-            class={`ld-term-sb-btn${settings.onlyOP ? ' is-active' : ''}`}
-            onClick={() => updateSettings({ onlyOP: !settings.onlyOP })}
-          >
-            author:{settings.onlyOP ? 'only' : 'all'}
-          </button>
-        )}
-        <button
-          type="button"
-          class={`ld-term-sb-btn${unreadTotal > 0 ? ' ld-term-sb-unread' : ''}`}
-          onClick={() => setNotifOpen((v) => !v)}
-        >
-          inbox:{unreadTotal}
-        </button>
-
-        <div class="ld-term-sb-right">
+      {/* ── Bottom Prompt Input Box & Authentic CLI Status Bar ─────────── */}
+      <footer class="ld-term-bottom">
+        <div class="ld-term-bottom-inner">
           {activeTopic && (
-            <button
-              type="button"
-              class="ld-term-sb-btn"
-              onClick={() => scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
-            >
-              :top
-            </button>
+            <div class="ld-term-prompt-box" data-ld-part="reply-dock">
+              <span class="ld-term-prompt-glyph">{promptGlyph}</span>
+              <textarea
+                class="ld-term-input"
+                rows={1}
+                placeholder={
+                  isClaude
+                    ? 'Reply to thread… (Ctrl+Enter to send)'
+                    : 'Ask Codex to post a reply… (Ctrl+Enter to send)'
+                }
+                value={replyText}
+                onInput={(e) => setReplyText((e.target as HTMLTextAreaElement).value)}
+                onKeyDown={(e) => {
+                  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                    e.preventDefault();
+                    void submitReply();
+                  }
+                }}
+              />
+              <button
+                type="button"
+                class="ld-term-send-btn"
+                disabled={replying || !replyText.trim()}
+                onClick={() => void submitReply()}
+              >
+                {replying ? 'sending…' : 'send ↵'}
+              </button>
+            </div>
           )}
-          <button type="button" class="ld-term-sb-btn" onClick={() => setHelpOpen(true)}>
-            ? keys
-          </button>
-          <button type="button" class="ld-term-sb-btn" onClick={disableTheme}>
-            :exit
-          </button>
-          <span>{clock}</span>
+
+          <div class="ld-term-statusbar">
+            <span>
+              {isClaude ? (
+                <>
+                  <span class="ld-term-status-accent">⏵⏵ bypass permissions on</span> ·{' '}
+                  {activeTopic ? 'Esc to return' : 'j/k navigate · Enter open'}
+                </>
+              ) : (
+                <>
+                  <span class="ld-term-status-green">codex</span> · gpt-5.3-codex · full-auto · ?
+                  shortcuts
+                </>
+              )}
+            </span>
+            <span>
+              {isClaude ? 'Opus 4.6 · 38k/200k (19%)' : '100% context left'} · {clock}
+            </span>
+          </div>
         </div>
       </footer>
 
+      {/* ── Category Picker Overlay ────────────────────────────────────── */}
       {catOverlayOpen && (
         <div class="ld-term-overlay" onClick={() => setCatOverlayOpen(false)}>
           <div class="ld-term-modal" onClick={(e) => e.stopPropagation()}>
-            <strong>/ Select Scope</strong>
+            <div class="ld-term-modal-head">
+              <span>{isClaude ? '❯ /categories' : '› select category'}</span>
+              <button
+                type="button"
+                class="ld-term-cmd-btn"
+                onClick={() => setCatOverlayOpen(false)}
+              >
+                Esc
+              </button>
+            </div>
             <div class="ld-term-cat-grid">
+              <button
+                type="button"
+                class={`ld-term-cat-item${!feed.state.activeCategoryId ? ' is-active' : ''}`}
+                onClick={() => {
+                  navigateFeed('latest', null);
+                  setCatOverlayOpen(false);
+                }}
+              >
+                * all
+              </button>
               {categories
                 .filter((c) => c.parent_category_id === null)
                 .slice(0, 24)
-                .map((cat) => (
+                .map((c) => (
                   <button
-                    key={cat.id}
+                    key={c.id}
                     type="button"
-                    class="ld-term-cmd-btn"
+                    class={`ld-term-cat-item${
+                      feed.state.activeCategoryId === c.id ? ' is-active' : ''
+                    }`}
                     onClick={() => {
-                      navigateFeed('category', cat.id);
+                      navigateFeed('category', c.id);
                       setCatOverlayOpen(false);
                     }}
                   >
-                    {cat.name}
+                    #{c.name}
                   </button>
                 ))}
             </div>
@@ -691,28 +818,57 @@ export function App({ onDisableOverride }: TerminalAppProps = {}) {
         </div>
       )}
 
+      {/* ── Keyboard Shortcuts Help Modal ──────────────────────────────── */}
       {helpOpen && (
         <div class="ld-term-overlay" onClick={() => setHelpOpen(false)}>
           <div class="ld-term-modal" onClick={(e) => e.stopPropagation()}>
-            <strong>Terminal TUI Keybindings</strong>
-            <p>j / k · Up / Down : Move cursor</p>
-            <p>Enter : Attach session</p>
-            <p>Esc : Return / close overlay</p>
-            <p>/ : Scope selector</p>
-            <p>Ctrl+K / Cmd+K : Global search</p>
-            <p>Q / W / E / R / S : Avatars / Emoji / Media / Author-only / Config</p>
+            <div class="ld-term-modal-head">
+              <span>{isClaude ? 'Claude Code Keybindings' : 'Codex CLI Keybindings'}</span>
+              <button type="button" class="ld-term-cmd-btn" onClick={() => setHelpOpen(false)}>
+                Esc
+              </button>
+            </div>
+            <div style={{ display: 'grid', gap: '6px', fontSize: '12px' }}>
+              <div>1 / 2 — Switch between Claude Code and Codex CLI</div>
+              <div>j / k / ↑ / ↓ — Move session cursor</div>
+              <div>Enter — Open selected thread</div>
+              <div>/ — Quick search · c — Category filter · Esc — Back</div>
+              <div>Q / W / E / R — Hide avatars / emoji / images / OP only</div>
+            </div>
           </div>
         </div>
       )}
 
-      <NotificationPopover
-        open={notifOpen}
-        onClose={() => setNotifOpen(false)}
-        onOpenTopic={(id, slug, postNumber) => {
-          setNotifOpen(false);
-          openTopic({ id, slug, postNumber });
+      <QuickSearch
+        open={searchOpen}
+        categories={categories}
+        loadedTopics={visibleTopics}
+        sitePrefs={settings.siteLinks}
+        onNavigateRoute={(href) => {
+          location.assign(href);
+          return true;
+        }}
+        onClose={() => setSearchOpen(false)}
+        onOpenTopic={(id) => {
+          setSearchOpen(false);
+          openTopic({ id });
+        }}
+        onSelectCategory={(id) => {
+          setSearchOpen(false);
+          navigateFeed('category', id);
         }}
       />
+
+      {settingsOpen && (
+        <SettingsPanel
+          settings={settings}
+          categories={categories}
+          onChange={updateSettings}
+          onReset={resetSettings}
+          onClose={() => setSettingsOpen(false)}
+          onDisable={disableTheme}
+        />
+      )}
 
       <SiteLauncher
         open={sitesOpen}
@@ -727,33 +883,17 @@ export function App({ onDisableOverride }: TerminalAppProps = {}) {
         onToast={pushToast}
       />
 
-      <QuickSearch
-        open={searchOpen}
-        categories={categories}
-        loadedTopics={visibleTopics}
-        sitePrefs={settings.siteLinks}
-        onNavigateRoute={(href) => {
-          location.assign(href);
-          return true;
+      <NotificationPopover
+        open={notifOpen}
+        onClose={() => setNotifOpen(false)}
+        onOpenTopic={(tid, slug, postNum) => {
+          setNotifOpen(false);
+          openTopic({ id: tid, slug, postNumber: postNum });
         }}
-        onClose={() => setSearchOpen(false)}
-        onOpenTopic={(id) => openTopic({ id })}
-        onSelectCategory={(id) => navigateFeed('category', id)}
       />
 
-      {settingsOpen && (
-        <SettingsPanel
-          settings={settings}
-          categories={categories}
-          onChange={updateSettings}
-          onReset={resetSettings}
-          onClose={() => setSettingsOpen(false)}
-          onDisable={disableTheme}
-        />
-      )}
-
       {toasts.length > 0 && (
-        <div class="ld-term-toast-stack">
+        <div class="ld-term-toast-stack" aria-live="polite">
           {toasts.map((t) => (
             <div key={t.id} class="ld-term-toast">
               {t.text}

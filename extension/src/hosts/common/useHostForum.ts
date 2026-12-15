@@ -178,6 +178,18 @@ export function useHostForum({
   const readerRef = useRef(reader);
   readerRef.current = reader;
 
+  // Auto-resume smoothly when user finishes verifying on a real linux.do tab
+  useEffect(() => {
+    const onCleared = () => {
+      setCfPaused(false);
+      setSessionError(null);
+      if (activeTopicRef.current) readerRef.current.reload();
+      else feed.reload();
+    };
+    window.addEventListener('ld-ext-cf-cleared', onCleared);
+    return () => window.removeEventListener('ld-ext-cf-cleared', onCleared);
+  }, [feed]);
+
   const getCurrentScrollTop = useCallback((): number => {
     if (windowScroll) return Math.max(0, Math.round(window.scrollY || 0));
     return Math.max(0, Math.round(scrollRef.current?.scrollTop || 0));

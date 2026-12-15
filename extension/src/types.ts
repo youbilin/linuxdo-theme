@@ -215,6 +215,7 @@ export type ExtensionMessage =
   | { type: 'LD_HOST_TOGGLE'; topic?: HostRelayTopic }
   | { type: 'LD_HOST_GET_STATUS' }
   | { type: 'LD_CHECK_SESSION' }
+  | { type: 'LD_CF_CLEARED'; origin: string }
   | { type: 'LD_GET_RELAY' }
   | { type: 'LD_SET_RELAY'; relay: HostRelayState }
   | { type: 'LD_CLEAR_RELAY' }

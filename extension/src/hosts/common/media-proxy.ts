@@ -9,6 +9,7 @@
    ========================================================================== */
 
 import type { ExtensionMessage, ProxyMediaResponse } from '../../types';
+import { isCfChallengeActive } from '../../../../shared/services/http';
 
 export const TRANSPARENT_IMG_URI =
   'data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%221%22 height=%221%22/%3E';
@@ -16,6 +17,25 @@ export const TRANSPARENT_IMG_URI =
 const ALLOWED_IMG_HOST_RE = /^https:\/\/(?:www\.)?(?:linux\.do|idcflare\.com)\//i;
 const MAX_ENTRIES = 48;
 const MAX_TOTAL_BYTES = 8 * 1024 * 1024;
+const MAX_MEDIA_CONCURRENT = 2;
+const MEDIA_PACING_MS = 100;
+
+let activeMediaJobs = 0;
+const mediaJobQueue: Array<() => void> = [];
+
+function scheduleMediaJob(fn: () => Promise<void>): void {
+  const run = () => {
+    activeMediaJobs++;
+    void fn().finally(() => {
+      window.setTimeout(() => {
+        activeMediaJobs = Math.max(0, activeMediaJobs - 1);
+        mediaJobQueue.shift()?.();
+      }, MEDIA_PACING_MS);
+    });
+  };
+  if (activeMediaJobs < MAX_MEDIA_CONCURRENT) run();
+  else mediaJobQueue.push(run);
+}
 
 interface CacheEntry {
   dataUrl: string;
@@ -163,8 +183,15 @@ export function hydrateProxiedImages(
       return;
     }
 
+    if (isCfChallengeActive()) return;
+
     img.dataset.ldProxyPending = '1';
-    void fetchProxiedDataUrl(candidate).then((dataUrl) => {
+    scheduleMediaJob(async () => {
+      if (!img.isConnected || isCfChallengeActive()) {
+        delete img.dataset.ldProxyPending;
+        return;
+      }
+      const dataUrl = await fetchProxiedDataUrl(candidate);
       delete img.dataset.ldProxyPending;
       if (!img.isConnected) return;
       if (dataUrl) {

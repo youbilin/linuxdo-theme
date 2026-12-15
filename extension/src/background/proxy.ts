@@ -15,6 +15,86 @@ import type {
 } from '../types';
 
 const MAX_MEDIA_BYTES = 5 * 1024 * 1024; // 5 MB safety cap
+const MAX_CONCURRENT_API = 2;
+const MAX_CONCURRENT_MEDIA = 2;
+const MIN_REQUEST_GAP_MS = 90;
+const CF_COOLDOWN_MS = 20_000;
+
+interface OriginGuard {
+  cfPausedUntil: number;
+  rateLimitedUntil: number;
+  lastRequestAt: number;
+}
+
+const originGuards = new Map<string, OriginGuard>();
+let activeApiCount = 0;
+let activeMediaCount = 0;
+const apiWaiters: Array<() => void> = [];
+const mediaWaiters: Array<() => void> = [];
+
+function getGuard(origin: string): OriginGuard {
+  let g = originGuards.get(origin);
+  if (!g) {
+    g = { cfPausedUntil: 0, rateLimitedUntil: 0, lastRequestAt: 0 };
+    originGuards.set(origin, g);
+  }
+  return g;
+}
+
+export function clearOriginCooldown(origin?: string): void {
+  if (!origin) {
+    originGuards.clear();
+    return;
+  }
+  const g = originGuards.get(origin);
+  if (g) {
+    g.cfPausedUntil = 0;
+    g.rateLimitedUntil = 0;
+  }
+}
+
+async function acquireSlot(kind: 'api' | 'media', origin: string): Promise<() => void> {
+  if (kind === 'api') {
+    if (activeApiCount >= MAX_CONCURRENT_API) {
+      await new Promise<void>((resolve) => apiWaiters.push(resolve));
+    }
+    activeApiCount++;
+  } else {
+    if (activeMediaCount >= MAX_CONCURRENT_MEDIA) {
+      await new Promise<void>((resolve) => mediaWaiters.push(resolve));
+    }
+    activeMediaCount++;
+  }
+
+  // Gentle per-origin pacing to avoid tripping Cloudflare WAF burst limits
+  const g = getGuard(origin);
+  const gap = MIN_REQUEST_GAP_MS - (Date.now() - g.lastRequestAt);
+  if (gap > 0) {
+    await new Promise<void>((resolve) => setTimeout(resolve, gap));
+  }
+  g.lastRequestAt = Date.now();
+
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    if (kind === 'api') {
+      activeApiCount = Math.max(0, activeApiCount - 1);
+      apiWaiters.shift()?.();
+    } else {
+      activeMediaCount = Math.max(0, activeMediaCount - 1);
+      mediaWaiters.shift()?.();
+    }
+  };
+}
+
+function isCfChallengeResponse(status: number, headers: Headers, bodyText: string): boolean {
+  if (headers.get('cf-mitigated')?.toLowerCase().includes('challenge')) return true;
+  if (status === 403 || status === 503) {
+    return /Just a moment|cf-turnstile|challenge-platform|Attention Required/i.test(bodyText.slice(0, 4096));
+  }
+  return false;
+}
 
 function bytesToBase64(bytes: Uint8Array): string {
   const CHUNK = 0x8000;
@@ -76,6 +156,25 @@ export async function executeProxyFetch(req: ProxyFetchRequest): Promise<ProxyFe
     safeHeaders.Accept = 'application/json';
   }
 
+  const guard = getGuard(parsed.origin);
+  const now = Date.now();
+  if (guard.cfPausedUntil > now) {
+    return {
+      ok: false,
+      status: 403,
+      error: '等待 Cloudflare 人机验证完成（已自动暂停请求避免误触发风控）',
+    };
+  }
+  if (guard.rateLimitedUntil > now) {
+    const secs = Math.ceil((guard.rateLimitedUntil - now) / 1000);
+    return {
+      ok: false,
+      status: 429,
+      error: `触发频控冷却中，请在 ${secs} 秒后重试`,
+    };
+  }
+
+  const release = await acquireSlot('api', parsed.origin);
   const timeoutMs = Math.max(2_000, Math.min(30_000, Number(req.timeoutMs) || 15_000));
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -90,6 +189,15 @@ export async function executeProxyFetch(req: ProxyFetchRequest): Promise<ProxyFe
     });
 
     const text = res.status === 204 ? '' : await res.text();
+    if (isCfChallengeResponse(res.status, res.headers, text)) {
+      guard.cfPausedUntil = Date.now() + CF_COOLDOWN_MS;
+    } else if (res.status === 429) {
+      const retryAfter = Number(res.headers.get('retry-after') || 10);
+      guard.rateLimitedUntil = Date.now() + Math.max(5, Math.min(60, retryAfter)) * 1000;
+    } else if (res.ok) {
+      guard.cfPausedUntil = 0;
+    }
+
     const headerLines: string[] = [];
     res.headers.forEach((value, key) => {
       headerLines.push(`${key}: ${value}`);
@@ -111,6 +219,7 @@ export async function executeProxyFetch(req: ProxyFetchRequest): Promise<ProxyFe
     };
   } finally {
     clearTimeout(timer);
+    release();
   }
 }
 
@@ -120,6 +229,12 @@ export async function executeProxyMedia(req: ProxyMediaRequest): Promise<ProxyMe
     return { ok: false, status: 403, error: `禁止代理非白名单图片地址: ${req.url}` };
   }
 
+  const guard = getGuard(parsed.origin);
+  if (guard.cfPausedUntil > Date.now() || guard.rateLimitedUntil > Date.now()) {
+    return { ok: false, status: 429, error: '源站冷却中，暂缓图片代理' };
+  }
+
+  const release = await acquireSlot('media', parsed.origin);
   const timeoutMs = Math.max(2_000, Math.min(20_000, Number(req.timeoutMs) || 12_000));
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -132,6 +247,16 @@ export async function executeProxyMedia(req: ProxyMediaRequest): Promise<ProxyMe
       signal: ctrl.signal,
     });
 
+    if (res.status === 403 || res.status === 503) {
+      if (res.headers.get('cf-mitigated')?.toLowerCase().includes('challenge')) {
+        guard.cfPausedUntil = Date.now() + CF_COOLDOWN_MS;
+      }
+      return { ok: false, status: res.status, error: `图片加载受限 (HTTP ${res.status})` };
+    }
+    if (res.status === 429) {
+      guard.rateLimitedUntil = Date.now() + 12_000;
+      return { ok: false, status: 429, error: '图片加载触发频控 (429)' };
+    }
     if (!res.ok) {
       return { ok: false, status: res.status, error: `图片加载失败 (HTTP ${res.status})` };
     }
@@ -163,5 +288,6 @@ export async function executeProxyMedia(req: ProxyMediaRequest): Promise<ProxyMe
     };
   } finally {
     clearTimeout(timer);
+    release();
   }
 }

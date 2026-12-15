@@ -17,7 +17,12 @@ import {
   type ProxyMediaResponse,
   type ReadLaterItem,
 } from '../types';
-import { executeProxyFetch, executeProxyMedia, isAllowedProxyUrl } from './proxy';
+import {
+  clearOriginCooldown,
+  executeProxyFetch,
+  executeProxyMedia,
+  isAllowedProxyUrl,
+} from './proxy';
 import {
   pullConfigFromCloud,
   pushConfigToCloud,
@@ -599,6 +604,20 @@ chrome.runtime.onMessage.addListener(
     return false;
   }
 );
+
+// Auto-resume embedded workplace hosts as soon as the user finishes completing
+// Cloudflare Turnstile / login on a real linux.do or idcflare.com tab.
+if (chrome.tabs?.onUpdated) {
+  chrome.tabs.onUpdated.addListener((_tabId, changeInfo, tab) => {
+    if (changeInfo.status !== 'complete' || !tab.url) return;
+    const allowed = isAllowedProxyUrl(tab.url);
+    if (!allowed) return;
+    const title = (tab.title || '').toLowerCase();
+    if (title.includes('just a moment') || title.includes('attention required')) return;
+    clearOriginCooldown(allowed.origin);
+    void broadcastMessage({ type: 'LD_CF_CLEARED', origin: allowed.origin });
+  });
+}
 
 // Listen for remote cloud sync changes from other devices (only when user opted in)
 if (chrome.storage?.onChanged) {

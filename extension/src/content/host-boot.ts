@@ -15,7 +15,7 @@ import {
   normalizeSettingsObject,
   notifyExternalSettings,
 } from '../../../shared/services/storage';
-import { configureHttpTransport } from '../../../shared/services/http';
+import { clearCfChallenge, configureHttpTransport } from '../../../shared/services/http';
 import type { LdSettings } from '../../../shared/types/discourse';
 import {
   DEFAULT_HOST_FUSION,
@@ -333,6 +333,11 @@ async function boot(): Promise<void> {
     if (!msg) return false;
     if (msg.type === 'LD_BOSS_TRIGGER') {
       deactivate();
+      return false;
+    }
+    if (msg.type === 'LD_CF_CLEARED') {
+      clearCfChallenge();
+      window.dispatchEvent(new CustomEvent('ld-ext-cf-cleared', { detail: { origin: msg.origin } }));
       return false;
     }
     if (msg.type === 'LD_HOST_GET_STATUS') {

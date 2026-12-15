@@ -1,211 +1,307 @@
-# Linuxdo-theme
+<div align="center">
 
-面向 **[LINUX DO](https://linux.do/)**（Discourse 3.5+ 社区）的开源多主题油猴脚本合集仓库。  
-底层采用 `shared/` 共享 Discourse JSON API SDK + Preact 10 + TypeScript + Vite 架构，每个主题独立打包为单文件 `.user.js` Userscript，零 FOUC 预绘接管、保留官方原生 Logo、完整兼容 Discourse 表情回应、书签、阅读时长同步（TL3 统计）与原生图床上传。
+<img src="extension/icons/linuxdo-logo.png" alt="LINUX DO Logo" width="84" height="84" />
+
+# LINUX DO Theme Studio & Workplace Fusion
+
+**面向 [LINUX DO](https://linux.do/)（Discourse 3.5+）的新一代全 Preact 多主题切换、真实办公站点无壳穿插融合与浏览器扩展工程**
+
+[简体中文](README.md) · [English](README.en.md)
+
+[![Manifest V3](https://img.shields.io/badge/Chrome%20%2F%20Edge-Manifest%20V3-0071e3?style=flat-square&logo=googlechrome&logoColor=white)](#快速安装)
+[![Preact 10](https://img.shields.io/badge/UI-Preact%2010%20%2B%20TypeScript-673ab8?style=flat-square&logo=preact&logoColor=white)](#架构与工程保障)
+[![Standalone Themes](https://img.shields.io/badge/Standalone%20Themes-6%20Themes-10b981?style=flat-square)](#站内-6-大独立主题)
+[![Workplace Hosts](https://img.shields.io/badge/Real--Site%20Fusion-6%20Workplaces-f59e0b?style=flat-square)](#真实办公站点无壳穿插融合)
+[![Userscripts](https://img.shields.io/badge/Dual--Build-MV3%20%2B%20Userscripts-24292f?style=flat-square)](#双产物构建)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
+
+</div>
 
 ---
 
-## 已收录主题
-
-| 主题 | 风格定位 | 一键安装（油猴） | 详细文档 |
-| --- | --- | --- | --- |
-| **LINUX DO Apple UI** | macOS / iPadOS Liquid Glass · Ceramic Light & Obsidian Dark · 右侧悬浮阅读纸张 | [GitHub Raw 直装](https://raw.githubusercontent.com/youbilin/linuxdo-theme/main/themes/apple-ui/dist/linuxdo-apple-ui.user.js) · [jsDelivr 镜像](https://cdn.jsdelivr.net/gh/youbilin/linuxdo-theme@main/themes/apple-ui/dist/linuxdo-apple-ui.user.js) | [查看文档](themes/apple-ui/README.md) |
-| **LINUX DO Paper Reader** | Editorial 暖纸张阅读风 · 左侧导航/双栏分屏 · 轻量化极速壳层 | [GitHub Raw 直装](https://raw.githubusercontent.com/youbilin/linuxdo-theme/main/themes/paper-reader/dist/linuxdo-paper-reader.user.js) · [jsDelivr 镜像](https://cdn.jsdelivr.net/gh/youbilin/linuxdo-theme@main/themes/paper-reader/dist/linuxdo-paper-reader.user.js) | [查看文档](themes/paper-reader/README.md) |
+> **核心理念**：不把多套 UI 硬塞成杂交外壳，也不在真实办公网站上挂突兀的「侧边栏浮窗助手」。  
+> 所有主题共用一套经过严格内存与性能治理的 **`shared/` Preact 能力内核**，一份源码双构建为 **Manifest V3 懒加载浏览器扩展** 与 **独立单文件 `.user.js` 油猴脚本**；在 GitHub、飞书云文档/聊天、腾讯文档、钉钉与企业邮箱中，采用 **「借真壳 · 藏真画布 · 原地槽位穿插 · 0ms 老板键瞬回」** 的非破坏性寄生架构，还原度与防穿帮一步到位。
 
 ---
 
-## 效果预览
+## 核心亮点
+
+- **Apple UI 液态玻璃扩展控制中心**：内置 Ceramic Light / Obsidian Dark 双色模式，支持在 **原版界面 + 6 套独立主题** 间零刷新实时热切换，各主题作为独立 ES Chunk 按需懒加载，未启用主题 **0 字节内存占用**。
+- **6 大真实办公站点「无壳穿插」**：覆盖 **GitHub、飞书云文档/知识库（支持任意租户前缀如 `*.feishu.cn` / `*.larkoffice.com`）、飞书网页聊天、腾讯文档/企微微文档（表格 + 文档双态）、钉钉网页版、腾讯企业邮箱**。默认零 UI 休眠，点击原生风格微弱入口或按 `Alt+M` 原地穿插展开，点击任意真实导航/同事聊天或按 `Alt+B` **0ms 还原真实办公页面**，绝不修改或破坏真实工作文档。
+- **6 套纯血独立 Preact 主题（零杂交）**：完整收录并 100% Preact 重构 **Apple UI、飞书云文档、Word 文档视图、Excel 摸鱼表格（腾讯文档 / MS Office 双皮肤）、纯独立企业微信 5.x、终端 TUI（Claude Code / Codex 双配色）**，1:1 矢量图标 + 真实站点 Favicon/标签页标题伪装。
+- **共享 16 项 Discourse & 摸鱼增强内核**：一次编写，所有主题、原版页面与真实站点穿插页全量复用——含黑名单、彩色用户备注、关键词屏蔽（ReDoS 防护）、水贴自动折叠、关注词高亮、顺序分页与中间楼层补齐 (`PostGapBar`)、图片缩放旋转灯箱、防窥水印、引用楼层跳转栈、话题投票、精确可见楼层阅读时长上报（TL3 活跃同步）。
+- **零妥协的安全与隐私边界**：MV3 Service Worker 跨站代理严格限制白名单源站（仅 `linux.do` / `idcflare.com`），复用浏览器现有登录 Cookie；遇到 Cloudflare 人机验证或 401/429 时诚实暂停并引导用户亲自验证，**绝不绕过任何安全检查**。
+
+---
+
+## 实机效果预览
+
+### 1. Apple UI 风格扩展面板（浅色 / 深色 / 真实站点控制）
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/showcase/panel-apple-light-themes.png" alt="Apple UI Extension Panel Light" width="260" /><br />
+      <sub><b>Ceramic Light · 主题切换</b></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/showcase/panel-apple-dark-themes.png" alt="Apple UI Extension Panel Dark" width="260" /><br />
+      <sub><b>Obsidian Dark · 深色模式</b></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/showcase/panel-apple-light-hosts.png" alt="Apple UI Extension Panel Hosts" width="260" /><br />
+      <sub><b>真实站点穿插与全局老板键</b></sub>
+    </td>
+  </tr>
+</table>
+
+### 2. 真实办公站点无壳穿插融合（保留真实顶栏 / 侧栏 / URL / Favicon）
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/showcase/github-list-light.png" alt="GitHub Primer Embedded Light" /><br />
+      <sub><b>GitHub · Primer Issues 原生寄生（浅色）</b></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/showcase/github-topic-dark.png" alt="GitHub Primer Embedded Dark" /><br />
+      <sub><b>GitHub · Issue 讨论串原地阅读（深色自动同步）</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/showcase/feishu-embedded.png" alt="Feishu Cloud Docs Embedded" /><br />
+      <sub><b>飞书云文档 · 任意租户前缀无壳白纸画布</b></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/showcase/feishu-chat-embedded.png" alt="Feishu Web Chat Embedded" /><br />
+      <sub><b>飞书 / 钉钉网页聊天 · 左侧伪装群聊原地聊天区</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/showcase/tencent-sheet-embedded.png" alt="Tencent Docs Sheet Embedded" /><br />
+      <sub><b>腾讯文档表格 · 隐藏原生 Canvas 原地接管 Sheet_Notes</b></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/showcase/mail-embedded.png" alt="Enterprise Mail Embedded" /><br />
+      <sub><b>腾讯企业邮箱 · 左侧归档文件夹原地收件箱/阅读器</b></sub>
+    </td>
+  </tr>
+</table>
+
+### 3. 站内 6 套独立 Preact 主题一览
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/apple-ui/01-feed-light.png" alt="Apple UI Light" /><br />
+      <sub><b>Apple UI · macOS / iPadOS Liquid Glass</b></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/showcase/lark-topic-light.png" alt="Lark Docs Theme" /><br />
+      <sub><b>飞书云文档 (`lark`) · 连续白纸文档与所有者引用块</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/showcase/word-topic-light.png" alt="Word Document Theme" /><br />
+      <sub><b>Word 文档视图 (`word`) · 分组功能区 + 大纲窗格 + 980px 白纸</b></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/showcase/excel-list-tencent.png" alt="Excel Spreadsheet Theme" /><br />
+      <sub><b>Excel 摸鱼表格 (`excel`) · 腾讯文档 / MS Office 双皮肤</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/showcase/wecom-split-light.png" alt="WeCom Theme" /><br />
+      <sub><b>企业微信 (`wecom`) · 纯独立 5.x 三栏 IM（可拖拽分栏）</b></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/showcase/terminal-topic-claude.png" alt="Terminal TUI Theme" /><br />
+      <sub><b>终端 TUI (`terminal`) · Claude Code / Codex 双配色 + Vim 键盘流</b></sub>
+    </td>
+  </tr>
+</table>
 
 <details>
-<summary>点击展开查看 <strong>LINUX DO Apple UI</strong> 实机界面预览（浅色 / 深色 / 阅读浮层 / 版块菜单 / 全局 Spotlight）</summary>
-
-### Ceramic Light 首页信息流
-![Ceramic Light Feed](docs/screenshots/apple-ui/01-feed-light.png)
-
-### iPadOS 悬浮阅读浮层（Discourse 表情回应 & 底部原生回复框）
-![Topic Sheet Light](docs/screenshots/apple-ui/02-topic-sheet-light.png)
-
-### 全站 54 版块与子分类 Mega Menu
-![Category Mega Menu](docs/screenshots/apple-ui/03-category-mega-menu.png)
-
-### 热门话题（支持今日 / 本周 / 本月 / 本季 / 年度 / 全部）
-![Top Weekly](docs/screenshots/apple-ui/04-top-weekly.png)
-
-### ⌘K 全局 Spotlight 搜索（本地模糊 + 实时 `/search.json`）
-![Spotlight Search](docs/screenshots/apple-ui/05-spotlight.png)
-
-### 社区专属生态：Connect 信任等级进度（Apple Fitness 风格）
-![Connect Trust Level](docs/screenshots/apple-ui/10-connect-level.png)
-
-### 发帖 Discourse 标签实时联想与同义词解析
-![Composer Tags](docs/screenshots/apple-ui/09-composer-tags.png)
-
-### Obsidian Dark 深色信息流与阅读浮层
-![Obsidian Dark Feed](docs/screenshots/apple-ui/07-feed-dark.png)
-![Obsidian Dark Topic Sheet](docs/screenshots/apple-ui/08-topic-sheet-dark.png)
-
+<summary>点击展开更多 <strong>Apple UI</strong> 深度功能截图（悬浮阅读页 / 全站 54 版块菜单 / ⌘K Spotlight / Connect 等级进度 / 深色模式）</summary>
+<br />
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="docs/screenshots/apple-ui/02-topic-sheet-light.png" alt="Topic Sheet Light" /><br /><sub>iPadOS 悬浮阅读浮层</sub></td>
+    <td align="center" width="50%"><img src="docs/screenshots/apple-ui/03-category-mega-menu.png" alt="Category Mega Menu" /><br /><sub>全站 54 版块 Mega Menu</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><img src="docs/screenshots/apple-ui/05-spotlight.png" alt="Spotlight" /><br /><sub>⌘K 全局 Spotlight 搜索</sub></td>
+    <td align="center" width="50%"><img src="docs/screenshots/apple-ui/10-connect-level.png" alt="Connect Trust Level" /><br /><sub>Connect 信任等级环形进度</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><img src="docs/screenshots/apple-ui/07-feed-dark.png" alt="Obsidian Dark Feed" /><br /><sub>Obsidian Dark 信息流</sub></td>
+    <td align="center" width="50%"><img src="docs/screenshots/apple-ui/08-topic-sheet-dark.png" alt="Obsidian Dark Sheet" /><br /><sub>Obsidian Dark 阅读浮层</sub></td>
+  </tr>
+</table>
 </details>
 
 ---
 
-## 核心特性（专为 LINUX DO / Discourse 原生构建）
+## 站内 6 大独立主题
 
-- **Zero-FOUC 预绘保护**：`@run-at document-start` 同步接管背景色与画布，杜绝原版页面闪屏；遇到 `/login`、`/signup`、`/auth/*`、`/admin`、`/my/preferences` 与 Cloudflare 验证页自动退让，绝不干扰鉴权流程。
-- **Apple Messages 风格实时聊天（原生 Chat API）**：内置双栏悬浮聊天面板，支持私聊会话（DM）、公开频道浏览与一键加入、实时轮询新消息、图片粘贴上传、消息引用回复、表情回应与本人消息撤回；在任意用户个人主页可直接点击「聊天」一键开启实时私聊，无需跳回原生 `/chat`。
-- **完整 Discourse JSON 能力**：
-  - 实时接入 `/session/current.json`、`/site.json`、`/latest.json`、`/top.json`、`/new.json`、`/unread.json`、`/c/{slug}/{id}.json`、`/tag/{slug}.json` 与 `/u/{username}/bookmarks.json`。
-  - 原生支持 `discourse-reactions` 表情回应切换（动态同步站点启用表情、独立主赞按钮与 CSRF 自动刷新重试）、`discourse-boosts` 快捷短回复与气泡撤回、`post_stream.stream[]` 分页加载与 `#楼层` 直达、主帖与楼层书签、原帖编辑（`PUT /posts/{id}.json`）。
-  - 支持自动上报 `/topics/timings` 阅读进度与阅读时长，保持官方已读计数与 **TL3 活跃等级统计**准确同步。
-  - 底部弹性回复框与新建话题/私信弹窗支持 **Discourse 实时标签联想** 与 `Ctrl+V` 剪贴板直传图片至 LINUX DO 原生图床（`POST /uploads.json`）。
-- **LINUX DO 生态深度集成**：
-  - **LDC 积分钱包 & 转账（`credit.linux.do`）**：直连展示当前余额、在途积分、今日剩余额度、Leaderboard 点数与排名、累计/近 7 日收入与支出统计趋势，并支持自动校验收款人 UID 的 LDC 快捷转账（也可从任意用户主页一键发起转账）。
-  - **社区等级升级进度（`connect.linux.do`）**：点击顶栏 `TL` 徽章即可弹出 Apple Fitness 风格环形进度与进度条，实时查看访问天数、浏览话题/帖子、回复与获赞、合规红线等升级指标。
-- **高性能与隐私安全**：并发请求池上限 4、字节预算 LRU TTL 缓存、请求去重、`content-visibility: auto` 长列表渲染、重型弹层按需条件挂载，以及一键开启的省内存模式。
-- **键盘与无障碍**：`/` 或 `⌘K` 搜索、`J/K` 选行、`Enter` 打开、`R` 刷新、`T` 切换明暗、`[` `]` 上下篇、`W` 切换宽幅、`Esc` 逐层关闭；每个浮层具备焦点陷阱与关闭后焦点归位，正文与辅助文字对比度均 ≥ 4.5:1。
-- **随时一键还原**：按 `Alt+Shift+O` 或通过油猴插件菜单 / 账号浮层随时切回原版 Discourse 界面。
+> 所有主题均采用 **100% Preact** 构建，严格保持各自风格纯正（零杂交），自动继承全部 16 项共享能力、顺序楼层分页与点击用户卡片。
+
+| 主题 ID | 展示名称 | 视觉定位与细节特性 | 上游致敬 / 参考 | 独立油猴产物 |
+| :--- | :--- | :--- | :--- | :--- |
+| `apple-ui` | **Apple UI** | Ceramic Light / Obsidian Dark 液态玻璃、悬浮阅读纸张、原生 Chat 聊天、LDC 积分与 Connect 等级进度 | 原创 | `themes/apple-ui/dist/linuxdo-apple-ui.user.js` |
+| `lark` | **飞书云文档** | 云文档文件列表、连续白纸文档页、黄色所有者引用块、1:1 矢量图标、Favicon 与标题伪装 | [`starwingcc/linuxdo-lark-ui`](https://github.com/starwingcc/linuxdo-lark-ui) | `themes/lark/dist/linuxdo-lark.user.js` |
+| `word` | **Word 文档视图** | 蓝色标题栏、分组功能区 Ribbon、左侧大纲导航窗格、980px A4 白纸页、24px 状态栏 | [`gbxhq/discourse-word-ui`](https://github.com/gbxhq/discourse-word-ui) | `themes/word/dist/linuxdo-word.user.js` |
+| `excel` | **Excel 摸鱼表格** | 腾讯文档 / MS Excel 双皮肤切换、A-E 列标与行号、公式栏、元数据前置列、Boost 批注 | [`urzeye/tampermonkey-scripts`](https://github.com/urzeye/tampermonkey-scripts) | `themes/excel/dist/linuxdo-excel.user.js` |
+| `wecom` | **企业微信** | 纯独立企业微信 5.x 三栏 IM（非三合一杂交）、可拖拽分栏宽度、紧凑缩略图、会话伪装 | [`czm15053/linuxdo-idea-ui`](https://github.com/czm15053/linuxdo-idea-ui) | `themes/wecom/dist/linuxdo-wecom.user.js` |
+| `terminal` | **终端 TUI** | Claude Code / Codex CLI 双配色、Vim 键盘流、Thinking 折叠块、楼内图默认代码行折叠预览 | [`czm15053/linuxdo-idea-ui`](https://github.com/czm15053/linuxdo-idea-ui) | `themes/terminal/dist/linuxdo-terminal.user.js` |
 
 ---
 
-## 快速开发与构建
+## 真实办公站点无壳穿插融合
+
+浏览器扩展独有能力：**三层韧性槽位引擎（Semantic DOM Takeover → Geometric Chrome-Aware Fallback → 0ms Restore）**，保留真实网站的顶栏、侧栏、地址栏与 Favicon，仅在主画布内无壳渲染对应风格内容。
+
+| 真实办公站点 | 支持域名（通配任意企业租户） | 穿插视觉与触发方式 |
+| :--- | :--- | :--- |
+| **GitHub** | `github.com/*` | 仓库顶栏微弱 `Notes` Tab 或 `Alt+M`，自动同步 Light/Dark Primer Issues & 讨论串 |
+| **飞书云文档 / 知识库** | `*.feishu.cn/*`, `*.larkoffice.com/*`, `*.larksuite.com/*` | 左侧导航「共享备忘」或 `Alt+M`，原地无壳展开飞书白纸云文档 |
+| **飞书网页聊天** | `*.feishu.cn/next/messenger*`, `*.larkoffice.com/next/messenger*` | 左侧真实会话列表插入伪装群聊（默认「研发周报同步群」），右侧原地展开聊天流 |
+| **腾讯文档 / 企微微文档** | `docs.qq.com/*`, `*.docs.qq.com/*`, `doc.weixin.qq.com/*` | 表格页隐藏真实 `<canvas>` 接管底部 `Sheet_Notes`；文档页原地切换为 Word A4 白纸 |
+| **钉钉网页版** | `im.dingtalk.com/*` | 左侧真实会话列表插入伪装群聊，右侧原地展开聊天流 |
+| **腾讯企业邮箱** | `exmail.qq.com/*`, `*.exmail.qq.com/*`, `wx.mail.qq.com/*`, `mail.qq.com/*` | 左侧文件夹栏插入「归档周报」，右侧原地切换为收件箱与邮件阅读视图 |
+
+> **极速防穿帮逃生**：任意时刻按 `Alt+B`（全局老板键）、`Esc`、点击宿主任意真实导航/同事聊天/工作表标签，或开启「窗口失焦自动隐身」，真实办公站点 **0ms 还原全部原生页面**，同时站内 `linux.do` 标签页自动触发安全遮罩或跳转预设工作网址。
+
+---
+
+## 共享 16 项脚手架能力
+
+全部内置于 `shared/runtime/` 与 `shared/features/`，由 **LIFO `Scope` 确定性清理容器** 与 **单一 rAF 合流 `MutationObserver`** 驱动，确保长时挂机零内存泄漏：
+
+| 分类 | 已内置能力 |
+| :--- | :--- |
+| **摸鱼隐身显示** | 隐藏头像 (`Q`)、隐藏表情转 `[alt]` (`W`)、隐藏楼内图转可点击 `[图]` (`E`)、隐藏头衔/侧栏 (`H`)/话题地图、紧凑/宽屏模式、字号偏移 (`-4 ~ +4px`)、图片最大宽度限制 |
+| **社区内容治理** | 黑名单（折叠占位 / 彻底隐藏）、彩色用户备注多标签、关键词屏蔽（标题/正文/作者/标签/正则 + ReDoS 防护）、水贴自动折叠与展开、关注词高亮、高亮楼主与只看楼主 (`R`) |
+| **阅读与互动增强** | 增强图片灯箱（缩放/拖拽/旋转/切图）、引用楼层跳转与返回栈、顺序回复分页 + 中间楼层按需补齐 (`PostGapBar`)、内置话题投票 (`PollCard`)、点击头像用户卡片 (`UserCardPopover`)、新标签打开话题、精确可见楼层阅读时长上报 (TL3)、防窥屏幕水印、动态快捷键、JSON 配置导入导出 |
+
+---
+
+## 系统架构
+
+```mermaid
+flowchart LR
+  subgraph Shared["shared/ 统一能力内核 (Preact + TS)"]
+    API["Discourse API / HttpTransport"]
+    Store["StorageBackend (跨 Chunk 桥接)"]
+    Feat["16 项共享 Feature + LIFO Scope"]
+    Hooks["useThemeShell / useTopicReader / PostGapBar"]
+  end
+
+  subgraph Userscripts["独立油猴脚本 (.user.js)"]
+    T1["apple-ui / lark / word / excel / wecom / terminal"]
+  end
+
+  subgraph MV3["Chrome / Edge MV3 浏览器扩展"]
+    SW["Service Worker (配置同步 + 白名单跨站代理 + 全局老板键)"]
+    Panel["Apple UI 扩展面板 (Popup / Side Panel)"]
+    Content["content.js (站内懒加载宿主)"]
+    HostBoot["host-boot.js (真实站点休眠引导 + 槽位引擎)"]
+    Chunks["Lazy ES Chunks: themes/*.js & hosts/*.js"]
+  end
+
+  Shared --> Userscripts
+  Shared --> MV3
+  Panel <--> SW
+  Content <--> SW
+  HostBoot <--> SW
+  Content -. 按需加载 .-> Chunks
+  HostBoot -. 激活时加载 .-> Chunks
+```
+
+---
+
+## 快速安装
+
+### 方式一：安装 Manifest V3 浏览器扩展（推荐，支持全功能与真实站点穿插）
 
 ```bash
-# 安装依赖
+# 1. 克隆仓库并安装依赖（需要 Node.js >= 20）
+git clone https://github.com/youbilin/linuxdo-theme.git
+cd linuxdo-theme
 npm install
 
-# 查看仓库里有哪些主题
-npm run theme:list
-
-# 架构契约检查（shared 不引用/不硬编码主题 / 清单唯一 / 目录名=id / 单文件 ≤1000 行 / CSS 选择器锚定）
-npm run check
-
-# 脚手架自检（真跑一遍 theme:create → typecheck → build → check，然后清理）
-npm run check:scaffold
-
-# 验收脚本自检（证明断言会失败、blocked 不会被算成通过、空测量判为失败）
-npm run check:harness
-
-# 类型检查 / 构建全部主题（自动发现 themes/*/theme.json）
-npm run typecheck
-npm run build
-
-# 一次跑完契约 + 验收自检 + 脚手架 + 类型 + 构建
-npm run verify
-
-# 只处理某个主题
-npm run typecheck -- --theme=apple-ui
-npm run build -- --theme=apple-ui
-npm run dev:theme -- apple-ui
+# 2. 构建 MV3 浏览器扩展（输出至 extension/dist/）
+npm run build:extension
 ```
 
-### 实机验收（可选，需要已登录的调试浏览器）
+打开 Chrome / Edge 浏览器访问 `chrome://extensions` → 开启右上角 **「开发者模式」** → 点击 **「加载已解压的扩展程序」** → 选择本仓库下的 `extension/dist/` 目录即可使用。
 
-先按下面的命令起一个带调试端口的 Chrome 并登录 LINUX DO：
+### 方式二：单独安装某个主题的油猴脚本（`.user.js`）
 
-```bash
-"C:\Program Files\Google\Chrome\Application\chrome.exe" \
-  --user-data-dir="D:\Desktop\project\Linuxdo-theme\.playwright-cli\profile" \
-  --remote-debugging-port=9222 "https://linux.do/login"
-```
+如果你只需要站内某一套主题，可直接安装对应构建产物（需 Tampermonkey / Violentmonkey / ScriptCat）：
 
-一条命令跑完三层验收并给出结论（失败即非 0 退出，可直接当门禁用）：
-
-```bash
-npm run verify:browser -- --theme=apple-ui
-```
-
-```text
-[verify:browser] apple-ui v1.4.0
-  检查                    结果        通过      耗时
-  挂载与几何                 ✓ pass    15      3.9s
-  交互与响应式                ✓ pass    27      19.1s
-  对比度与焦点                ✓ pass    17      9.6s
-
-[verify:browser] 通过 — 59 项检查通过，0 个脚本失败，0 个被阻塞
-```
-
-也可以单独跑其中一层：
-
-```bash
-npm run dev:inject -- --theme=apple-ui            # 挂载、几何、原生壳层让位、控制台错误、截图
-npm run dev:smoke  -- --theme=apple-ui            # 真实点击：话题/版块/设置/搜索/聊天/深色/手机宽度
-npm run dev:a11y   -- --theme=apple-ui            # 全量文本对比度、焦点陷阱、Tab 逃逸、dialog 可访问名
-```
-
-验收结论分四种状态，语义严格区分：
-
-| 状态 | 含义 | 退出码 |
-| --- | --- | --- |
-| `pass` | 真实测到并且达标 | 0 |
-| `fail` | 主题有问题 | 1 |
-| `blocked` | 环境无法回答（429 限流、Cloudflare 挑战、未登录），**不算通过** | 1 |
-| `skip` | 该主题没有实现这个能力（如脚手架不带搜索浮层），无从验证 | 0 |
-
-三个脚本都通过 `data-ld-part` 语义锚点 + 主题自身 `classPrefix` 定位节点，改类名不会让验收失效；连接的是你手动启动的 Chrome，脚本只 attach 不 close，登录态不会被打断。产物只探测
-`typeof GM_*`，无油猴时回落到 localStorage + fetch，因此能在真实登录态下调用真实接口。
-
-> 验收脚本自身也有自检：`npm run check:harness` 会证明「断言失败会让退出码非 0」「blocked 不会被算成通过」「空测量判为失败」，避免再出现"报告全绿但什么都没测到"。
-
-构建产物输出至 `themes/<id>/dist/*.user.js`（Apple UI 为 `themes/apple-ui/dist/linuxdo-apple-ui.user.js`），可直接拖拽至 Tampermonkey / Violentmonkey 安装测试。构建脚本会按 `theme.json.build.budget` 检查 raw / gzip 体积，超预算直接失败。
-
-### 新增一个主题
-
-```bash
-npm run theme:create -- aurora "Aurora Glass"
-npm run theme:create -- aurora "Aurora Glass" --prefix=ld-aurora --verify  # 自定义前缀并自动校验构建
-npm run theme:create -- aurora "Aurora Glass" --dry-run                     # 仅预演不落盘
-npm run dev:theme -- aurora
-```
-
-脚手架会先在内存中完成全部渲染与校验（id 格式、保留名、前缀/挂载点冲突、占位符残留、`theme.json` 合法性），任何失败都不会写入磁盘；生成的可运行论坛壳层开箱包含真实列表、设置驱动过滤、深链与浏览器前进/后退、长话题楼层跳转、正文代码复制折叠、焦点陷阱、CSS HMR 热替换以及 `SettingsPanel`。主题会被构建、类型检查与 CI 自动发现，不需要改根脚本。详见 [主题开发指南](docs/THEME-AUTHORING.md)。
+- `themes/apple-ui/dist/linuxdo-apple-ui.user.js`
+- `themes/lark/dist/linuxdo-lark.user.js`
+- `themes/word/dist/linuxdo-word.user.js`
+- `themes/excel/dist/linuxdo-excel.user.js`
+- `themes/wecom/dist/linuxdo-wecom.user.js`
+- `themes/terminal/dist/linuxdo-terminal.user.js`
 
 ---
 
-## 仓库结构
+## 常用快捷键一览
 
-```text
-Linuxdo-theme/
-├─ shared/                    # 多主题共享 SDK
-│  ├─ theme/runtime.ts        # 主题隔离配置（前缀 / 挂载点 / 存储 / 站点）
-│  ├─ theme/dom.ts            # 根节点与滚动容器解析（data-ld-* 契约）
-│  ├─ bootstrap/              # Zero-FOUC 预绘、菜单、挂载与回退
-│  ├─ router/                 # URL 解析 / 生成、userscript match / exclude
-│  ├─ services/               # HTTP 并发池 + CSRF、字节预算缓存、Domain API、批量存储
-│  ├─ hooks/                  # 交互契约：feed 控制器、主题模式、快捷键、焦点陷阱、
-│  │                          #   toast、未读、轮询、文档标题
-│  ├─ types/
-│  └─ utils/
-├─ themes/
-│  └─ apple-ui/               # LINUX DO Apple UI 主题源码与构建产物
-│     ├─ src/
-│     │  ├─ App.tsx           # 状态编排
-│     │  ├─ components/       # 顶栏/列表/阅读浮层/聊天/生态/设置…
-│     │  │  ├─ chat/          # 聊天子域（消息行、频道列表）
-│     │  │  └─ topic/         # 阅读子域（表头、帖内搜索）
-│     │  └─ styles/           # shell.css 入口 + 分层样式
-│     ├─ dist/linuxdo-apple-ui.user.js
-│     ├─ theme.json           # 版本 / 运行时 / 油猴元数据唯一来源
-│     └─ README.md
-├─ miniapps/
-│  └─ skin-lab/               # Discourse 小程序：皮肤打样台（换肤 / 调参 / 导出 CSS）
-│     ├─ src/                 # 舞台、皮肤卡、滑杆、token、对比度、三种导出
-│     ├─ public/data/         # 包内皮肤清单（构建进 ZIP 的 assets）
-│     ├─ scripts/             # SDK pack 打包 + 解包测试页
-│     └─ test/                # mock SDK harness 与 playwright 探针
-├─ build/theme-vite.ts        # 从 theme.json 生成 vite-plugin-monkey 配置
-├─ scripts/                   # 主题发现、构建、类型检查、脚手架、架构检查、
-│                             #   脚手架自检、浏览器验收
-├─ templates/theme/           # 新主题模板（含可运行的论坛壳层）
-├─ docs/
-│  ├─ ARCHITECTURE.md         # 分层、hook 契约、请求链路、缓存、预绘、验收
-│  ├─ THEME-AUTHORING.md      # 新增主题完整指南
-│  └─ screenshots/            # 各主题实机截图
-└─ .github/workflows/ci.yml   # 架构契约 + 脚手架自检 + typecheck + build + 产物上传
+| 快捷键 | 作用域 | 功能 |
+| :--- | :--- | :--- |
+| `Alt + M` | 6 大真实办公站点 | 原地开启 / 退出无壳穿插模式 |
+| `Alt + B` | 全局（真实站点 + `linux.do`） | **全局老板键**：真实站点 0ms 还原原页，站内触发遮罩或跳转 |
+| `Esc` | 真实站点穿插页 / 弹窗 | 逐层关闭浮层，无浮层时退出穿插 |
+| `Q` / `W` / `E` | 站内全主题 + 原版页 | 快捷隐藏头像 / 隐藏表情 / 隐藏楼内图片 |
+| `R` / `H` | 站内全主题 + 原版页 | 快捷切换只看楼主 / 隐藏侧边栏 |
+| `/` 或 `⌘K` | 站内主题 | 唤出快速搜索 |
+
+---
+
+## 开发、校验与贡献
+
+```bash
+# 列出自动发现的所有主题
+npm run theme:list
+
+# 一键运行全量架构契约 + 单元测试 + 验收自检 + 脚手架自检 + 全主题/扩展类型检查与构建
+npm run verify
+
+# 真实 Chromium 加载 MV3 扩展全链路 E2E 验收（覆盖 6 主题切换 + 6 真实宿主 + 全局老板键）
+npm run verify:extension
+
+# 单独开发 / 构建某一主题
+npm run dev:theme -- lark
+npm run build -- --theme=excel
+
+# 基于统一模板一键脚手架生成新主题
+npm run theme:create -- my-theme "My Theme" --verify
 ```
 
-架构细节见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+更多分层设计与新主题开发规范请参阅：
+- [架构文档 (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md)
+- [新主题开发指南 (`docs/THEME-AUTHORING.md`)](docs/THEME-AUTHORING.md)
+- [V2 架构与宿主融合设计 (`docs/DESIGN-V2.md`)](docs/DESIGN-V2.md)
 
-欢迎提交 PR 贡献更多风格的 LINUX DO 主题（直接复用 `shared/` SDK 即可快速创建新主题）！
+---
+
+## 开源致谢
+
+本项目的 5 套办公伪装主题与共享增强能力深受以下优秀开源社区项目启发并致敬原作者：
+
+- [`urzeye/tampermonkey-scripts`](https://github.com/urzeye/tampermonkey-scripts) — Excel 摸鱼表格设计灵感与完备的社区治理、隐身显示、水印/灯箱/快捷键功能体系
+- [`starwingcc/linuxdo-lark-ui`](https://github.com/starwingcc/linuxdo-lark-ui) — 飞书云文档视觉布局与连续文档页阅读体验
+- [`gbxhq/discourse-word-ui`](https://github.com/gbxhq/discourse-word-ui) — Word 功能区、大纲导航窗格与 A4 白纸阅读视图
+- [`czm15053/linuxdo-idea-ui`](https://github.com/czm15053/linuxdo-idea-ui) — 企业微信 IM 与终端 TUI（Claude Code / Codex）视觉设计、投票与引用楼层交互灵感
 
 ## License
 
-[MIT](LICENSE)
+Released under the [MIT License](LICENSE).

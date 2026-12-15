@@ -39,6 +39,10 @@ import { Scope } from '../runtime/scope';
 import { usePageDisguise } from '../runtime/favicon';
 import { createReadTracker } from '../features/read-track';
 import { enhanceDiscourseProse } from '../utils/rich-render';
+import {
+  groupCategoriesHierarchy,
+  resolveActiveCategoryContext,
+} from '../utils/categories';
 import type { PostStreamGap } from '../utils/post-stream';
 
 export interface ActiveTopicRef {
@@ -123,6 +127,8 @@ export function useThemeShell(options: UseThemeShellOptions) {
     for (const c of categories) map.set(c.id, c);
     return map;
   }, [categories]);
+
+  const categoryHierarchy = useMemo(() => groupCategoriesHierarchy(categories), [categories]);
 
   const { unreadCounts } = useUnreadCounts({
     user,
@@ -459,6 +465,11 @@ export function useThemeShell(options: UseThemeShellOptions) {
 
   const unreadTotal = unreadCounts.all + chatUnread;
 
+  const categoryContext = useMemo(
+    () => resolveActiveCategoryContext(feed.state.activeCategoryId, categoryHierarchy, categoryMap),
+    [feed.state.activeCategoryId, categoryHierarchy, categoryMap]
+  );
+
   return {
     runtime,
     settings,
@@ -474,6 +485,8 @@ export function useThemeShell(options: UseThemeShellOptions) {
     user,
     categories,
     categoryMap,
+    categoryHierarchy,
+    categoryContext,
     unreadCounts,
     chatUnread,
     unreadTotal,

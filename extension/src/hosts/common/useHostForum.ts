@@ -21,6 +21,10 @@ import { useTopicPrefetch } from '../../../../shared/hooks/useTopicPrefetch';
 import { useTopicReader } from '../../../../shared/hooks/useTopicReader';
 import { useFeatureHost } from '../../../../shared/features/host';
 import { enhanceDiscourseProse } from '../../../../shared/utils/rich-render';
+import {
+  groupCategoriesHierarchy,
+  resolveActiveCategoryContext,
+} from '../../../../shared/utils/categories';
 import { detectHostColorMode } from '../slot-engine';
 import type {
   ExtensionMessage,
@@ -119,6 +123,8 @@ export function useHostForum({
     for (const c of categories) map.set(c.id, c);
     return map;
   }, [categories]);
+
+  const categoryHierarchy = useMemo(() => groupCategoriesHierarchy(categories), [categories]);
 
   const handleApiError = useCallback(
     (msg: string, tone?: 'error' | 'warning') => {
@@ -546,6 +552,11 @@ export function useHostForum({
 
   const opUsername = reader.posts[0]?.username || reader.detail?.posts?.[0]?.username || '';
 
+  const categoryContext = useMemo(
+    () => resolveActiveCategoryContext(feed.state.activeCategoryId, categoryHierarchy, categoryMap),
+    [feed.state.activeCategoryId, categoryHierarchy, categoryMap]
+  );
+
   return {
     apiOrigin,
     hostTheme,
@@ -556,6 +567,8 @@ export function useHostForum({
     user,
     categories,
     categoryMap,
+    categoryHierarchy,
+    categoryContext,
     feed,
     visibleTopics,
     readTopicIds,

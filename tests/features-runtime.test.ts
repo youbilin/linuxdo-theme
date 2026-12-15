@@ -216,3 +216,35 @@ test('FeatureHost reconciles strictly by signature without churning untouched mo
   assert.equal(disposeA, 1);
   assert.equal(disposeB, 2);
 });
+
+import {
+  formatSubcategoryLabel,
+  groupCategoriesHierarchy,
+  resolveActiveCategoryContext,
+} from '../shared/utils/categories.ts';
+
+test('category hierarchy groups level subcategories and defaults parent to all levels', () => {
+  const cats = [
+    { id: 4, name: '开发调优', slug: 'develop', color: '0088CC', text_color: 'FFFFFF', parent_category_id: null, description_text: '', topic_count: 100, read_restricted: false, uploaded_logo: null },
+    { id: 43, name: '开发调优, Lv3', slug: 'develop-lv3', color: '0088CC', text_color: 'FFFFFF', parent_category_id: 4, description_text: '', topic_count: 10, read_restricted: false, uploaded_logo: null },
+    { id: 41, name: '开发调优, Lv1', slug: 'develop-lv1', color: '0088CC', text_color: 'FFFFFF', parent_category_id: 4, description_text: '', topic_count: 40, read_restricted: false, uploaded_logo: null },
+    { id: 42, name: '开发调优, Lv2', slug: 'develop-lv2', color: '0088CC', text_color: 'FFFFFF', parent_category_id: 4, description_text: '', topic_count: 20, read_restricted: false, uploaded_logo: null },
+  ];
+  const h = groupCategoriesHierarchy(cats);
+  const map = new Map(cats.map((c) => [c.id, c]));
+  assert.equal(h.parents.length, 1);
+  assert.deepEqual(
+    (h.childrenByParent.get(4) || []).map((c) => formatSubcategoryLabel(c, h.parents[0])),
+    ['Lv1', 'Lv2', 'Lv3']
+  );
+
+  const parentCtx = resolveActiveCategoryContext(4, h, map);
+  assert.equal(parentCtx.isSubcategory, false);
+  assert.equal(parentCtx.parentCategory?.id, 4);
+  assert.equal(parentCtx.subcategories.length, 3);
+
+  const childCtx = resolveActiveCategoryContext(41, h, map);
+  assert.equal(childCtx.isSubcategory, true);
+  assert.equal(childCtx.parentCategory?.id, 4);
+  assert.equal(childCtx.activeCategory?.id, 41);
+});

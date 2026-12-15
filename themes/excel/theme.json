@@ -1,0 +1,100 @@
+{
+  "id": "excel",
+  "name": "linuxdo-excel",
+  "displayName": "Excel 摸鱼表格",
+  "version": "1.2.2",
+  "author": "youbilin (ported from urzeye/tampermonkey-scripts)",
+  "license": "MIT",
+  "description": "LINUX DO Excel 摸鱼表格外观（基于 urzeye/linuxdo-moyu Excel 模式的 Preact 实现，支持腾讯文档/MS Excel 双皮肤与全部脚手架共享能力）",
+  "entry": "src/main.tsx",
+  "dist": "dist/linuxdo-excel.user.js",
+  "build": {
+    "budget": {
+      "raw": 389120,
+      "gzip": 122880
+    }
+  },
+  "tags": ["excel", "moyu", "spreadsheet", "linuxdo", "discourse"],
+  "runtime": {
+    "classPrefix": "ld-excel",
+    "mountId": "ld-excel-host",
+    "storagePrefix": "ld_excel",
+    "uploadClientId": "ld-excel",
+    "siteOrigin": "https://linux.do",
+    "preset": "minimal",
+    "features": ["sites", "search", "reactions", "composer"],
+    "defaults": {
+      "density": "compact",
+      "layoutMode": "topbar",
+      "readerMode": "centered",
+      "motionProfile": "reduced",
+      "accentPreset": "emerald",
+      "fontScale": "sm"
+    },
+    "themeSettings": [
+      {
+        "key": "excelSkin",
+        "label": "表格皮肤",
+        "kind": "select",
+        "default": "tencent",
+        "options": [
+          { "value": "tencent", "label": "腾讯文档" },
+          { "value": "office", "label": "Microsoft Excel" }
+        ]
+      },
+      {
+        "key": "excelTitle",
+        "label": "工作簿标题",
+        "hint": "同步伪装为浏览器标签页标题",
+        "kind": "text",
+        "default": "工作簿1"
+      },
+      {
+        "key": "excelShowRowIndex",
+        "label": "显示行号列",
+        "kind": "boolean",
+        "default": true
+      },
+      {
+        "key": "excelMetaLeading",
+        "label": "元数据前置（活动/浏览/回复放标题前）",
+        "kind": "boolean",
+        "default": true
+      },
+      {
+        "key": "excelMetaCol",
+        "label": "分类单独成列",
+        "kind": "boolean",
+        "default": true
+      },
+      {
+        "key": "boostAsAnnotation",
+        "label": "Boost 批注样式",
+        "hint": "帖内 Boost 收拢为 Excel 单元格批注",
+        "kind": "boolean",
+        "default": false
+      }
+    ],
+    "brand": {
+      "name": "工作簿1",
+      "logoSmall": "https://cdn3.ldstatic.com/original/4X/c/c/d/ccd8c210609d498cbeb3d5201d4c259348447562.png",
+      "logoFull": "https://cdn3.ldstatic.com/original/4X/d/1/4/d146c68151340881c884d95e0da4acdf369258c6.png"
+    },
+    "colors": {
+      "light": "#ffffff",
+      "dark": "#1e1e1e"
+    },
+    "menu": {
+      "toggleLabel": "切换 Excel 表格 / 原版界面"
+    },
+    "stickerPacks": []
+  },
+  "userscript": {
+    "namespace": "https://github.com/youbilin/linuxdo-theme",
+    "homepage": "https://github.com/youbilin/linuxdo-theme",
+    "support": "https://github.com/youbilin/linuxdo-theme/issues",
+    "rawBase": "https://raw.githubusercontent.com/youbilin/linuxdo-theme/main",
+    "origins": ["https://linux.do", "https://www.linux.do", "https://idcflare.com"],
+    "connect": []
+  }
+}

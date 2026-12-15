@@ -1,0 +1,579 @@
+/* ==========================================================================
+   Excel 摸鱼表格 — 1:1 Tencent Docs / Microsoft Excel Fidelity (urzeye)
+   ========================================================================== */
+
+.ld-excel-root {
+  --ex-accent: #1e6fff;
+  --ex-titlebar-bg: #ffffff;
+  --ex-titlebar-fg: #1f2329;
+  --ex-toolbar-bg: #ffffff;
+  --ex-bg: #ffffff;
+  --ex-header-bg: #f3f3f3;
+  --ex-row-hover: #f5f9ff;
+  --ex-grid: #e0e2e4;
+  --ex-border: #c8ccd0;
+  --ex-text: #222222;
+  --ex-muted: #666666;
+  --ex-footer-bg: #f4f4f4;
+  --ex-note-bg: #ffffe1;
+  --ex-note-border: #d6c873;
+
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  background: var(--ex-bg);
+  color: var(--ex-text);
+  font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+  font-size: 13px;
+}
+
+.ld-excel-root[data-skin='office'] {
+  --ex-accent: #217346;
+  --ex-titlebar-bg: #217346;
+  --ex-titlebar-fg: #ffffff;
+  --ex-toolbar-bg: #f3f3f3;
+  --ex-row-hover: #edf7f1;
+}
+
+.ld-excel-root[data-theme='dark'] {
+  --ex-titlebar-bg: #252526;
+  --ex-titlebar-fg: #e2e4e8;
+  --ex-toolbar-bg: #2b2b2d;
+  --ex-bg: #1e1e1e;
+  --ex-header-bg: #28282a;
+  --ex-row-hover: #2a2f36;
+  --ex-grid: #38383b;
+  --ex-border: #46464a;
+  --ex-text: #dcdfe4;
+  --ex-muted: #989da6;
+  --ex-footer-bg: #252526;
+  --ex-note-bg: #36331e;
+  --ex-note-border: #786a29;
+}
+
+.ld-excel-root[data-skin='office'][data-theme='dark'] {
+  --ex-titlebar-bg: #184e30;
+  --ex-titlebar-fg: #ffffff;
+}
+
+.ld-excel-root * {
+  box-sizing: border-box;
+}
+
+/* ── Top Excel Chrome ──────────────────────────────────────────────────── */
+.ld-excel-chrome {
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--ex-border);
+  user-select: none;
+}
+
+.ld-excel-titlebar {
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  background: var(--ex-titlebar-bg);
+  color: var(--ex-titlebar-fg);
+  border-bottom: 1px solid var(--ex-grid);
+}
+
+.ld-excel-app-badge {
+  width: 22px;
+  height: 22px;
+  border-radius: 3px;
+  background: var(--ex-accent);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 12px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.ld-excel-root[data-skin='office'] .ld-excel-app-badge {
+  background: #ffffff;
+  color: #217346;
+}
+
+.ld-excel-icon-btn {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ld-excel-icon-btn:hover {
+  background: rgba(128, 128, 128, 0.16);
+}
+
+.ld-excel-badge {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 9.5px;
+  display: grid;
+  place-items: center;
+}
+
+.ld-excel-book-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.ld-excel-book-title:hover {
+  background: rgba(128, 128, 128, 0.14);
+}
+
+.ld-excel-saved-hint {
+  font-size: 11.5px;
+  opacity: 0.72;
+}
+
+.ld-excel-root[data-skin='office'] .ld-excel-saved-hint {
+  color: rgba(255, 255, 255, 0.8);
+  opacity: 1;
+}
+
+.ld-excel-tb-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ld-excel-skin-btn {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 3px;
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.ld-excel-skin-btn:hover {
+  background: rgba(128, 128, 128, 0.16);
+}
+
+/* ── Ribbon Tabs (Office Skin) + Compact Toolbar ───────────────────────── */
+.ld-excel-ribbon-tabs {
+  height: 26px;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 0 10px;
+  background: var(--ex-titlebar-bg);
+  color: var(--ex-titlebar-fg);
+  font-size: 12px;
+}
+
+.ld-excel-rtab {
+  padding: 0 11px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  opacity: 0.85;
+  font: inherit;
+  cursor: pointer;
+}
+
+.ld-excel-rtab.is-active {
+  background: var(--ex-toolbar-bg);
+  color: var(--ex-accent);
+  opacity: 1;
+  font-weight: 600;
+  border-radius: 3px 3px 0 0;
+}
+
+.ld-excel-toolbar {
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 10px;
+  background: var(--ex-toolbar-bg);
+  border-bottom: 1px solid var(--ex-grid);
+  overflow-x: auto;
+}
+
+.ld-excel-tool {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--ex-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ld-excel-tool:hover,
+.ld-excel-tool.is-active {
+  border-color: var(--ex-border);
+  background: color-mix(in srgb, var(--ex-accent) 12%, transparent);
+  color: var(--ex-accent);
+}
+
+.ld-excel-vsep {
+  width: 1px;
+  height: 15px;
+  background: var(--ex-grid);
+  margin: 0 4px;
+  flex-shrink: 0;
+}
+
+/* ── Formula Bar (A1 + fx Breadcrumb) ──────────────────────────────────── */
+.ld-excel-formulabar {
+  height: 26px;
+  display: flex;
+  align-items: center;
+  background: var(--ex-bg);
+  border-bottom: 1px solid var(--ex-grid);
+  font-size: 12px;
+}
+
+.ld-excel-cell-ref {
+  width: 52px;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  border-right: 1px solid var(--ex-grid);
+  color: var(--ex-muted);
+  font-family: Consolas, Menlo, monospace;
+  flex-shrink: 0;
+}
+
+.ld-excel-fx-badge {
+  width: 32px;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  border-right: 1px solid var(--ex-grid);
+  color: var(--ex-muted);
+  font-style: italic;
+  font-family: Georgia, serif;
+  flex-shrink: 0;
+}
+
+.ld-excel-fx-path {
+  flex: 1;
+  min-width: 0;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ld-excel-fx-link {
+  border: 0;
+  background: none;
+  color: var(--ex-accent);
+  font: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+
+.ld-excel-fx-link:hover {
+  text-decoration: underline;
+}
+
+/* ── Spreadsheet Grid Body ─────────────────────────────────────────────── */
+.ld-excel-grid-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--ex-bg);
+}
+
+.ld-excel-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.ld-excel-table th,
+.ld-excel-table td {
+  border-right: 1px solid var(--ex-grid);
+  border-bottom: 1px solid var(--ex-grid);
+  padding: 5px 10px;
+  vertical-align: top;
+}
+
+.ld-excel-table thead tr.ld-excel-letters th {
+  height: 21px;
+  padding: 0 6px;
+  text-align: center;
+  background: var(--ex-header-bg);
+  color: var(--ex-muted);
+  font-family: Consolas, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 500;
+  border-bottom: 1px solid var(--ex-border);
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+
+.ld-excel-table thead tr.ld-excel-colnames th {
+  background: color-mix(in srgb, var(--ex-header-bg) 60%, var(--ex-bg));
+  color: var(--ex-muted);
+  font-weight: 500;
+  font-size: 12px;
+  text-align: left;
+  position: sticky;
+  top: 21px;
+  z-index: 2;
+}
+
+.ld-excel-corner {
+  width: 44px;
+  position: relative;
+}
+
+.ld-excel-corner::after {
+  content: '';
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  border: 5px solid transparent;
+  border-right-color: var(--ex-border);
+  border-bottom-color: var(--ex-border);
+}
+
+.ld-excel-rownum {
+  width: 44px;
+  text-align: center;
+  background: var(--ex-header-bg);
+  color: var(--ex-muted);
+  font-family: Consolas, Menlo, monospace;
+  font-size: 11.5px;
+  user-select: none;
+}
+
+.ld-excel-row {
+  cursor: pointer;
+}
+
+.ld-excel-row:hover td:not(.ld-excel-rownum) {
+  background: var(--ex-row-hover);
+}
+
+.ld-excel-row.is-selected td:not(.ld-excel-rownum) {
+  box-shadow: inset 0 0 0 1px var(--ex-accent);
+}
+
+.ld-excel-row.is-read .ld-excel-title-link {
+  color: var(--ex-muted);
+  font-weight: 400;
+}
+
+.ld-excel-title-link {
+  color: var(--ex-text);
+  text-decoration: none;
+  font-weight: 500;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ld-excel-num-cell {
+  text-align: right;
+  font-family: Consolas, Menlo, monospace;
+  color: var(--ex-muted);
+  white-space: nowrap;
+}
+
+.ld-excel-cat-pill {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 2px;
+  font-size: 11px;
+  background: color-mix(in srgb, var(--ex-accent) 10%, transparent);
+  color: var(--ex-accent);
+  white-space: nowrap;
+}
+
+/* ── Topic Spreadsheet Grid ────────────────────────────────────────────── */
+.ld-excel-user-cell {
+  width: 170px;
+  background: color-mix(in srgb, var(--ex-header-bg) 35%, transparent);
+}
+
+.ld-excel-user-sub {
+  font-size: 11px;
+  color: var(--ex-muted);
+  margin-top: 3px;
+}
+
+.ld-excel-op-tag {
+  margin-left: 5px;
+  padding: 0 4px;
+  border-radius: 2px;
+  background: var(--ex-accent);
+  color: #ffffff;
+  font-size: 10px;
+}
+
+.ld-excel-prose {
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--ex-text);
+  word-break: break-word;
+}
+
+.ld-excel-prose a {
+  color: var(--ex-accent);
+}
+
+.ld-excel-prose pre {
+  background: var(--ex-header-bg);
+  padding: 8px 12px;
+  border: 1px solid var(--ex-grid);
+  overflow-x: auto;
+  font-size: 12.5px;
+}
+
+.ld-excel-prose img {
+  max-width: 100%;
+  height: auto;
+}
+
+.ld-excel-boost-note {
+  position: relative;
+  margin-top: 8px;
+  padding: 6px 10px;
+  background: var(--ex-note-bg);
+  border: 1px solid var(--ex-note-border);
+  font-size: 12px;
+  color: var(--ex-text);
+}
+
+.ld-excel-boost-note::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  border: 5px solid transparent;
+  border-top-color: #e11d48;
+  border-right-color: #e11d48;
+}
+
+.ld-excel-reply-wrap {
+  padding: 16px 20px 44px;
+  border-top: 2px solid var(--ex-border);
+  background: var(--ex-bg);
+}
+
+/* ── Bottom Sheet Tabs + Authentic Floor/Zoom Slider ───────────────────── */
+.ld-excel-footer {
+  height: 30px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 10px;
+  background: var(--ex-footer-bg);
+  border-top: 1px solid var(--ex-border);
+  font-size: 11.5px;
+  user-select: none;
+}
+
+.ld-excel-sheet-tab {
+  height: 24px;
+  padding: 0 13px;
+  border: 1px solid transparent;
+  border-radius: 2px 2px 0 0;
+  background: transparent;
+  color: var(--ex-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ld-excel-sheet-tab:hover {
+  background: color-mix(in srgb, var(--ex-accent) 8%, transparent);
+}
+
+.ld-excel-sheet-tab.is-active {
+  background: var(--ex-bg);
+  color: var(--ex-accent);
+  font-weight: 600;
+  border-color: var(--ex-grid);
+  border-bottom: 2px solid var(--ex-accent);
+}
+
+.ld-excel-status-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ex-muted);
+  font-family: Consolas, Menlo, monospace;
+  font-size: 11px;
+}
+
+.ld-excel-zoom-slider {
+  width: 86px;
+  height: 4px;
+  accent-color: var(--ex-accent);
+}
+
+.ld-excel-load-more {
+  margin: 12px auto 20px;
+  display: block;
+  height: 28px;
+  padding: 0 18px;
+  border: 1px solid var(--ex-border);
+  background: var(--ex-header-bg);
+  color: var(--ex-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ld-excel-toast-stack {
+  position: fixed;
+  top: 112px;
+  right: 16px;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ld-excel-toast {
+  padding: 7px 12px;
+  border-radius: 3px;
+  background: var(--ex-accent);
+  color: #ffffff;
+  font-size: 12px;
+}

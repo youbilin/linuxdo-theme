@@ -1,0 +1,69 @@
+{
+  "id": "lark",
+  "name": "linuxdo-lark",
+  "displayName": "飞书云文档",
+  "version": "2.10.0",
+  "author": "youbilin (ported from starwingcc/linuxdo-lark-ui)",
+  "license": "MIT",
+  "description": "LINUX DO 飞书云文档外观（基于 starwingcc/linuxdo-lark-ui 视觉规范的 Preact 实现，集成脚手架全部共享能力）",
+  "entry": "src/main.tsx",
+  "dist": "dist/linuxdo-lark.user.js",
+  "build": {
+    "budget": {
+      "raw": 389120,
+      "gzip": 122880
+    }
+  },
+  "tags": ["lark", "feishu", "doc", "linuxdo", "discourse"],
+  "runtime": {
+    "classPrefix": "ld-lark",
+    "mountId": "ld-lark-host",
+    "storagePrefix": "ld_lark",
+    "uploadClientId": "ld-lark",
+    "siteOrigin": "https://linux.do",
+    "preset": "minimal",
+    "features": ["sites", "search", "reactions", "composer"],
+    "defaults": {
+      "density": "comfortable",
+      "layoutMode": "sidebar",
+      "readerMode": "centered",
+      "motionProfile": "snappy",
+      "accentPreset": "ocean",
+      "fontScale": "md"
+    },
+    "themeSettings": [
+      {
+        "key": "docMode",
+        "label": "话题阅读排版模式",
+        "hint": "云文档连续排版（隐藏头像、黄色作者引用块）或经典楼层样式",
+        "kind": "select",
+        "default": "document",
+        "options": [
+          { "value": "document", "label": "云文档排版（V2）" },
+          { "value": "classic", "label": "经典帖子样式" }
+        ]
+      }
+    ],
+    "brand": {
+      "name": "飞书云文档",
+      "logoSmall": "https://cdn3.ldstatic.com/original/4X/c/c/d/ccd8c210609d498cbeb3d5201d4c259348447562.png",
+      "logoFull": "https://cdn3.ldstatic.com/original/4X/d/1/4/d146c68151340881c884d95e0da4acdf369258c6.png"
+    },
+    "colors": {
+      "light": "#ffffff",
+      "dark": "#17171a"
+    },
+    "menu": {
+      "toggleLabel": "切换飞书云文档 / 原版界面"
+    },
+    "stickerPacks": []
+  },
+  "userscript": {
+    "namespace": "https://github.com/youbilin/linuxdo-theme",
+    "homepage": "https://github.com/youbilin/linuxdo-theme",
+    "support": "https://github.com/youbilin/linuxdo-theme/issues",
+    "rawBase": "https://raw.githubusercontent.com/youbilin/linuxdo-theme/main",
+    "origins": ["https://linux.do", "https://www.linux.do", "https://idcflare.com"],
+    "connect": []
+  }
+}

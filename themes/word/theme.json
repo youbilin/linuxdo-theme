@@ -1,0 +1,70 @@
+{
+  "id": "word",
+  "name": "linuxdo-word",
+  "displayName": "Word 文档视图",
+  "version": "0.4.3",
+  "author": "youbilin (ported from gbxhq/discourse-word-ui)",
+  "license": "MIT",
+  "description": "LINUX DO Word 文档外观（基于 gbxhq/discourse-word-ui 视觉规范的 Preact 实现，集成脚手架全部共享能力）",
+  "entry": "src/main.tsx",
+  "dist": "dist/linuxdo-word.user.js",
+  "build": {
+    "budget": {
+      "raw": 389120,
+      "gzip": 122880
+    }
+  },
+  "tags": ["word", "office", "doc", "linuxdo", "discourse"],
+  "runtime": {
+    "classPrefix": "ld-word",
+    "mountId": "ld-word-host",
+    "storagePrefix": "ld_word",
+    "uploadClientId": "ld-word",
+    "siteOrigin": "https://linux.do",
+    "preset": "editorial",
+    "features": ["sites", "search", "reactions", "composer"],
+    "defaults": {
+      "density": "comfortable",
+      "layoutMode": "topbar",
+      "readerMode": "centered",
+      "motionProfile": "reduced",
+      "accentPreset": "ocean",
+      "fontScale": "md"
+    },
+    "themeSettings": [
+      {
+        "key": "showNavPane",
+        "label": "显示 Word 章节导航窗格",
+        "kind": "boolean",
+        "default": false
+      },
+      {
+        "key": "docTitleSuffix",
+        "label": "标题栏伪装后缀",
+        "kind": "text",
+        "default": ".docx - Word"
+      }
+    ],
+    "brand": {
+      "name": "Word",
+      "logoSmall": "https://cdn3.ldstatic.com/original/4X/c/c/d/ccd8c210609d498cbeb3d5201d4c259348447562.png",
+      "logoFull": "https://cdn3.ldstatic.com/original/4X/d/1/4/d146c68151340881c884d95e0da4acdf369258c6.png"
+    },
+    "colors": {
+      "light": "#e5e5e5",
+      "dark": "#1e2023"
+    },
+    "menu": {
+      "toggleLabel": "切换 Word 文档视图 / 原版界面"
+    },
+    "stickerPacks": []
+  },
+  "userscript": {
+    "namespace": "https://github.com/youbilin/linuxdo-theme",
+    "homepage": "https://github.com/youbilin/linuxdo-theme",
+    "support": "https://github.com/youbilin/linuxdo-theme/issues",
+    "rawBase": "https://raw.githubusercontent.com/youbilin/linuxdo-theme/main",
+    "origins": ["https://linux.do", "https://www.linux.do", "https://idcflare.com"],
+    "connect": []
+  }
+}

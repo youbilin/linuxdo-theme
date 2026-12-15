@@ -6,3 +6,5 @@ node_modules/
 # Verification artefacts & local scratch scripts
 docs/tmp/
 scripts/tmp/
+extension/dist/
+backup/

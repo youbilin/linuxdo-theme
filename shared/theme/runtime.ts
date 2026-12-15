@@ -12,6 +12,7 @@ import type {
   LdMotionProfile,
   LdReaderMode,
   LdSiteEntry,
+  LdThemeSettingDef,
 } from '../types/discourse';
 
 export interface LdThemeBrand {
@@ -61,6 +62,8 @@ export interface LdThemeRuntime {
   stickerCdnBase?: string;
   /** Fallback base URL when the primary CDN fails to load. */
   stickerFallbackBase?: string;
+  /** Theme-specific declarative settings rendered in SettingsPanel "本主题" tab. */
+  themeSettings?: LdThemeSettingDef[];
 }
 
 export const DEFAULT_LOGO_SMALL =

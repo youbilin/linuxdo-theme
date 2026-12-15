@@ -4,6 +4,7 @@ import type {
   LdSettings,
   LdSiteEntry,
   LdSitePreferences,
+  LdUserMarkTag,
   ReadingHistoryItem,
   ThemeMode,
 } from '../types/discourse';
@@ -67,12 +68,90 @@ function kHistory(): string {
   return `${storagePrefix}_history_v1`;
 }
 
+export interface StorageBackend {
+  get<T>(key: string, fallback: T): T;
+  set<T>(key: string, value: T): void;
+}
+
+const GLOBAL_BACKEND_KEY = '__LD_STORAGE_BACKEND__';
+let customBackend: StorageBackend | null = null;
+
+function getActiveBackend(): StorageBackend | null {
+  if (customBackend) return customBackend;
+  const g = globalThis as Record<string, unknown>;
+  const shared = g[GLOBAL_BACKEND_KEY];
+  return shared && typeof shared === 'object' ? (shared as StorageBackend) : null;
+}
+
+/**
+ * Allows the MV3 browser extension (or tests) to plug in a memory-mirrored
+ * `chrome.storage.local` backend shared across independent lazy ES chunks.
+ */
+export function configureStorageBackend(backend: StorageBackend | null): void {
+  flushStorage();
+  customBackend = backend;
+  const g = globalThis as Record<string, unknown>;
+  if (backend) g[GLOBAL_BACKEND_KEY] = backend;
+  else delete g[GLOBAL_BACKEND_KEY];
+  memory.settings = undefined;
+  memory.readMap = undefined;
+  memory.history = undefined;
+  memory.drafts = undefined;
+  readMapDirty = false;
+  historyDirty = false;
+}
+
+export const SETTINGS_REV = 2;
+
+export const DEFAULT_SPAM_SHORT_KEYWORDS = [
+  '谢',
+  'mark',
+  'cy',
+  'bd',
+  'dd',
+  '顶',
+  '赞',
+  '支持',
+  '好帖',
+  '学习',
+  '666',
+  '牛',
+  '强',
+  '收藏',
+];
+
+export const DEFAULT_SPAM_GLOBAL_KEYWORDS = [
+  '感谢',
+  '感谢大佬',
+  '感谢分享',
+  '谢谢',
+  '谢谢大佬',
+  '谢谢分享',
+  '插眼',
+  '战略性mark',
+  '先马',
+  '马住',
+  '前排撸猫',
+  '学到了',
+  '学习了',
+];
+
+export const DEFAULT_SHORTCUTS: Record<string, string> = {
+  hideAvatars: 'KeyQ',
+  hideEmoji: 'KeyW',
+  hidePostImages: 'KeyE',
+  onlyOP: 'KeyR',
+  settingsPanel: 'KeyS',
+  hideSidebar: 'KeyH',
+};
+
 // Default popular linux.do parent categories:
 // 4 开发调优, 14 资源荟萃, 11 搞七捻三, 34 前沿快讯, 36 福利羊毛, 10 跳蚤市场
 export const DEFAULT_PINNED_CATEGORY_IDS = [4, 14, 11, 34, 36, 10];
 
 export const DEFAULT_SETTINGS: LdSettings = {
   enabled: true,
+  settingsRev: SETTINGS_REV,
   theme: 'auto',
   pinnedCategoryIds: [...DEFAULT_PINNED_CATEGORY_IDS],
   hidePinnedTopics: false,
@@ -100,14 +179,66 @@ export const DEFAULT_SETTINGS: LdSettings = {
     siteOrder: [],
     siteOverrides: {},
   },
+  hideAvatars: false,
+  hideEmoji: false,
+  hidePostImages: false,
+  hideUserTitles: false,
+  hideSidebar: false,
+  hideTopicMap: false,
+  compactMode: false,
+  wideMode: false,
+  fontSizeOffset: 0,
+  imageMaxWidth: 0,
+  banMode: 'hide',
+  userMarks: {},
+  highlightOP: true,
+  opHighlightColor: '#e74c3c',
+  onlyOP: false,
+  watchHighlightEnabled: false,
+  watchKeywords: [],
+  spamFilterEnabled: false,
+  spamMaxLength: 12,
+  spamShortKeywords: [...DEFAULT_SPAM_SHORT_KEYWORDS],
+  spamGlobalKeywords: [...DEFAULT_SPAM_GLOBAL_KEYWORDS],
+  openTopicInNewTab: false,
+  enhancedImageViewer: true,
+  showFabTools: true,
+  fabPosition: 'right',
+  quoteJumpEnabled: true,
+  pollsEnabled: true,
+  watermarkEnabled: false,
+  watermarkText: 'linux.do · 内部资料',
+  watermarkGap: 220,
+  watermarkOpacity: 0.08,
+  dynamicShortcutsEnabled: true,
+  shortcuts: { ...DEFAULT_SHORTCUTS },
+  themePrefs: {},
 };
 
 /** Effective defaults combining SDK defaults with the active theme's manifest defaults. */
 export function getDefaultSettings(): LdSettings {
-  const d = getThemeRuntime().defaults;
+  const runtime = getThemeRuntime();
+  const d = runtime.defaults;
+  const themePrefs: Record<string, Record<string, string | number | boolean>> = {};
+  if (runtime.themeSettings && runtime.themeSettings.length > 0 && runtime.id) {
+    const map: Record<string, string | number | boolean> = {};
+    for (const def of runtime.themeSettings) {
+      if (def && def.key) map[def.key] = def.default;
+    }
+    themePrefs[runtime.id] = map;
+  }
   return {
     ...DEFAULT_SETTINGS,
     pinnedCategoryIds: [...DEFAULT_PINNED_CATEGORY_IDS],
+    spamShortKeywords: [...DEFAULT_SPAM_SHORT_KEYWORDS],
+    spamGlobalKeywords: [...DEFAULT_SPAM_GLOBAL_KEYWORDS],
+    shortcuts: { ...DEFAULT_SHORTCUTS },
+    userMarks: {},
+    watchKeywords: [],
+    keywordFilters: [],
+    blockedUsersLocal: [],
+    mutedCategoryIds: [],
+    themePrefs,
     density: isValidDimension(d?.density, DENSITY_VALUES, DEFAULT_SETTINGS.density),
     layoutMode: isValidDimension(d?.layoutMode, LAYOUT_VALUES, DEFAULT_SETTINGS.layoutMode),
     readerMode: isValidDimension(d?.readerMode, READER_VALUES, DEFAULT_SETTINGS.readerMode),
@@ -168,6 +299,14 @@ function normalizeSitePreferences(raw: unknown): LdSitePreferences {
 }
 
 function gmGet<T>(key: string, fallback: T): T {
+  const backend = getActiveBackend();
+  if (backend) {
+    try {
+      return backend.get(key, fallback);
+    } catch {
+      /* fallback */
+    }
+  }
   try {
     if (typeof GM_getValue === 'function') {
       const val = GM_getValue<T | undefined>(key, undefined as unknown as T);
@@ -189,6 +328,15 @@ function gmGet<T>(key: string, fallback: T): T {
 }
 
 function gmSet<T>(key: string, value: T): void {
+  const backend = getActiveBackend();
+  if (backend) {
+    try {
+      backend.set(key, value);
+      return;
+    } catch {
+      /* fallback */
+    }
+  }
   try {
     if (typeof GM_setValue === 'function') {
       GM_setValue(key, value);
@@ -204,7 +352,79 @@ function gmSet<T>(key: string, value: T): void {
   }
 }
 
-function normalizeSettingsObject(saved: Partial<LdSettings>): LdSettings {
+function clampNum(raw: unknown, fallback: number, min: number, max: number): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+function normalizeStringList(raw: unknown, fallback: string[], limit = 200): string[] {
+  if (!Array.isArray(raw)) return [...fallback];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const clean = item.trim().slice(0, 120);
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+function normalizeUserMarks(raw: unknown): Record<string, LdUserMarkTag[]> {
+  if (!raw || typeof raw !== 'object') return {};
+  const out: Record<string, LdUserMarkTag[]> = {};
+  let users = 0;
+  for (const [key, list] of Object.entries(raw as Record<string, unknown>)) {
+    const user = key.trim().toLowerCase().slice(0, 64);
+    if (!user || !Array.isArray(list)) continue;
+    const tags: LdUserMarkTag[] = [];
+    for (const item of list) {
+      if (!item || typeof item !== 'object') continue;
+      const obj = item as Partial<LdUserMarkTag>;
+      const text = typeof obj.text === 'string' ? obj.text.trim().slice(0, 32) : '';
+      const color =
+        typeof obj.color === 'string' && /^#[0-9a-f]{3,8}$/i.test(obj.color.trim())
+          ? obj.color.trim()
+          : '#3b82f6';
+      if (text) tags.push({ text, color });
+      if (tags.length >= 12) break;
+    }
+    if (tags.length > 0) {
+      out[user] = tags;
+      users += 1;
+      if (users >= 500) break;
+    }
+  }
+  return out;
+}
+
+function normalizeThemePrefs(
+  raw: unknown,
+  defaults: Record<string, Record<string, string | number | boolean>>
+): Record<string, Record<string, string | number | boolean>> {
+  const out: Record<string, Record<string, string | number | boolean>> = {};
+  for (const [tid, map] of Object.entries(defaults)) {
+    out[tid] = { ...map };
+  }
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [tid, map] of Object.entries(raw as Record<string, unknown>)) {
+    if (!/^[a-z0-9-]{1,32}$/.test(tid) || !map || typeof map !== 'object') continue;
+    const bucket = out[tid] ? { ...out[tid] } : {};
+    for (const [k, v] of Object.entries(map as Record<string, unknown>)) {
+      if (!/^[a-zA-Z0-9_-]{1,48}$/.test(k)) continue;
+      if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
+        bucket[k] = typeof v === 'string' ? v.slice(0, 200) : v;
+      }
+    }
+    out[tid] = bucket;
+  }
+  return out;
+}
+
+export function normalizeSettingsObject(saved: Partial<LdSettings>): LdSettings {
   const defaults = getDefaultSettings();
   const theme: ThemeMode =
     saved.theme === 'light' || saved.theme === 'dark' || saved.theme === 'auto'
@@ -225,14 +445,22 @@ function normalizeSettingsObject(saved: Partial<LdSettings>): LdSettings {
     ? saved.keywordFilters.filter((r): r is KeywordFilterRule => Boolean(r && r.pattern))
     : [];
 
+  const shortcuts: Record<string, string> = { ...DEFAULT_SHORTCUTS };
+  if (saved.shortcuts && typeof saved.shortcuts === 'object') {
+    for (const [k, v] of Object.entries(saved.shortcuts)) {
+      if (typeof v === 'string' && v.length <= 24) shortcuts[k] = v;
+    }
+  }
+
   return {
     ...defaults,
     ...saved,
+    settingsRev: SETTINGS_REV,
     theme,
     defaultMdExportMode: exportMode,
     pinnedCategoryIds,
     keywordFilters,
-    blockedUsersLocal: Array.isArray(saved.blockedUsersLocal) ? saved.blockedUsersLocal : [],
+    blockedUsersLocal: normalizeStringList(saved.blockedUsersLocal, [], 500),
     mutedCategoryIds: Array.isArray(saved.mutedCategoryIds) ? saved.mutedCategoryIds : [],
     density: isValidDimension(saved.density, DENSITY_VALUES, defaults.density),
     layoutMode: isValidDimension(saved.layoutMode, LAYOUT_VALUES, defaults.layoutMode),
@@ -241,11 +469,45 @@ function normalizeSettingsObject(saved: Partial<LdSettings>): LdSettings {
     accentPreset: isValidDimension(saved.accentPreset, ACCENT_VALUES, defaults.accentPreset),
     fontScale: isValidDimension(saved.fontScale, FONT_SCALE_VALUES, defaults.fontScale),
     siteLinks: normalizeSitePreferences(saved.siteLinks),
+    fontSizeOffset: clampNum(saved.fontSizeOffset, defaults.fontSizeOffset, -4, 4),
+    imageMaxWidth: clampNum(saved.imageMaxWidth, defaults.imageMaxWidth, 0, 1200),
+    banMode: saved.banMode === 'remove' ? 'remove' : 'hide',
+    userMarks: normalizeUserMarks(saved.userMarks),
+    opHighlightColor:
+      typeof saved.opHighlightColor === 'string' && /^#[0-9a-f]{3,8}$/i.test(saved.opHighlightColor)
+        ? saved.opHighlightColor
+        : defaults.opHighlightColor,
+    watchKeywords: normalizeStringList(saved.watchKeywords, [], 200),
+    spamMaxLength: clampNum(saved.spamMaxLength, defaults.spamMaxLength, 1, 100),
+    spamShortKeywords: normalizeStringList(saved.spamShortKeywords, DEFAULT_SPAM_SHORT_KEYWORDS, 200),
+    spamGlobalKeywords: normalizeStringList(saved.spamGlobalKeywords, DEFAULT_SPAM_GLOBAL_KEYWORDS, 200),
+    fabPosition: saved.fabPosition === 'left' ? 'left' : 'right',
+    watermarkText:
+      typeof saved.watermarkText === 'string' ? saved.watermarkText.slice(0, 80) : defaults.watermarkText,
+    watermarkGap: clampNum(saved.watermarkGap, defaults.watermarkGap, 120, 480),
+    watermarkOpacity: clampNum(saved.watermarkOpacity, defaults.watermarkOpacity, 0.02, 0.35),
+    shortcuts,
+    themePrefs: normalizeThemePrefs(saved.themePrefs, defaults.themePrefs),
+  };
+}
+
+/**
+ * Resets appearance & toggle settings to defaults while preserving user-curated
+ * lists (blacklist, remarks, keyword rules, watch keywords) — matching urzeye's safety rule.
+ */
+export function resetSettingsPreserveLists(current: LdSettings): LdSettings {
+  const fresh = getDefaultSettings();
+  return {
+    ...fresh,
+    blockedUsersLocal: [...current.blockedUsersLocal],
+    userMarks: { ...current.userMarks },
+    keywordFilters: [...current.keywordFilters],
+    watchKeywords: [...current.watchKeywords],
   };
 }
 
 export function loadSettings(): LdSettings {
-  if (memory.settings) return memory.settings;
+  if (!getActiveBackend() && memory.settings) return memory.settings;
   const saved = gmGet<Partial<LdSettings>>(kSettings(), {});
   const settings = normalizeSettingsObject(saved && typeof saved === 'object' ? saved : {});
   memory.settings = settings;

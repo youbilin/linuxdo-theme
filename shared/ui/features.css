@@ -1,0 +1,800 @@
+/* ==========================================================================
+   Shared Feature UI Components Styles (prefix-free via data-ld-* attributes)
+   ========================================================================== */
+
+[data-ld-poll-card] {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  background: color-mix(in srgb, currentColor 4%, transparent);
+}
+
+[data-ld-poll-head] {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  margin-bottom: 10px;
+  opacity: 0.85;
+}
+
+[data-ld-poll-options] {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+[data-ld-poll-option] {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+[data-ld-poll-option][data-selected='1'] {
+  border-color: var(--ld-dim-accent-fill, #3370ff);
+}
+
+[data-ld-poll-bar] {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: color-mix(in srgb, var(--ld-dim-accent-fill, #3370ff) 16%, transparent);
+  pointer-events: none;
+  transition: width 0.25s ease;
+}
+
+[data-ld-poll-label],
+[data-ld-poll-stat] {
+  position: relative;
+  z-index: 1;
+}
+
+[data-ld-poll-stat] {
+  flex-shrink: 0;
+  font-size: 12px;
+  opacity: 0.78;
+}
+
+[data-ld-poll-foot] {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+[data-ld-poll-submit],
+[data-ld-poll-undo] {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+[data-ld-poll-submit] {
+  border: 0;
+  background: var(--ld-dim-accent-fill, #3370ff);
+  color: #fff;
+}
+
+[data-ld-poll-submit]:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+[data-ld-poll-undo] {
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  background: transparent;
+  color: inherit;
+}
+
+/* ── Floating Action Buttons (FAB) ──────────────────────────────────────── */
+[data-ld-fab-tools] {
+  position: fixed;
+  bottom: 22px;
+  right: 20px;
+  z-index: 95;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+[data-ld-fab-tools][data-position='left'] {
+  right: auto;
+  left: 20px;
+  align-items: flex-start;
+}
+
+[data-ld-fab-btn] {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, CanvasText 16%, transparent);
+  background: color-mix(in srgb, Canvas 92%, transparent);
+  color: CanvasText;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
+  font: 600 13px/1 inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+[data-ld-fab-btn]:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+}
+
+[data-ld-fab-jump] {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: 999px;
+  background: Canvas;
+  border: 1px solid color-mix(in srgb, CanvasText 18%, transparent);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+}
+
+[data-ld-fab-jump] input {
+  width: 68px;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: CanvasText;
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+}
+
+[data-ld-fab-jump] button {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ld-dim-accent-fill, #3370ff);
+  color: #fff;
+  font: 600 12px/1 inherit;
+  cursor: pointer;
+}
+
+/* ── User Mark Badges ───────────────────────────────────────────────────── */
+[data-ld-mark-wrap] {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+[data-ld-mark-pill] {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+[data-ld-mark-act] {
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  background: transparent;
+  color: inherit;
+  font-size: 11px;
+  opacity: 0.65;
+  cursor: pointer;
+}
+
+[data-ld-mark-act]:hover {
+  opacity: 1;
+}
+
+[data-ld-mark-act][data-blocked='1'] {
+  border-color: #dc2626;
+  color: #dc2626;
+  opacity: 0.95;
+}
+
+[data-ld-mark-editor] input {
+  width: 82px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+  background: Field;
+  color: FieldText;
+  font-size: 11.5px;
+}
+
+/* ── Spam Fold Bar ──────────────────────────────────────────────────────── */
+[data-ld-spam-bar] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 12px;
+  margin: 4px 0;
+  border-radius: 8px;
+  font-size: 12.5px;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  opacity: 0.78;
+  cursor: pointer;
+}
+
+[data-ld-spam-bar]:hover {
+  opacity: 1;
+}
+
+/* ── Settings Panel Extended Controls ───────────────────────────────────── */
+[data-ld-setting-range] {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+[data-ld-setting-range] input[type='range'] {
+  width: 118px;
+}
+
+[data-ld-setting-tags] {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  max-width: 280px;
+}
+
+[data-ld-setting-tags-list] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: flex-end;
+}
+
+[data-ld-setting-tag] {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, CanvasText 10%, transparent);
+  font-size: 12px;
+}
+
+[data-ld-setting-tag] button {
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+[data-ld-setting-tag-input] {
+  display: flex;
+  gap: 4px;
+}
+
+[data-ld-setting-tag-input] input,
+[data-ld-setting-text] {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 0.5px solid color-mix(in srgb, CanvasText 22%, transparent);
+  background: Field;
+  color: FieldText;
+  font: inherit;
+  font-size: 12.5px;
+  width: 168px;
+}
+
+[data-ld-shortcut-grid] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+[data-ld-shortcut-row] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+}
+
+[data-ld-shortcut-key] {
+  min-width: 74px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, CanvasText 20%, transparent);
+  background: color-mix(in srgb, CanvasText 6%, transparent);
+  color: inherit;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+[data-ld-shortcut-key][data-recording='1'] {
+  border-color: var(--ld-dim-accent-fill, #3370ff);
+  color: var(--ld-dim-accent-fill, #3370ff);
+}
+
+/* ── UserCardPopover (Zero-Clutter Author Card) ─────────────────────────── */
+[data-ld-usercard-wrap] {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+[data-ld-usercard-trigger] {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+[data-ld-usercard-trigger]:hover {
+  text-decoration: underline;
+}
+
+[data-ld-usercard-pop] {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 150;
+  width: 268px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, CanvasText 16%, transparent);
+  background: Canvas;
+  color: CanvasText;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+}
+
+[data-ld-usercard-head] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+[data-ld-usercard-avatar] {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+[data-ld-usercard-ident] {
+  display: flex;
+  flex-direction: column;
+  font-size: 12.5px;
+}
+
+[data-ld-usercard-ident] span,
+[data-ld-usercard-meta] {
+  font-size: 11.5px;
+  opacity: 0.7;
+}
+
+[data-ld-usercard-stats] {
+  display: flex;
+  gap: 10px;
+  font-size: 11.5px;
+  opacity: 0.78;
+}
+
+[data-ld-usercard-tags] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+[data-ld-usercard-form] {
+  display: flex;
+  gap: 4px;
+}
+
+[data-ld-usercard-form] input {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, CanvasText 20%, transparent);
+  background: Field;
+  color: FieldText;
+  font: inherit;
+  font-size: 12px;
+}
+
+[data-ld-usercard-form] button,
+[data-ld-usercard-foot] button {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, CanvasText 18%, transparent);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+[data-ld-usercard-foot] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in srgb, CanvasText 10%, transparent);
+  font-size: 12px;
+}
+
+[data-ld-usercard-foot] button[data-danger='1'] {
+  color: #dc2626;
+  border-color: rgba(220, 38, 38, 0.4);
+}
+
+/* ── PostActionBar (Full Reactions + Boosts + Bookmark + Solution) ──────── */
+[data-ld-post-bar] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+[data-ld-solution-pill] {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(22, 163, 74, 0.14);
+  color: #16a34a;
+  font-weight: 600;
+  font-size: 11.5px;
+}
+
+[data-ld-reaction-chips] {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+[data-ld-reaction-chip] {
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+[data-ld-reaction-chip][data-active='1'] {
+  border-color: var(--ld-dim-accent-fill, #3370ff);
+  color: var(--ld-dim-accent-fill, #3370ff);
+  background: color-mix(in srgb, var(--ld-dim-accent-fill, #3370ff) 12%, transparent);
+}
+
+[data-ld-post-bar-acts] {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+[data-ld-bar-btn] {
+  height: 24px;
+  min-width: 24px;
+  padding: 0 6px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  opacity: 0.72;
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+[data-ld-bar-btn]:hover,
+[data-ld-bar-btn][data-active='1'] {
+  opacity: 1;
+  border-color: color-mix(in srgb, currentColor 20%, transparent);
+}
+
+[data-ld-react-pop],
+[data-ld-boost-form] {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}
+
+[data-ld-boost-form] input {
+  flex: 1;
+  min-width: 120px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  background: Field;
+  color: FieldText;
+  font: inherit;
+  font-size: 12px;
+}
+
+[data-ld-boost-form] button {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 5px;
+  border: 0;
+  background: var(--ld-dim-accent-fill, #3370ff);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+[data-ld-boost-list] {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+[data-ld-boost-item] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  font-size: 12px;
+}
+
+[data-ld-boost-item] button {
+  margin-left: auto;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.6;
+}
+
+/* ── NotificationPopover ────────────────────────────────────────────────── */
+[data-ld-notif-layer] {
+  position: fixed;
+  inset: 0;
+  z-index: 165;
+  background: transparent;
+}
+
+[data-ld-notif-pop] {
+  position: fixed;
+  top: 56px;
+  right: 18px;
+  width: min(340px, calc(100vw - 24px));
+  max-height: 440px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, CanvasText 16%, transparent);
+  background: Canvas;
+  color: CanvasText;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.24);
+  overflow: hidden;
+}
+
+[data-ld-notif-head] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid color-mix(in srgb, CanvasText 12%, transparent);
+  font-size: 13px;
+}
+
+[data-ld-notif-head] button {
+  border: 0;
+  background: none;
+  color: var(--ld-dim-accent-fill, #3370ff);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+[data-ld-notif-list] {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+[data-ld-notif-empty] {
+  padding: 28px 16px;
+  text-align: center;
+  opacity: 0.6;
+  font-size: 12.5px;
+}
+
+[data-ld-notif-row] {
+  text-align: left;
+  padding: 10px 14px;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, CanvasText 8%, transparent);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+[data-ld-notif-row][data-unread='1'] {
+  background: color-mix(in srgb, var(--ld-dim-accent-fill, #3370ff) 8%, transparent);
+}
+
+[data-ld-notif-row]:hover {
+  background: color-mix(in srgb, CanvasText 7%, transparent);
+}
+
+[data-ld-notif-title] {
+  font-size: 12.5px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-ld-notif-meta] {
+  margin-top: 3px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  opacity: 0.62;
+}
+
+/* ── Subdued Onebox & Code Folding across Disguise Themes ───────────────── */
+[data-ld-part='prose'] aside.onebox {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 4%, transparent);
+  font-size: 12.5px;
+}
+
+[data-ld-part='prose'] pre.is-folded {
+  max-height: 220px;
+  overflow: hidden;
+  position: relative;
+}
+
+/* ── Shared Post Gap & Sequential Tail Pagination Bars ─────────────────── */
+[data-ld-post-gap='1'] {
+  margin: 12px 0;
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px dashed color-mix(in srgb, currentColor 22%, transparent);
+  background: color-mix(in srgb, currentColor 4%, transparent);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  font-size: 12.5px;
+}
+
+[data-ld-post-gap-label='1'] {
+  opacity: 0.78;
+}
+
+[data-ld-post-gap-acts='1'] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+[data-ld-gap-btn='1'],
+[data-ld-tail-btn] {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+[data-ld-gap-btn='1']:hover:not(:disabled),
+[data-ld-tail-btn]:hover:not(:disabled) {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  border-color: color-mix(in srgb, currentColor 32%, transparent);
+}
+
+[data-ld-gap-btn='1']:disabled,
+[data-ld-tail-btn]:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+[data-ld-tail-loader='1'] {
+  margin: 16px 0 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+[data-ld-tail-btn='secondary'] {
+  opacity: 0.75;
+}
+
+/* ── Code Block Toolbar & Copy/Fold Buttons (Theme-Adaptive) ─────────────── */
+[data-ld-code-toolbar='1'] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -4px 0 10px;
+}
+
+[data-ld-code-btn='1'] {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  color: inherit;
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 1;
+  opacity: 0.78;
+  cursor: pointer;
+  transition: opacity 0.12s ease, background 0.12s ease;
+}
+
+[data-ld-code-btn='1']:hover {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}

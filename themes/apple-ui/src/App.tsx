@@ -31,6 +31,7 @@ import { useSiteCapabilities } from '@ld-shared/hooks/useSiteCapabilities';
 import { useUnreadCounts } from '@ld-shared/hooks/useUnreadCounts';
 import { getDimensionAttributes } from '@ld-shared/theme/dimensions';
 import { getThemeRuntime } from '@ld-shared/theme/runtime';
+import { useFeatureHost } from '@ld-shared/features/host';
 import { CommunityPageView } from '@ld-shared/ui/CommunityPageView';
 import { SiteLauncher } from '@ld-shared/ui/SiteLauncher';
 import { TopBar } from './components/TopBar';
@@ -686,10 +687,19 @@ export function App() {
     [updateSettings]
   );
 
+  const rootRef = useRef<HTMLDivElement>(null);
   const dimAttrs = getDimensionAttributes(settings);
+
+  useFeatureHost(rootRef, settings, {
+    onUpdateSettings: updateSettings,
+    onOpenSettings: () => setSettingsOpen((v) => !v),
+    onToggleNative: disableTheme,
+    onToast: pushToast,
+  });
 
   return (
     <div
+      ref={rootRef}
       id={`${runtime.classPrefix}-root`}
       data-ld-theme-root=""
       data-theme={resolvedTheme}

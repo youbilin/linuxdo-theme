@@ -39,9 +39,6 @@ const runtime = {
   ...manifestRuntime,
 };
 
-configureThemeRuntime(runtime);
-configureStorageNamespace(runtime.storagePrefix);
-
 let currentTokensCss = tokensCss;
 let currentDimensionsCss = dimensionsCss;
 let currentEmojiBarCss = emojiBarCss;
@@ -50,25 +47,53 @@ let currentSiteLauncherCss = siteLauncherCss;
 let currentCommunityPagesCss = communityPagesCss;
 let currentShellCss = shellCss;
 
-bootstrapLinuxDoTheme({
-  loadSettings,
-  saveSettings,
-  flushStorage,
-  mountApp: (host) => {
-    injectThemeStyles(
-      joinCss(
-        currentTokensCss,
-        currentDimensionsCss,
-        currentEmojiBarCss,
-        currentMarkdownComposerCss,
-        currentSiteLauncherCss,
-        currentCommunityPagesCss,
-        currentShellCss
-      )
-    );
-    render(<App />, host);
-  },
-});
+export function mountTheme(host: HTMLElement): () => void {
+  configureThemeRuntime(runtime);
+  configureStorageNamespace(runtime.storagePrefix);
+  const styleHandle = injectThemeStyles(
+    joinCss(
+      currentTokensCss,
+      currentDimensionsCss,
+      currentEmojiBarCss,
+      currentMarkdownComposerCss,
+      currentSiteLauncherCss,
+      currentCommunityPagesCss,
+      currentShellCss
+    )
+  );
+  document.documentElement.classList.add(`${runtime.classPrefix}-active`);
+  render(<App />, host);
+  return () => {
+    render(null, host);
+    styleHandle.node?.remove();
+    document.documentElement.classList.remove(`${runtime.classPrefix}-active`);
+  };
+}
+
+if (!(globalThis as { __LD_EXTENSION_MODE__?: boolean }).__LD_EXTENSION_MODE__) {
+  configureThemeRuntime(runtime);
+  configureStorageNamespace(runtime.storagePrefix);
+
+  bootstrapLinuxDoTheme({
+    loadSettings,
+    saveSettings,
+    flushStorage,
+    mountApp: (host) => {
+      injectThemeStyles(
+        joinCss(
+          currentTokensCss,
+          currentDimensionsCss,
+          currentEmojiBarCss,
+          currentMarkdownComposerCss,
+          currentSiteLauncherCss,
+          currentCommunityPagesCss,
+          currentShellCss
+        )
+      );
+      render(<App />, host);
+    },
+  });
+}
 
 if (import.meta.hot) {
   import.meta.hot.accept(

@@ -29,7 +29,9 @@ import { useUnreadCounts } from '@ld-shared/hooks/useUnreadCounts';
 import { resolveSiteCatalog, resolveSiteHref } from '@ld-shared/sites/catalog';
 import { getDimensionAttributes } from '@ld-shared/theme/dimensions';
 import { getThemeRuntime } from '@ld-shared/theme/runtime';
+import { useFeatureHost } from '@ld-shared/features/host';
 import { CommunityPageView } from '@ld-shared/ui/CommunityPageView';
+import { FabTools } from '@ld-shared/ui/FabTools';
 import { QuickSearch } from '@ld-shared/ui/QuickSearch';
 import { SettingsPanel } from '@ld-shared/ui/SettingsPanel';
 import { SiteLauncher } from '@ld-shared/ui/SiteLauncher';
@@ -66,6 +68,7 @@ export function App() {
   const hasComposer = features.has('composer');
 
   const baseTitleRef = useRef(document.title || runtime.brand.name);
+  const rootRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLElement>(null);
   const returnUrlRef = useRef<string | null>(null);
   const scrollMemoryRef = useRef<Map<string, number>>(new Map());
@@ -519,8 +522,16 @@ export function App() {
   const isSplitActive = effectiveReaderMode === 'split';
   const dimAttrs = getDimensionAttributes(settings);
 
+  useFeatureHost(rootRef, settings, {
+    onUpdateSettings: updateSettings,
+    onOpenSettings: () => setSettingsOpen((v) => !v),
+    onToggleNative: disableTheme,
+    onToast: pushToast,
+  });
+
   return (
     <div
+      ref={rootRef}
       id={`${prefix}-root`}
       data-ld-theme-root=""
       data-theme={resolvedTheme}
@@ -759,6 +770,14 @@ export function App() {
           onDisable={disableTheme}
         />
       )}
+
+      <FabTools
+        settings={settings}
+        hasActiveTopic={Boolean(activeTopic)}
+        onBackToTop={() => scrollerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
+        onOpenSettings={handleOpenSettings}
+        onToggleNative={disableTheme}
+      />
 
       <ToastStack toasts={toasts} />
     </div>

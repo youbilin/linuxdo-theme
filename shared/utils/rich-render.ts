@@ -54,10 +54,12 @@ export function enhanceDiscourseProse(
 
       const toolbar = document.createElement('div');
       toolbar.className = `${prefix}-code-toolbar`;
+      toolbar.setAttribute('data-ld-code-toolbar', '1');
 
       const copyBtn = document.createElement('button');
       copyBtn.type = 'button';
       copyBtn.className = `${prefix}-code-btn`;
+      copyBtn.setAttribute('data-ld-code-btn', '1');
       copyBtn.textContent = '复制代码';
       // Read DOM text lazily on click so we never retain duplicate copies of every
       // code snippet in closure memory across long threads.
@@ -82,6 +84,7 @@ export function enhanceDiscourseProse(
         const foldBtn = document.createElement('button');
         foldBtn.type = 'button';
         foldBtn.className = `${prefix}-code-btn`;
+        foldBtn.setAttribute('data-ld-code-btn', '1');
         foldBtn.setAttribute('data-ld-fold-btn', '');
         foldBtn.textContent = opts.autoFoldLongCode ? `展开 (${lineCount} 行)` : '收起代码';
         foldBtn.onclick = (ev) => {

@@ -1,6 +1,7 @@
 import type {
   LdAcceptedAnswer,
   LdBoostItem,
+  LdPoll,
   LdPostItem,
   LdSiteCapabilities,
   LdTopicListItem,
@@ -199,6 +200,11 @@ export function normalizePost(p: Record<string, unknown>, caps: LdSiteCapabiliti
     accepted_answer: Boolean(p.accepted_answer),
     can_accept_answer: Boolean(p.can_accept_answer),
     can_unaccept_answer: Boolean(p.can_unaccept_answer),
+    polls: Array.isArray(p.polls) ? (p.polls as LdPoll[]) : undefined,
+    polls_votes:
+      p.polls_votes && typeof p.polls_votes === 'object'
+        ? (p.polls_votes as Record<string, string[]>)
+        : undefined,
   };
 }
 

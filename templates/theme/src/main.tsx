@@ -37,23 +37,38 @@ const runtime = {
   ...manifestRuntime,
 };
 
-configureThemeRuntime(runtime);
-configureStorageNamespace(runtime.storagePrefix);
-
 let currentUiCss = uiCss;
 let currentThemeCss = themeCss;
 
-bootstrapLinuxDoTheme({
-  loadSettings,
-  saveSettings,
-  flushStorage,
-  mountApp: (host) => {
-    // Shared UI defaults first, theme overrides second: cascade order is the
-    // only thing a theme needs to get right to restyle the settings panel.
-    injectThemeStyles(joinCss(currentUiCss, currentThemeCss));
-    render(<App />, host);
-  },
-});
+export function mountTheme(host: HTMLElement): () => void {
+  configureThemeRuntime(runtime);
+  configureStorageNamespace(runtime.storagePrefix);
+  const styleHandle = injectThemeStyles(joinCss(currentUiCss, currentThemeCss));
+  document.documentElement.classList.add(`${runtime.classPrefix}-active`);
+  render(<App />, host);
+  return () => {
+    render(null, host);
+    styleHandle.node?.remove();
+    document.documentElement.classList.remove(`${runtime.classPrefix}-active`);
+  };
+}
+
+if (!(globalThis as { __LD_EXTENSION_MODE__?: boolean }).__LD_EXTENSION_MODE__) {
+  configureThemeRuntime(runtime);
+  configureStorageNamespace(runtime.storagePrefix);
+
+  bootstrapLinuxDoTheme({
+    loadSettings,
+    saveSettings,
+    flushStorage,
+    mountApp: (host) => {
+      // Shared UI defaults first, theme overrides second: cascade order is the
+      // only thing a theme needs to get right to restyle the settings panel.
+      injectThemeStyles(joinCss(currentUiCss, currentThemeCss));
+      render(<App />, host);
+    },
+  });
+}
 
 // Live CSS hot-swap during `npm run dev:theme` without reloading the forum page.
 // Stripped automatically by Vite in production builds.

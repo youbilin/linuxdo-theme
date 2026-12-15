@@ -34,6 +34,63 @@ export interface HttpConfig {
   timeoutMs?: number;
 }
 
+export interface HttpTransportRequest {
+  url: string;
+  method: HttpMethod;
+  headers: Record<string, string>;
+  body?: string;
+  timeoutMs: number;
+}
+
+export interface HttpTransportResponse {
+  status: number;
+  text: string;
+  headers: string;
+  finalUrl?: string;
+}
+
+export type HttpTransport = (req: HttpTransportRequest) => Promise<HttpTransportResponse>;
+
+const GLOBAL_TRANSPORT_KEY = '__LD_HTTP_TRANSPORT__';
+const GLOBAL_ORIGIN_KEY = '__LD_API_ORIGIN__';
+
+let customTransport: HttpTransport | null = null;
+let customApiOrigin = '';
+
+export function configureHttpTransport(
+  transport: HttpTransport | null,
+  apiOrigin?: string | null
+): void {
+  customTransport = transport;
+  const g = globalThis as Record<string, unknown>;
+  if (transport) g[GLOBAL_TRANSPORT_KEY] = transport;
+  else delete g[GLOBAL_TRANSPORT_KEY];
+
+  if (apiOrigin !== undefined) {
+    customApiOrigin = (apiOrigin || '').replace(/\/+$/, '');
+    if (customApiOrigin) g[GLOBAL_ORIGIN_KEY] = customApiOrigin;
+    else delete g[GLOBAL_ORIGIN_KEY];
+  }
+  cachedCsrf = '';
+}
+
+function getActiveTransport(): HttpTransport | null {
+  if (customTransport) return customTransport;
+  const g = globalThis as Record<string, unknown>;
+  const shared = g[GLOBAL_TRANSPORT_KEY];
+  return typeof shared === 'function' ? (shared as HttpTransport) : null;
+}
+
+function resolveTransportUrl(url: string): string {
+  if (/^https?:\/\//i.test(url)) return url;
+  const g = globalThis as Record<string, unknown>;
+  const base =
+    customApiOrigin ||
+    (typeof g[GLOBAL_ORIGIN_KEY] === 'string' ? (g[GLOBAL_ORIGIN_KEY] as string) : '') ||
+    'https://linux.do';
+  return `${base.replace(/\/+$/, '')}${url.startsWith('/') ? url : `/${url}`}`;
+}
+
 let maxConcurrent = 4;
 let defaultTimeoutMs = 15_000;
 
@@ -132,33 +189,51 @@ function linkTimeout(signal: AbortSignal | undefined, timeoutMs: number): Linked
 let cachedCsrf = '';
 
 export async function getCsrfToken(forceRefresh = false): Promise<string> {
+  const transport = getActiveTransport();
   if (!forceRefresh) {
     if (cachedCsrf) return cachedCsrf;
-    const meta = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content')?.trim();
-    if (meta && meta !== 'undefined' && meta !== 'null') {
-      cachedCsrf = meta;
-      return meta;
+    if (!transport && typeof document !== 'undefined') {
+      const meta = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content')?.trim();
+      if (meta && meta !== 'undefined' && meta !== 'null') {
+        cachedCsrf = meta;
+        return meta;
+      }
     }
   }
   const linked = linkTimeout(undefined, 5_000);
   try {
-    const res = await fetch('/session/csrf.json', {
-      credentials: 'same-origin',
-      signal: linked.signal,
-      headers: {
-        Accept: 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-        'Discourse-Present': 'true',
-      },
-    });
-    if (res.ok) {
-      const data = (await res.json()) as { csrf?: string };
-      if (data.csrf) {
-        cachedCsrf = data.csrf;
+    const reqHeaders = {
+      Accept: 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
+      'Discourse-Present': 'true',
+    };
+    let ok = false;
+    let data: { csrf?: string } = {};
+    if (transport) {
+      const res = await transport({
+        url: resolveTransportUrl('/session/csrf.json'),
+        method: 'GET',
+        headers: reqHeaders,
+        timeoutMs: 5_000,
+      });
+      ok = res.status >= 200 && res.status < 300;
+      data = parseJsonText(res.text) as { csrf?: string };
+    } else {
+      const res = await fetch('/session/csrf.json', {
+        credentials: 'same-origin',
+        signal: linked.signal,
+        headers: reqHeaders,
+      });
+      ok = res.ok;
+      if (ok) data = (await res.json()) as { csrf?: string };
+    }
+    if (ok && data.csrf) {
+      cachedCsrf = data.csrf;
+      if (!transport && typeof document !== 'undefined') {
         const metaEl = document.querySelector('meta[name="csrf-token"]');
         if (metaEl) metaEl.setAttribute('content', data.csrf);
-        return data.csrf;
       }
+      return data.csrf;
     }
   } catch {
     // network failure: callers surface the real request error
@@ -309,23 +384,50 @@ async function performJson<T>(url: string, opts: JsonRequestOptions): Promise<T>
     const isForm = opts.body instanceof FormData;
     if (!isForm && opts.body !== undefined) headers['Content-Type'] = 'application/json';
 
-    const res = await fetch(url, {
-      method,
-      credentials: 'same-origin',
-      signal: linked.signal,
-      headers,
-      body: isForm ? (opts.body as FormData) : opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-    });
+    const transport = getActiveTransport();
+    let status = 0;
+    let ok = false;
+    let text = '';
+    let headerBlob = '';
 
-    if (res.status === 204) return {} as T;
+    if (transport) {
+      if (isForm) {
+        throw new DiscourseApiError('跨站融合模式暂不支持文件上传，请在原站上传', 0);
+      }
+      const res = await transport({
+        url: resolveTransportUrl(url),
+        method,
+        headers,
+        body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+        timeoutMs,
+      });
+      status = res.status;
+      ok = status >= 200 && status < 300;
+      text = res.text || '';
+      headerBlob = res.headers || '';
+    } else {
+      const res = await fetch(url, {
+        method,
+        credentials: 'same-origin',
+        signal: linked.signal,
+        headers,
+        body: isForm ? (opts.body as FormData) : opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      });
+      status = res.status;
+      ok = res.ok;
+      if (status !== 204) {
+        text = await res.text();
+        headerBlob = Array.from(res.headers.entries())
+          .map(([key, value]) => `${key}: ${value}`)
+          .join('\n');
+      }
+    }
 
-    const text = await res.text();
-    const headerBlob = Array.from(res.headers.entries())
-      .map(([key, value]) => `${key}: ${value}`)
-      .join('\n');
+    if (status === 204) return {} as T;
+
     const parsed = parseJsonText(text);
 
-    if (!res.ok) {
+    if (!ok) {
       const errors = Array.isArray(parsed.errors)
         ? parsed.errors.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).join('；')
         : Array.isArray(parsed)
@@ -349,24 +451,24 @@ async function performJson<T>(url: string, opts: JsonRequestOptions): Promise<T>
       if (
         needsCsrf &&
         (opts.retryCsrf ?? true) &&
-        res.status === 403 &&
+        status === 403 &&
         (/csrf|authenticity/i.test(errText) || !errText.trim())
       ) {
         throw new CsrfRetryError();
       }
-      if (res.status === 429) {
+      if (status === 429) {
         throw new DiscourseApiError(errors || '请求过于频繁，请稍候片刻重试', 429);
       }
-      if (res.status === 401) {
+      if (status === 401) {
         throw new DiscourseApiError(errors || '登录状态已失效，请刷新页面重新登录', 401);
       }
-      if (res.status === 403) {
+      if (status === 403) {
         throw new DiscourseApiError(errors || '当前账号无权限访问该内容', 403);
       }
-      if (res.status === 404) {
+      if (status === 404) {
         throw new DiscourseApiError(errors || '内容不存在或已被删除', 404);
       }
-      throw new DiscourseApiError(errors || `请求失败 (HTTP ${res.status})`, res.status);
+      throw new DiscourseApiError(errors || `请求失败 (HTTP ${status})`, status);
     }
 
     // Discourse returns the HTML login page with 200 when the session expires.

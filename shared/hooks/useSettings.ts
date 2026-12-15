@@ -1,26 +1,27 @@
 import { useCallback, useMemo, useRef, useState } from 'preact/hooks';
 import type { LdSettings } from '../types/discourse';
-import { flushStorage, getDefaultSettings, loadSettings, saveSettings } from '../services/storage';
+import {
+  flushStorage,
+  getDefaultSettings,
+  loadSettings,
+  resetSettingsPreserveLists,
+  saveSettings,
+} from '../services/storage';
 
 export interface SettingsController {
   settings: LdSettings;
   /** Writes go to the in-memory authority and queue a batched flush. */
   update: (patch: Partial<LdSettings>) => void;
+  /** Resets preferences while keeping blacklist, remarks, keyword rules & watch words. */
   reset: () => void;
+  /** Full reset including user lists. */
+  resetAll: () => void;
   /** Stable ref for callbacks that must not re-subscribe. */
   settingsRef: { current: LdSettings };
   /** True when anything differs from the theme's effective default settings. */
   dirty: boolean;
 }
 
-/**
- * Settings state for a theme shell.
- *
- * The old scaffold called `useState(() => loadSettings())` and wrote through
- * `saveSettings` inside the updater, which duplicated the storage module's
- * batching and lost writes when two components patched in the same tick. This
- * hook keeps one authority and exposes a single `update`.
- */
 export function useSettings(): SettingsController {
   const [settings, setSettings] = useState<LdSettings>(() => loadSettings());
   const settingsRef = useRef(settings);
@@ -35,6 +36,15 @@ export function useSettings(): SettingsController {
   }, []);
 
   const reset = useCallback(() => {
+    setSettings((prev) => {
+      const next = resetSettingsPreserveLists(prev);
+      saveSettings(next);
+      flushStorage();
+      return next;
+    });
+  }, []);
+
+  const resetAll = useCallback(() => {
     const next = getDefaultSettings();
     saveSettings(next);
     flushStorage();
@@ -56,5 +66,5 @@ export function useSettings(): SettingsController {
     });
   }, [settings]);
 
-  return { settings, update, reset, settingsRef, dirty };
+  return { settings, update, reset, resetAll, settingsRef, dirty };
 }

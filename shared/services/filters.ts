@@ -136,6 +136,8 @@ export function filterTopicList(
       const tagStr = (item.tags || []).map((t) => t.name.toLowerCase()).join(' ');
 
       for (const rule of rules) {
+        // `content`-only rules apply to post bodies, never topic list metadata.
+        if (rule.target === 'content') continue;
         const hay =
           rule.target === 'title'
             ? titleLower

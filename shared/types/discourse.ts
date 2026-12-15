@@ -245,6 +245,46 @@ export interface LdSiteCapabilities {
   maxPostLength?: number;
 }
 
+export interface LdPollOption {
+  id: string;
+  html: string;
+  votes: number;
+}
+
+export interface LdPoll {
+  name: string;
+  type: 'regular' | 'multiple' | 'number' | string;
+  status: 'open' | 'closed' | string;
+  results?: string;
+  min?: number;
+  max?: number;
+  voters: number;
+  options: LdPollOption[];
+  preloaded_voters?: Record<string, unknown[]>;
+}
+
+export interface LdUserMarkTag {
+  text: string;
+  color: string;
+}
+
+export interface LdThemeSettingOption {
+  value: string;
+  label: string;
+}
+
+export interface LdThemeSettingDef {
+  key: string;
+  label: string;
+  hint?: string;
+  kind: 'boolean' | 'select' | 'text' | 'number' | string;
+  default: string | number | boolean;
+  options?: LdThemeSettingOption[];
+  min?: number;
+  max?: number;
+  step?: number;
+}
+
 export interface LdPostItem {
   id: number;
   topic_id: number;
@@ -286,6 +326,8 @@ export interface LdPostItem {
   accepted_answer?: boolean;
   can_accept_answer?: boolean;
   can_unaccept_answer?: boolean;
+  polls?: LdPoll[];
+  polls_votes?: Record<string, string[]>;
 }
 
 export interface LdAcceptedAnswer {
@@ -521,7 +563,7 @@ export interface LdSearchResult {
 export interface KeywordFilterRule {
   id: string;
   pattern: string;
-  target: 'title' | 'author' | 'tag' | 'both';
+  target: 'title' | 'content' | 'author' | 'tag' | 'both';
   isRegex: boolean;
   enabled: boolean;
 }
@@ -571,6 +613,7 @@ export interface LdSitePreferences {
 
 export interface LdSettings {
   enabled: boolean;
+  settingsRev?: number;
   theme: ThemeMode;
   pinnedCategoryIds: number[];
   hidePinnedTopics: boolean;
@@ -592,6 +635,48 @@ export interface LdSettings {
   accentPreset: LdAccentPreset;
   fontScale: LdFontScale;
   siteLinks: LdSitePreferences;
+
+  // ── Moyu / Display optimization (urzeye) ──────────────────────────────
+  hideAvatars: boolean;
+  hideEmoji: boolean;
+  hidePostImages: boolean;
+  hideUserTitles: boolean;
+  hideSidebar: boolean;
+  hideTopicMap: boolean;
+  compactMode: boolean;
+  wideMode: boolean;
+  fontSizeOffset: number;
+  imageMaxWidth: number;
+
+  // ── Content governance (urzeye + czm15053) ────────────────────────────
+  banMode: 'hide' | 'remove';
+  userMarks: Record<string, LdUserMarkTag[]>;
+  highlightOP: boolean;
+  opHighlightColor: string;
+  onlyOP: boolean;
+  watchHighlightEnabled: boolean;
+  watchKeywords: string[];
+  spamFilterEnabled: boolean;
+  spamMaxLength: number;
+  spamShortKeywords: string[];
+  spamGlobalKeywords: string[];
+
+  // ── Reading & interaction enhancements ────────────────────────────────
+  openTopicInNewTab: boolean;
+  enhancedImageViewer: boolean;
+  showFabTools: boolean;
+  fabPosition: 'left' | 'right';
+  quoteJumpEnabled: boolean;
+  pollsEnabled: boolean;
+  watermarkEnabled: boolean;
+  watermarkText: string;
+  watermarkGap: number;
+  watermarkOpacity: number;
+  dynamicShortcutsEnabled: boolean;
+  shortcuts: Record<string, string>;
+
+  // ── Per-theme declarative preferences ─────────────────────────────────
+  themePrefs: Record<string, Record<string, string | number | boolean>>;
 }
 
 export interface ToastMessage {

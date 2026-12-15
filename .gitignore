@@ -7,4 +7,5 @@ node_modules/
 docs/tmp/
 scripts/tmp/
 extension/dist/
+release/
 backup/

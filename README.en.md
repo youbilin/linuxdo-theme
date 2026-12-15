@@ -31,8 +31,8 @@
 - **0ms Zero-Flash Prepaint & Browser-Wide Boss Key (MV3 `chrome.commands`)**: Synchronously shields `linux.do` at `document_start` (auto-releasing on Cloudflare challenges) to eliminate un-disguised flash; browser-level `Alt+B` works even when focus is in the address bar, DevTools, or unrelated tabs.
 - **Local Read-Later Queue & Opt-In Sharded Cloud Sync**: Save topics inside any embedded workplace view without touching browser bookmarks and reopen them directly in-place; opt-in `chrome.storage.sync` automatically shards preferences & governance lists under Chrome's 8 KB/item quota while keeping reading relay traces strictly local.
 - **6 Pure Standalone Preact Themes (Zero UI Hybridization)**: **Apple UI**, **Feishu/Lark Cloud Docs**, **Microsoft Word**, **Excel Spreadsheet** (Tencent Docs / MS Excel dual skins), **Standalone WeCom 5.x**, and **Terminal TUI** (Claude Code / Codex dual palettes) — complete with 1:1 custom vector icons and authentic tab favicon & title disguise.
-- **16 Shared Community & Stealth Capabilities**: Built once in `shared/features/` and reused everywhere — user blacklist, multi-tag colored user notes, ReDoS-safe keyword filter, automatic spam-reply folding, watch-keyword highlighting, sequential topic pagination with middle-gap expansion (`PostGapBar`), interactive zoom/rotate lightbox, anti-shoulder-surf watermark, quote-jump return stack, native polls, and visible-floor TL3 read-timing sync.
-- **Honest Security & Privacy Boundary**: The MV3 Service Worker proxy enforces a strict origin allowlist (`linux.do` / `idcflare.com` only) and reuses existing authenticated cookies. On Cloudflare verification challenges or `401`/`429` responses, it pauses cleanly and prompts user verification with **zero bypass attempts**.
+- **16 Shared Engine Capabilities + Category Level Sub-Filters**: Built once in `shared/` and reused everywhere — including **hierarchical category & level filtering** (e.g. `All levels / Lv1 / Lv2 / Lv3` under parent categories), user blacklist, multi-tag colored user notes, ReDoS-safe keyword filter, automatic spam-reply folding, watch-keyword highlighting, sequential pagination with middle-gap expansion (`PostGapBar`), zoom/rotate lightbox, anti-shoulder-surf watermark, quote-jump stack, native polls, and TL3 read-timing sync.
+- **Honest Security, CF-Safe Pacing & Auto-Resume**: Strict origin allowlist (`linux.do` / `idcflare.com` only) with per-origin concurrency caps (max 2 API / 2 media + gentle pacing) and automatic CF/429 circuit-breaker cooldowns. On Cloudflare Turnstile challenges, it pauses cleanly with **zero bypass attempts** and automatically resumes all workplace tabs the moment you finish verifying on `linux.do`.
 
 ---
 
@@ -121,8 +121,18 @@
       <sub><b>WeCom (`wecom`) · Pure Standalone 5.x 3-Pane IM with Resizers</b></sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/screenshots/showcase/terminal-topic-claude.png" alt="Terminal TUI Theme" /><br />
-      <sub><b>Terminal TUI (`terminal`) · Claude Code / Codex CLI + Vim Keys</b></sub>
+      <img src="docs/screenshots/showcase/terminal-topic-claude.png" alt="Claude Code CLI Theme" /><br />
+      <sub><b>Terminal TUI (`terminal`) · Authentic Claude Code v2.1 CLI Disguise</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/showcase/terminal-topic-codex.png" alt="OpenAI Codex CLI Theme" /><br />
+      <sub><b>Terminal TUI (`terminal`) · Authentic OpenAI Codex CLI Disguise</b></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/showcase/terminal-list-claude.png" alt="Claude Code Session Picker" /><br />
+      <sub><b>Terminal TUI (`terminal`) · `/resume` Interactive Session Picker & Vim Keys</b></sub>
     </td>
   </tr>
 </table>
@@ -236,6 +246,9 @@ npm install
 
 # 2. Build the MV3 extension into extension/dist/
 npm run build:extension
+
+# 3. Package submission-ready Chrome Web Store & Edge Add-ons release bundles into release/
+npm run pack:extension
 ```
 
 Open `chrome://extensions` (Chrome or Edge) → enable **Developer mode** → click **Load unpacked** → select `extension/dist/`.

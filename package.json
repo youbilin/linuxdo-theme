@@ -27,6 +27,7 @@
     "build": "node scripts/build-all.mjs",
     "build:all": "node scripts/build-all.mjs",
     "build:extension": "node extension/scripts/build-extension.mjs",
+    "pack:extension": "node extension/scripts/pack-release.mjs",
     "build:apple-ui": "node scripts/build-all.mjs --theme=apple-ui",
     "typecheck": "node scripts/typecheck-all.mjs",
     "typecheck:all": "node scripts/typecheck-all.mjs",

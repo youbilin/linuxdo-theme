@@ -31,8 +31,8 @@
 - **0ms 零闪屏首帧 + 浏览器级全局老板键（MV3 `chrome.commands`）**：`linux.do` 打开瞬间同步隐藏原站（自动跳过 Cloudflare 验证页），彻底消除伪装前的原站闪屏；`Alt+B` 注册为浏览器级全局快捷键，即使焦点在地址栏、DevTools 或其他非办公标签页也能瞬间全局隐身。
 - **本地稍后阅读 + 可选分片云同步**：在任意真实办公站点穿插页一键收藏话题至「本地稍后阅读」（不留浏览器书签痕迹），支持直接在当前办公页穿插续看；可选开启 `chrome.storage.sync` 自动分片云同步（默认关闭，仅同步配置与名单，阅读接力与历史仅留本地）。
 - **6 套纯血独立 Preact 主题（零杂交）**：完整收录并 100% Preact 重构 **Apple UI、飞书云文档、Word 文档视图、Excel 摸鱼表格（腾讯文档 / MS Office 双皮肤）、纯独立企业微信 5.x、终端 TUI（Claude Code / Codex 双配色）**，1:1 矢量图标 + 真实站点 Favicon/标签页标题伪装。
-- **共享 16 项 Discourse & 摸鱼增强内核**：一次编写，所有主题、原版页面与真实站点穿插页全量复用——含黑名单、彩色用户备注、关键词屏蔽（ReDoS 防护）、水贴自动折叠、关注词高亮、顺序分页与中间楼层补齐 (`PostGapBar`)、图片缩放旋转灯箱、防窥水印、引用楼层跳转栈、话题投票、精确可见楼层阅读时长上报（TL3 活跃同步）。
-- **零妥协的安全与隐私边界**：MV3 Service Worker 跨站代理严格限制白名单源站（仅 `linux.do` / `idcflare.com`），复用浏览器现有登录 Cookie；遇到 Cloudflare 人机验证或 401/429 时诚实暂停并引导用户亲自验证，**绝不绕过任何安全检查**。
+- **共享 16 项 Discourse & 摸鱼增强内核 + 分类等级细选**：一次编写，所有主题、原版页面与真实站点穿插页全量复用——含**大类与子等级细选**（如「开发调优」下可选 `全部等级 / Lv1 / Lv2 / Lv3`，不选默认全部）、黑名单、彩色用户备注、关键词屏蔽（ReDoS 防护）、水贴自动折叠、关注词高亮、顺序分页与中间楼层补齐 (`PostGapBar`)、图片缩放旋转灯箱、防窥水印、引用楼层跳转栈、话题投票、精确可见楼层阅读时长上报（TL3 活跃同步）。
+- **零妥协的安全、防 CF 节拍与隐私边界**：MV3 Service Worker 跨站代理严格限制白名单源站（仅 `linux.do` / `idcflare.com`），内置并发限流（API/图片各 2 并发 + 节拍间隔）与 CF/429 熔断冷却，避免并发突发误触发风控；遇到 Cloudflare 人机验证时诚实暂停，**用户亲自在 `linux.do` 完成验证后后台自动解除冷却并无缝恢复**，绝不绕过任何安全检查。
 
 ---
 
@@ -121,8 +121,18 @@
       <sub><b>企业微信 (`wecom`) · 纯独立 5.x 三栏 IM（可拖拽分栏）</b></sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/screenshots/showcase/terminal-topic-claude.png" alt="Terminal TUI Theme" /><br />
-      <sub><b>终端 TUI (`terminal`) · Claude Code / Codex 双配色 + Vim 键盘流</b></sub>
+      <img src="docs/screenshots/showcase/terminal-topic-claude.png" alt="Claude Code CLI Theme" /><br />
+      <sub><b>终端 TUI (`terminal`) · Claude Code v2.1 真实终端伪装</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/showcase/terminal-topic-codex.png" alt="OpenAI Codex CLI Theme" /><br />
+      <sub><b>终端 TUI (`terminal`) · OpenAI Codex CLI 真实终端伪装</b></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/showcase/terminal-list-claude.png" alt="Claude Code Session Picker" /><br />
+      <sub><b>终端 TUI (`terminal`) · `/resume` 会话列表与 Vim 键盘流</b></sub>
     </td>
   </tr>
 </table>
@@ -238,6 +248,9 @@ npm install
 
 # 2. 构建 MV3 浏览器扩展（输出至 extension/dist/）
 npm run build:extension
+
+# 3. 一键打包 Chrome Web Store & Microsoft Edge Add-ons 商店发布包（输出至 release/）
+npm run pack:extension
 ```
 
 打开 Chrome / Edge 浏览器访问 `chrome://extensions` → 开启右上角 **「开发者模式」** → 点击 **「加载已解压的扩展程序」** → 选择本仓库下的 `extension/dist/` 目录即可使用。

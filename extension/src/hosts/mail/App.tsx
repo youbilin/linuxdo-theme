@@ -66,6 +66,22 @@ export function MailEmbeddedApp({ apiOrigin, hostFusion, initialTopic, onExit }:
         )}
 
         <div class="ld-em-tb-right">
+          {f.activeTopic && f.reader.detail && (
+            <button
+              type="button"
+              class={`ld-em-btn${f.readLaterIds.has(f.reader.detail.id) ? ' is-active' : ''}`}
+              onClick={() =>
+                void f.toggleReadLater({
+                  id: f.reader.detail!.id,
+                  slug: f.reader.detail!.slug,
+                  title: f.reader.detail!.title,
+                  postsCount: f.reader.detail!.posts_count,
+                })
+              }
+            >
+              {f.readLaterIds.has(f.reader.detail.id) ? '已标稍后读' : '稍后阅读'}
+            </button>
+          )}
           {f.activeTopic && (
             <button
               type="button"

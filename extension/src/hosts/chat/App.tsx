@@ -60,6 +60,22 @@ export function ChatEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopic, 
             : hostFusion.chatGroupLabel || '研发周报同步群'}
         </span>
         <div class="ld-ec-head-right">
+          {f.activeTopic && f.reader.detail && (
+            <button
+              type="button"
+              class={`ld-ec-btn${f.readLaterIds.has(f.reader.detail.id) ? ' is-active' : ''}`}
+              onClick={() =>
+                void f.toggleReadLater({
+                  id: f.reader.detail!.id,
+                  slug: f.reader.detail!.slug,
+                  title: f.reader.detail!.title,
+                  postsCount: f.reader.detail!.posts_count,
+                })
+              }
+            >
+              {f.readLaterIds.has(f.reader.detail.id) ? '已存' : '稍后读'}
+            </button>
+          )}
           {f.activeTopic && (
             <button
               type="button"

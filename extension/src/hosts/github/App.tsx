@@ -120,6 +120,8 @@ export function GitHubHostApp({ apiOrigin, hostFusion, initialTopic, onExit }: H
     setExpandedSpamIds,
     revealedBanIds,
     setRevealedBanIds,
+    readLaterIds,
+    toggleReadLater,
     toasts,
     pushToast,
   } = useHostForum({
@@ -394,6 +396,22 @@ export function GitHubHostApp({ apiOrigin, hostFusion, initialTopic, onExit }: H
                 <span>Back to list</span>
               </button>
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                {reader.detail && (
+                  <button
+                    type="button"
+                    class="ld-gh-btn"
+                    onClick={() =>
+                      void toggleReadLater({
+                        id: reader.detail!.id,
+                        slug: reader.detail!.slug,
+                        title: reader.detail!.title,
+                        postsCount: reader.detail!.posts_count,
+                      })
+                    }
+                  >
+                    {readLaterIds.has(reader.detail.id) ? 'Saved ✓' : 'Save later'}
+                  </button>
+                )}
                 <button
                   type="button"
                   class="ld-gh-btn"

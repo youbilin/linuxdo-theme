@@ -15,9 +15,32 @@ import {
   type HostRelayState,
   type ProxyFetchResponse,
   type ProxyMediaResponse,
+  type ReadLaterItem,
 } from '../types';
+import { executeProxyFetch, executeProxyMedia, isAllowedProxyUrl } from './proxy';
+import {
+  pullConfigFromCloud,
+  pushConfigToCloud,
+  readSyncStatus,
+  writeSyncStatus,
+} from './sync';
 
 const RELAY_STORAGE_KEY = 'ld_ext_relay_v1';
+const READ_LATER_STORAGE_KEY = 'ld_ext_read_later_v1';
+const MAX_READ_LATER = 100;
+
+async function readReadLaterList(): Promise<ReadLaterItem[]> {
+  try {
+    const data = await chrome.storage.local.get(READ_LATER_STORAGE_KEY);
+    const raw = data?.[READ_LATER_STORAGE_KEY];
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((x): x is ReadLaterItem => Boolean(x && typeof x === 'object' && Number(x.id) > 0))
+      .slice(0, MAX_READ_LATER);
+  } catch {
+    return [];
+  }
+}
 
 function sanitizeRelay(raw?: Partial<HostRelayState> | null): HostRelayState | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -50,7 +73,6 @@ function sanitizeRelay(raw?: Partial<HostRelayState> | null): HostRelayState | n
     updatedAt: Number(raw.updatedAt) || Date.now(),
   };
 }
-import { executeProxyFetch, executeProxyMedia, isAllowedProxyUrl } from './proxy';
 
 const MANAGED_TAB_PATTERNS = [
   'https://linux.do/*',
@@ -184,9 +206,17 @@ async function broadcastMessage(msg: ExtensionMessage): Promise<void> {
   }
 }
 
-async function writeConfig(next: ExtensionConfig): Promise<ExtensionConfig> {
+async function writeConfig(
+  next: ExtensionConfig,
+  opts?: { skipCloudPush?: boolean }
+): Promise<ExtensionConfig> {
   await chrome.storage.local.set({ [EXTENSION_CONFIG_KEY]: next });
   await broadcastMessage({ type: 'LD_CONFIG_UPDATED', config: next });
+  if (!opts?.skipCloudPush) {
+    void readSyncStatus().then((st) => {
+      if (st.enabled) void pushConfigToCloud(next);
+    });
+  }
   return next;
 }
 
@@ -351,6 +381,119 @@ chrome.runtime.onMessage.addListener(
       return true;
     }
 
+    if (msg.type === 'LD_GET_READ_LATER') {
+      void readReadLaterList()
+        .then((items) => sendResponse({ ok: true, items }))
+        .catch((err) => sendResponse({ ok: false, error: String(err) }));
+      return true;
+    }
+
+    if (msg.type === 'LD_TOGGLE_READ_LATER') {
+      void enqueue(async () => {
+        const list = await readReadLaterList();
+        const tid = Number(msg.item?.id);
+        if (!Number.isFinite(tid) || tid <= 0) return { items: list, saved: false };
+        const exists = list.some((x) => x.id === tid);
+        let next: ReadLaterItem[];
+        if (exists) {
+          next = list.filter((x) => x.id !== tid);
+        } else {
+          const entry: ReadLaterItem = {
+            id: tid,
+            slug: typeof msg.item.slug === 'string' ? msg.item.slug.slice(0, 120) : undefined,
+            title: String(msg.item.title || `话题 #${tid}`).slice(0, 180),
+            categoryName:
+              typeof msg.item.categoryName === 'string' ? msg.item.categoryName.slice(0, 48) : undefined,
+            postsCount: Number(msg.item.postsCount) || undefined,
+            savedAt: Date.now(),
+          };
+          next = [entry, ...list].slice(0, MAX_READ_LATER);
+        }
+        await chrome.storage.local.set({ [READ_LATER_STORAGE_KEY]: next });
+        return { items: next, saved: !exists };
+      })
+        .then((res) => sendResponse({ ok: true, ...res }))
+        .catch((err) => sendResponse({ ok: false, error: String(err) }));
+      return true;
+    }
+
+    if (msg.type === 'LD_REMOVE_READ_LATER') {
+      void enqueue(async () => {
+        const list = await readReadLaterList();
+        const next = list.filter((x) => x.id !== Number(msg.topicId));
+        await chrome.storage.local.set({ [READ_LATER_STORAGE_KEY]: next });
+        return next;
+      })
+        .then((items) => sendResponse({ ok: true, items }))
+        .catch((err) => sendResponse({ ok: false, error: String(err) }));
+      return true;
+    }
+
+    if (msg.type === 'LD_SYNC_GET_STATUS') {
+      void readSyncStatus()
+        .then((sync) => sendResponse({ ok: true, sync }))
+        .catch((err) => sendResponse({ ok: false, error: String(err) }));
+      return true;
+    }
+
+    if (msg.type === 'LD_SYNC_SET_ENABLED') {
+      void enqueue(async () => {
+        const prev = await readSyncStatus();
+        const next = await writeSyncStatus({
+          ...prev,
+          enabled: Boolean(msg.enabled),
+          lastError: null,
+        });
+        if (next.enabled) {
+          const cfg = await readConfig();
+          return pushConfigToCloud(cfg);
+        }
+        return next;
+      })
+        .then((sync) => sendResponse({ ok: true, sync }))
+        .catch((err) => sendResponse({ ok: false, error: String(err) }));
+      return true;
+    }
+
+    if (msg.type === 'LD_SYNC_PUSH') {
+      void enqueue(async () => {
+        const cfg = await readConfig();
+        return pushConfigToCloud(cfg);
+      })
+        .then((sync) => sendResponse({ ok: true, sync }))
+        .catch((err) => sendResponse({ ok: false, error: String(err) }));
+      return true;
+    }
+
+    if (msg.type === 'LD_SYNC_PULL') {
+      void enqueue(async () => {
+        const { payload, error } = await pullConfigFromCloud();
+        if (!payload) {
+          const prev = await readSyncStatus();
+          const sync = await writeSyncStatus({ ...prev, lastError: error || '拉取失败' });
+          return { ok: false as const, error: error || '拉取失败', sync };
+        }
+        const cur = await readConfig();
+        const activeTheme: ExtensionThemeId =
+          payload.activeTheme && VALID_THEME_IDS.has(payload.activeTheme)
+            ? (payload.activeTheme as ExtensionThemeId)
+            : cur.activeTheme;
+        const next: ExtensionConfig = {
+          activeTheme,
+          settings: normalizeSettingsObject(payload.settings || cur.settings),
+          hostFusion: payload.hostFusion ? normalizeHostFusion(payload.hostFusion) : cur.hostFusion,
+          revision: Math.max(cur.revision + 1, Number(payload.revision) || 1),
+        };
+        await writeConfig(next, { skipCloudPush: true });
+        const prev = await readSyncStatus();
+        const sync = await writeSyncStatus({ ...prev, lastSyncedAt: Date.now(), lastError: null });
+        return { ok: true as const, config: next, sync };
+      })
+        .then((res) => sendResponse(res))
+        .catch((err) => sendResponse({ ok: false, error: String(err) }));
+      return true;
+    }
+
     if (msg.type === 'LD_GET_CONFIG') {
       void readConfig()
         .then((config) => sendResponse({ ok: true, config }))
@@ -456,3 +599,29 @@ chrome.runtime.onMessage.addListener(
     return false;
   }
 );
+
+// Listen for remote cloud sync changes from other devices (only when user opted in)
+if (chrome.storage?.onChanged) {
+  chrome.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName !== 'sync' || !changes.ld_sync_meta_v1) return;
+    void enqueue(async () => {
+      const status = await readSyncStatus();
+      if (!status.enabled) return;
+      const cur = await readConfig();
+      const { payload } = await pullConfigFromCloud();
+      if (!payload || (Number(payload.revision) || 0) <= cur.revision) return;
+      const activeTheme: ExtensionThemeId =
+        payload.activeTheme && VALID_THEME_IDS.has(payload.activeTheme)
+          ? (payload.activeTheme as ExtensionThemeId)
+          : cur.activeTheme;
+      const next: ExtensionConfig = {
+        activeTheme,
+        settings: normalizeSettingsObject(payload.settings || cur.settings),
+        hostFusion: payload.hostFusion ? normalizeHostFusion(payload.hostFusion) : cur.hostFusion,
+        revision: Number(payload.revision) || cur.revision + 1,
+      };
+      await writeConfig(next, { skipCloudPush: true });
+      await writeSyncStatus({ ...status, lastSyncedAt: Date.now(), lastError: null });
+    });
+  });
+}

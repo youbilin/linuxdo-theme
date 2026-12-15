@@ -9,8 +9,11 @@ import {
   type ExtensionThemeId,
   type HostFusionConfig,
   type HostTabStatus,
+  type ReadLaterItem,
+  type SyncStatus,
 } from '../types';
 import { GovernanceSection } from './GovernanceSection';
+import { ToolsSection } from './ToolsSection';
 
 type PanelTab = 'themes' | 'hosts' | 'display' | 'content' | 'backup';
 
@@ -177,6 +180,12 @@ export function PanelApp() {
   const [activeWindowId, setActiveWindowId] = useState<number | null>(null);
   const [tabCtx, setTabCtx] = useState<HostTabStatus>({ kind: 'other' });
   const [sessionProbe, setSessionProbe] = useState<SessionProbeState>({ checking: false });
+  const [readLater, setReadLater] = useState<ReadLaterItem[]>([]);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>({
+    enabled: false,
+    lastSyncedAt: null,
+    lastError: null,
+  });
   const importRef = useRef<HTMLInputElement>(null);
 
   const refreshActiveTabContext = async () => {
@@ -211,6 +220,18 @@ export function PanelApp() {
       if (res?.ok) setConfig(res.config);
       else setStatus(res?.error || '读取配置失败');
     });
+    void chrome.runtime
+      .sendMessage({ type: 'LD_GET_READ_LATER' } satisfies ExtensionMessage)
+      .then((res: { ok?: boolean; items?: ReadLaterItem[] } | undefined) => {
+        if (res?.ok && Array.isArray(res.items)) setReadLater(res.items);
+      })
+      .catch(() => {});
+    void chrome.runtime
+      .sendMessage({ type: 'LD_SYNC_GET_STATUS' } satisfies ExtensionMessage)
+      .then((res: { ok?: boolean; sync?: SyncStatus } | undefined) => {
+        if (res?.ok && res.sync) setSyncStatus(res.sync);
+      })
+      .catch(() => {});
     void refreshActiveTabContext();
   }, []);
 
@@ -319,6 +340,100 @@ export function PanelApp() {
       }
     } catch {
       setStatus('请在浏览器右上角侧边栏菜单中打开');
+    }
+  };
+
+  const openReadLaterInHost = async (item: ReadLaterItem) => {
+    if (activeTabId === null) return;
+    try {
+      const res = (await chrome.tabs.sendMessage(activeTabId, {
+        type: 'LD_HOST_TOGGLE',
+        topic: { id: item.id, slug: item.slug, title: item.title },
+      } satisfies ExtensionMessage)) as { ok?: boolean; mounted?: boolean } | undefined;
+      if (res?.ok) {
+        setTabCtx((prev) => ({ ...prev, mounted: true }));
+        setStatus(`已在当前办公页穿插打开 #${item.id}`);
+      } else {
+        setStatus('无法在当前页打开，请确认已开启该站点穿插');
+      }
+    } catch {
+      setStatus('当前页未就绪，刷新办公页面后再试');
+    }
+  };
+
+  const openReadLaterInTab = (item: ReadLaterItem) => {
+    const origin = (config?.hostFusion.apiOrigin || 'https://linux.do').replace(/\/+$/, '');
+    void chrome.tabs.create({ url: `${origin}/t/${item.slug || 'topic'}/${item.id}` });
+  };
+
+  const removeReadLater = async (topicId: number) => {
+    const res = (await chrome.runtime.sendMessage({
+      type: 'LD_REMOVE_READ_LATER',
+      topicId,
+    } satisfies ExtensionMessage)) as { ok?: boolean; items?: ReadLaterItem[] } | undefined;
+    if (res?.ok && Array.isArray(res.items)) {
+      setReadLater(res.items);
+      setStatus('已从稍后阅读移除');
+    }
+  };
+
+  const toggleCloudSync = async (enabled: boolean) => {
+    setBusy(true);
+    try {
+      const res = (await chrome.runtime.sendMessage({
+        type: 'LD_SYNC_SET_ENABLED',
+        enabled,
+      } satisfies ExtensionMessage)) as { ok?: boolean; sync?: SyncStatus } | undefined;
+      if (res?.ok && res.sync) {
+        setSyncStatus(res.sync);
+        setStatus(
+          res.sync.lastError
+            ? `云同步异常：${res.sync.lastError}`
+            : enabled
+              ? '已开启跨设备云同步并完成首次上传'
+              : '已关闭跨设备云同步'
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const pushCloudSync = async () => {
+    setBusy(true);
+    try {
+      const res = (await chrome.runtime.sendMessage({
+        type: 'LD_SYNC_PUSH',
+      } satisfies ExtensionMessage)) as { ok?: boolean; sync?: SyncStatus } | undefined;
+      if (res?.ok && res.sync) {
+        setSyncStatus(res.sync);
+        setStatus(res.sync.lastError ? `上传失败：${res.sync.lastError}` : '已上传最新配置到云端');
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const pullCloudSync = async () => {
+    setBusy(true);
+    try {
+      const res = (await chrome.runtime.sendMessage({
+        type: 'LD_SYNC_PULL',
+      } satisfies ExtensionMessage)) as {
+        ok?: boolean;
+        config?: ExtensionConfig;
+        sync?: SyncStatus;
+        error?: string;
+      };
+      if (res?.sync) setSyncStatus(res.sync);
+      if (res?.ok && res.config) {
+        setConfig(res.config);
+        setStatus('已从云端拉取配置并热同步到所有标签页');
+      } else {
+        setStatus(res?.error || '云端拉取失败');
+      }
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -517,7 +632,7 @@ export function PanelApp() {
               ['hosts', '真实站点'],
               ['display', '显示'],
               ['content', '治理'],
-              ['backup', '备份'],
+              ['backup', '工具'],
             ] as Array<[PanelTab, string]>
           ).map(([id, label]) => (
             <button
@@ -902,54 +1017,24 @@ export function PanelApp() {
         )}
 
         {config && tab === 'backup' && (
-          <>
-            <div class="ext-section-title">运行状态</div>
-            <div class="ext-group">
-              <div class="ext-row">
-                <div class="ext-row-label">
-                  <span class="ext-row-title">当前激活外观</span>
-                  <span class="ext-row-hint">{activeMeta?.name || config.activeTheme}</span>
-                </div>
-                <span class="ext-card-badge">懒加载隔离</span>
-              </div>
-              <div class="ext-row">
-                <div class="ext-row-label">
-                  <span class="ext-row-title">配置修订号</span>
-                  <span class="ext-row-hint">chrome.storage.local 跨页热同步</span>
-                </div>
-                <span class="ext-ver">rev {config.revision}</span>
-              </div>
-            </div>
-
-            <div class="ext-section-title">配置迁移与重置</div>
-            <div class="ext-btn-row">
-              <button type="button" class="ext-btn ext-btn-primary" style={{ flex: 1 }} onClick={handleExport}>
-                导出 JSON
-              </button>
-              <button
-                type="button"
-                class="ext-btn"
-                style={{ flex: 1 }}
-                onClick={() => importRef.current?.click()}
-              >
-                导入 JSON
-              </button>
-            </div>
-            <button type="button" class="ext-btn ext-btn-full" onClick={() => void handleReset()}>
-              恢复默认设置（保留黑名单、备注与关注词）
-            </button>
-            <input
-              ref={importRef}
-              type="file"
-              accept="application/json,.json"
-              style={{ display: 'none' }}
-              onChange={(e) => {
-                const f = (e.target as HTMLInputElement).files?.[0];
-                void handleImport(f);
-                (e.target as HTMLInputElement).value = '';
-              }}
-            />
-          </>
+          <ToolsSection
+            config={config}
+            activeMeta={activeMeta}
+            tabCtx={tabCtx}
+            readLater={readLater}
+            syncStatus={syncStatus}
+            busy={busy}
+            importRef={importRef}
+            onOpenReadLaterInHost={(item) => void openReadLaterInHost(item)}
+            onOpenReadLaterInTab={openReadLaterInTab}
+            onRemoveReadLater={(id) => void removeReadLater(id)}
+            onToggleSync={(en) => void toggleCloudSync(en)}
+            onPushSync={() => void pushCloudSync()}
+            onPullSync={() => void pullCloudSync()}
+            onExport={handleExport}
+            onImport={(f) => void handleImport(f)}
+            onReset={() => void handleReset()}
+          />
         )}
       </main>
 

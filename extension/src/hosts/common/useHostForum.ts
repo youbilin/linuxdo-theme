@@ -22,7 +22,12 @@ import { useTopicReader } from '../../../../shared/hooks/useTopicReader';
 import { useFeatureHost } from '../../../../shared/features/host';
 import { enhanceDiscourseProse } from '../../../../shared/utils/rich-render';
 import { detectHostColorMode } from '../slot-engine';
-import type { ExtensionMessage, HostRelayState, HostRelayTopic } from '../../types';
+import type {
+  ExtensionMessage,
+  HostRelayState,
+  HostRelayTopic,
+  ReadLaterItem,
+} from '../../types';
 import {
   clearMediaProxyCache,
   hydrateProxiedImages,
@@ -65,6 +70,7 @@ export function useHostForum({
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [expandedSpamIds, setExpandedSpamIds] = useState<Set<number>>(() => new Set());
   const [revealedBanIds, setRevealedBanIds] = useState<Set<number>>(() => new Set());
+  const [readLaterIds, setReadLaterIds] = useState<Set<number>>(() => new Set());
 
   const draftsRef = useRef<Record<string, string>>({});
   const pendingScrollRestoreRef = useRef<number | null>(null);
@@ -486,6 +492,39 @@ export function useHostForum({
     }
   }, [handleApiError, pushToast, reader, replyText, replying]);
 
+  useEffect(() => {
+    let alive = true;
+    void chrome.runtime
+      .sendMessage({ type: 'LD_GET_READ_LATER' } satisfies ExtensionMessage)
+      .then((res: { ok?: boolean; items?: ReadLaterItem[] } | undefined) => {
+        if (alive && res?.ok && Array.isArray(res.items)) {
+          setReadLaterIds(new Set(res.items.map((x) => x.id)));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const toggleReadLater = useCallback(
+    async (item: { id: number; slug?: string; title: string; categoryName?: string; postsCount?: number }) => {
+      try {
+        const res = (await chrome.runtime.sendMessage({
+          type: 'LD_TOGGLE_READ_LATER',
+          item,
+        } satisfies ExtensionMessage)) as { ok?: boolean; saved?: boolean; items?: ReadLaterItem[] } | undefined;
+        if (res?.ok && Array.isArray(res.items)) {
+          setReadLaterIds(new Set(res.items.map((x) => x.id)));
+          pushToast(res.saved ? '已加入本地稍后阅读' : '已移出稍后阅读', 'success');
+        }
+      } catch {
+        pushToast('更新稍后阅读失败', 'error');
+      }
+    },
+    [pushToast]
+  );
+
   const retrySession = useCallback(() => {
     setSessionError(null);
     setCfPaused(false);
@@ -533,6 +572,8 @@ export function useHostForum({
     setExpandedSpamIds,
     revealedBanIds,
     setRevealedBanIds,
+    readLaterIds,
+    toggleReadLater,
     toasts,
     pushToast,
   };

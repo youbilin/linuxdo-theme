@@ -1,0 +1,89 @@
+{
+  "manifest_version": 3,
+  "name": "LINUX DO 多主题与摸鱼增强扩展",
+  "version": "2.2.0",
+  "description": "面向 LINUX DO / Discourse 的全 Preact 多主题切换、多真实办公站点无壳穿插融合（GitHub / 飞书文档与聊天 / 腾讯文档 / 钉钉 / 企业邮箱）与全局老板键扩展",
+  "icons": {
+    "16": "icons/linuxdo-logo.png",
+    "48": "icons/linuxdo-logo.png",
+    "128": "icons/linuxdo-logo.png"
+  },
+  "permissions": ["storage", "tabs", "sidePanel"],
+  "host_permissions": [
+    "https://linux.do/*",
+    "https://www.linux.do/*",
+    "https://idcflare.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "LINUX DO 主题与增强设置",
+    "default_popup": "panel.html",
+    "default_icon": {
+      "16": "icons/linuxdo-logo.png",
+      "48": "icons/linuxdo-logo.png",
+      "128": "icons/linuxdo-logo.png"
+    }
+  },
+  "side_panel": {
+    "default_path": "panel.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://linux.do/*",
+        "https://www.linux.do/*",
+        "https://idcflare.com/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://github.com/*",
+        "https://*.feishu.cn/*",
+        "https://*.larkoffice.com/*",
+        "https://*.larksuite.com/*",
+        "https://docs.qq.com/*",
+        "https://*.docs.qq.com/*",
+        "https://doc.weixin.qq.com/*",
+        "https://im.dingtalk.com/*",
+        "https://exmail.qq.com/*",
+        "https://*.exmail.qq.com/*",
+        "https://wx.mail.qq.com/*",
+        "https://mail.qq.com/*"
+      ],
+      "js": ["host-boot.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["themes/*.js"],
+      "matches": [
+        "https://linux.do/*",
+        "https://www.linux.do/*",
+        "https://idcflare.com/*"
+      ]
+    },
+    {
+      "resources": ["hosts/*.js"],
+      "matches": [
+        "https://github.com/*",
+        "https://*.feishu.cn/*",
+        "https://*.larkoffice.com/*",
+        "https://*.larksuite.com/*",
+        "https://docs.qq.com/*",
+        "https://*.docs.qq.com/*",
+        "https://doc.weixin.qq.com/*",
+        "https://im.dingtalk.com/*",
+        "https://exmail.qq.com/*",
+        "https://*.exmail.qq.com/*",
+        "https://wx.mail.qq.com/*",
+        "https://mail.qq.com/*"
+      ]
+    }
+  ]
+}

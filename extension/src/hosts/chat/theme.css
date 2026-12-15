@@ -1,0 +1,304 @@
+/* ==========================================================================
+   Frameless Embedded Web Chat Canvas (Feishu Messenger / DingTalk Web)
+   - Mounts ONLY inside the right message pane (borrows real left rail &
+     real conversation list — zero double sidebar!).
+   ========================================================================== */
+
+.ld-ec-root {
+  --ec-bg: #f5f6f7;
+  --ec-surface: #ffffff;
+  --ec-bubble: #ffffff;
+  --ec-bubble-mine: #dceaff;
+  --ec-border: #e5e6eb;
+  --ec-text: #1f2329;
+  --ec-muted: #646a73;
+  --ec-accent: #3370ff;
+  --ec-accent-soft: rgba(51, 112, 255, 0.1);
+  --ec-font: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', 'Microsoft YaHei', sans-serif;
+
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--ec-bg);
+  color: var(--ec-text);
+  font-family: var(--ec-font);
+  font-size: 13.5px;
+  line-height: 1.55;
+  box-sizing: border-box;
+}
+
+.ld-ec-root[data-brand='dingtalk'] {
+  --ec-accent: #0089ff;
+  --ec-accent-soft: rgba(0, 137, 255, 0.1);
+}
+
+.ld-ec-root[data-theme='dark'] {
+  --ec-bg: #141517;
+  --ec-surface: #1d1f23;
+  --ec-bubble: #22252b;
+  --ec-bubble-mine: #203759;
+  --ec-border: #2e3138;
+  --ec-text: #e6e8ec;
+  --ec-muted: #989fa8;
+  --ec-accent: #4c8dff;
+  --ec-accent-soft: rgba(76, 141, 255, 0.18);
+  color-scheme: dark;
+}
+
+.ld-ec-root * {
+  box-sizing: border-box;
+}
+
+/* ── Chat Header & Compact Notice Filter Strip ─────────────────────────── */
+.ld-ec-head {
+  height: 46px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 18px;
+  background: var(--ec-surface);
+  border-bottom: 1px solid var(--ec-border);
+}
+
+.ld-ec-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ld-ec-head-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ld-ec-pill-bar {
+  height: 32px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 18px;
+  background: var(--ec-surface);
+  border-bottom: 1px solid var(--ec-border);
+  font-size: 12px;
+}
+
+.ld-ec-btn {
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ec-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.ld-ec-btn:hover {
+  background: var(--ec-bg);
+  color: var(--ec-text);
+}
+
+.ld-ec-btn.is-active {
+  background: var(--ec-accent-soft);
+  color: var(--ec-accent);
+  font-weight: 500;
+}
+
+.ld-ec-warn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 18px;
+  background: #fff8e6;
+  border-bottom: 1px solid #f5c35b;
+  color: #5c4308;
+  font-size: 12px;
+}
+
+/* ── Message / Thread List Stream ──────────────────────────────────────── */
+.ld-ec-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 20px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ld-ec-topic-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--ec-bubble);
+  border: 1px solid var(--ec-border);
+  cursor: pointer;
+}
+
+.ld-ec-topic-card:hover {
+  border-color: var(--ec-accent);
+}
+
+.ld-ec-ava {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--ec-accent);
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 13px;
+  display: grid;
+  place-items: center;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.ld-ec-topic-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.ld-ec-topic-title {
+  color: var(--ec-text);
+  font-weight: 500;
+  text-decoration: none;
+  display: block;
+}
+
+.ld-ec-topic-card.is-read .ld-ec-topic-title {
+  color: var(--ec-muted);
+  font-weight: 400;
+}
+
+.ld-ec-topic-meta {
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--ec-muted);
+}
+
+/* ── Chat Bubbles (Topic Detail) ───────────────────────────────────────── */
+.ld-ec-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 880px;
+}
+
+.ld-ec-msg-col {
+  flex: 1;
+  min-width: 0;
+}
+
+.ld-ec-msg-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: var(--ec-muted);
+}
+
+.ld-ec-bubble {
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--ec-bubble);
+  border: 1px solid var(--ec-border);
+  font-size: 13.5px;
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+.ld-ec-msg.is-mine .ld-ec-bubble {
+  background: var(--ec-bubble-mine);
+}
+
+.ld-ec-bubble a {
+  color: var(--ec-accent);
+}
+
+.ld-ec-bubble pre {
+  padding: 9px 11px;
+  border-radius: 6px;
+  background: var(--ec-bg);
+  border: 1px solid var(--ec-border);
+  overflow-x: auto;
+  font-size: 12px;
+}
+
+.ld-ec-bubble img:not(.emoji):not(.avatar) {
+  max-width: min(100%, 340px);
+  max-height: 220px;
+  width: auto;
+  height: auto;
+  border-radius: 6px;
+  object-fit: contain;
+}
+
+/* ── Bottom Chat Composer ──────────────────────────────────────────────── */
+.ld-ec-composer {
+  flex-shrink: 0;
+  padding: 10px 16px;
+  background: var(--ec-surface);
+  border-top: 1px solid var(--ec-border);
+}
+
+.ld-ec-composer-foot {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--ec-muted);
+}
+
+.ld-ec-send {
+  height: 28px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--ec-accent);
+  color: #ffffff;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.ld-ec-send:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ld-ec-toast-stack {
+  position: fixed;
+  bottom: 18px;
+  right: 18px;
+  z-index: 260;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ld-ec-toast {
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--ec-border);
+  background: var(--ec-surface);
+  color: var(--ec-text);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+  font-size: 12px;
+}

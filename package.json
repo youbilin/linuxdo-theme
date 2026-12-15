@@ -26,9 +26,11 @@
     "dev:theme": "node scripts/run-theme.mjs dev",
     "build": "node scripts/build-all.mjs",
     "build:all": "node scripts/build-all.mjs",
+    "build:extension": "node extension/scripts/build-extension.mjs",
     "build:apple-ui": "node scripts/build-all.mjs --theme=apple-ui",
     "typecheck": "node scripts/typecheck-all.mjs",
     "typecheck:all": "node scripts/typecheck-all.mjs",
+    "typecheck:extension": "npx tsc --noEmit -p extension/tsconfig.json",
     "typecheck:apple-ui": "node scripts/run-theme.mjs typecheck apple-ui",
     "theme:list": "node scripts/themes.mjs list",
     "theme:create": "node scripts/create-theme.mjs",
@@ -46,7 +48,8 @@
     "dev:smoke": "node scripts/dev-smoke.mjs",
     "dev:a11y": "node scripts/dev-a11y.mjs",
     "verify:browser": "node scripts/verify-browser.mjs",
-    "verify": "node scripts/check-architecture.mjs && node scripts/run-tests.mjs && node scripts/check-harness.mjs && node scripts/check-scaffold.mjs && node scripts/typecheck-all.mjs && node scripts/build-all.mjs --skip-typecheck",
+    "verify:extension": "node extension/scripts/verify-extension.mjs",
+    "verify": "node scripts/check-architecture.mjs && node scripts/run-tests.mjs && node scripts/check-harness.mjs && node scripts/check-scaffold.mjs && node scripts/typecheck-all.mjs && node scripts/build-all.mjs --skip-typecheck && npm run typecheck:extension && npm run build:extension",
     "probe:reader": "node scripts/probe-reader.mjs"
   },
   "dependencies": {

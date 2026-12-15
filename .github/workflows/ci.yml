@@ -43,14 +43,24 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Build
+      - name: Build themes
         run: npm run build
+
+      - name: Typecheck & build MV3 extension
+        run: npm run typecheck:extension && npm run build:extension
 
       - name: Upload userscripts
         uses: actions/upload-artifact@v4
         with:
           name: userscripts
           path: themes/*/dist/*.user.js
+          if-no-files-found: error
+
+      - name: Upload MV3 extension
+        uses: actions/upload-artifact@v4
+        with:
+          name: linuxdo-mv3-extension
+          path: extension/dist/
           if-no-files-found: error
 
   release:

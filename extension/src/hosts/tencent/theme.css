@@ -1,0 +1,331 @@
+/* ==========================================================================
+   Frameless Embedded Tencent Docs Canvas
+   - mode='sheet' / 'desktop': Pure Excel Grid (A B C D E + numbered rows,
+     zero duplicate topbar/toolbar/sheetbar — borrows real Tencent Docs chrome).
+   - mode='doc': Pure Word A4 Paper Canvas on neutral desk.
+   ========================================================================== */
+
+.ld-et-root {
+  --et-bg: #ffffff;
+  --et-desk: #f2f4f7;
+  --et-header: #f5f6f7;
+  --et-hover: #edf3ff;
+  --et-grid: #e3e6eb;
+  --et-border: #d0d5dd;
+  --et-text: #1f2329;
+  --et-muted: #646a73;
+  --et-accent: #1e6fff;
+  --et-accent-soft: rgba(30, 111, 255, 0.1);
+  --et-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif;
+
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--et-bg);
+  color: var(--et-text);
+  font-family: var(--et-font);
+  font-size: 13px;
+  line-height: 1.5;
+  box-sizing: border-box;
+}
+
+.ld-et-root[data-theme='dark'] {
+  --et-bg: #1b1c1f;
+  --et-desk: #141517;
+  --et-header: #23252a;
+  --et-hover: #263144;
+  --et-grid: #2e3138;
+  --et-border: #3c4049;
+  --et-text: #e6e8ec;
+  --et-muted: #989fa8;
+  --et-accent: #4c8dff;
+  --et-accent-soft: rgba(76, 141, 255, 0.18);
+  color-scheme: dark;
+}
+
+.ld-et-root * {
+  box-sizing: border-box;
+}
+
+/* ── Single-Row Formula / Filter Strip (32px) ──────────────────────────── */
+.ld-et-fxbar {
+  height: 32px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  background: var(--et-bg);
+  border-bottom: 1px solid var(--et-grid);
+  font-size: 12px;
+}
+
+.ld-et-cell-ref {
+  width: 48px;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  border-right: 1px solid var(--et-grid);
+  color: var(--et-muted);
+  font-family: Consolas, Menlo, monospace;
+  flex-shrink: 0;
+}
+
+.ld-et-fx {
+  width: 30px;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  border-right: 1px solid var(--et-grid);
+  color: var(--et-muted);
+  font-style: italic;
+  font-family: Georgia, serif;
+  flex-shrink: 0;
+}
+
+.ld-et-fx-tools {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px;
+  overflow-x: auto;
+}
+
+.ld-et-btn {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--et-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.ld-et-btn:hover {
+  background: var(--et-header);
+  color: var(--et-text);
+}
+
+.ld-et-btn.is-active {
+  background: var(--et-accent-soft);
+  color: var(--et-accent);
+  font-weight: 500;
+}
+
+.ld-et-fx-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 10px;
+}
+
+.ld-et-warn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+  background: #fff8e6;
+  border-bottom: 1px solid #f5c35b;
+  color: #5c4308;
+  font-size: 12px;
+}
+
+/* ── Spreadsheet Grid Body (sheet / desktop) ───────────────────────────── */
+.ld-et-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.ld-et-root[data-mode='doc'] .ld-et-scroll {
+  background: var(--et-desk);
+  padding: 20px 24px 56px;
+}
+
+.ld-et-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.ld-et-table th,
+.ld-et-table td {
+  border-right: 1px solid var(--et-grid);
+  border-bottom: 1px solid var(--et-grid);
+  padding: 5px 10px;
+  vertical-align: top;
+}
+
+.ld-et-letters th {
+  height: 21px;
+  padding: 0 6px;
+  text-align: center;
+  background: var(--et-header);
+  color: var(--et-muted);
+  font-family: Consolas, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 500;
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+
+.ld-et-colnames th {
+  background: color-mix(in srgb, var(--et-header) 60%, var(--et-bg));
+  color: var(--et-muted);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  position: sticky;
+  top: 21px;
+  z-index: 2;
+}
+
+.ld-et-rownum {
+  width: 44px;
+  text-align: center;
+  background: var(--et-header);
+  color: var(--et-muted);
+  font-family: Consolas, Menlo, monospace;
+  font-size: 11.5px;
+  user-select: none;
+}
+
+.ld-et-row {
+  cursor: pointer;
+}
+
+.ld-et-row:hover td:not(.ld-et-rownum) {
+  background: var(--et-hover);
+}
+
+.ld-et-title {
+  color: var(--et-text);
+  text-decoration: none;
+}
+
+.ld-et-row.is-read .ld-et-title {
+  color: var(--et-muted);
+}
+
+.ld-et-num {
+  text-align: right;
+  color: var(--et-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ld-et-pill {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--et-accent-soft);
+  color: var(--et-accent);
+  font-size: 11px;
+}
+
+.ld-et-prose {
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--et-text);
+  word-break: break-word;
+}
+
+.ld-et-prose a {
+  color: var(--et-accent);
+}
+
+.ld-et-prose pre {
+  padding: 10px 12px;
+  border-radius: 4px;
+  background: var(--et-header);
+  border: 1px solid var(--et-grid);
+  overflow-x: auto;
+  font-size: 12px;
+}
+
+.ld-et-prose img:not(.emoji):not(.avatar) {
+  max-width: 100%;
+  max-height: 300px;
+  width: auto;
+  height: auto;
+}
+
+/* ── Frameless Word A4 Paper Canvas (mode='doc') ───────────────────────── */
+.ld-et-paper {
+  max-width: 860px;
+  min-height: calc(100% - 12px);
+  margin: 0 auto;
+  padding: 44px 56px 56px;
+  background: var(--et-bg);
+  border: 1px solid var(--et-grid);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+}
+
+.ld-et-paper-h1 {
+  margin: 0 0 18px;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.38;
+}
+
+.ld-et-doc-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--et-grid);
+  cursor: pointer;
+}
+
+.ld-et-doc-row:hover {
+  background: var(--et-hover);
+}
+
+.ld-et-doc-para {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--et-grid);
+}
+
+.ld-et-doc-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--et-muted);
+}
+
+.ld-et-reply {
+  padding: 14px 16px;
+  border-top: 1px solid var(--et-grid);
+}
+
+.ld-et-toast-stack {
+  position: fixed;
+  bottom: 40px;
+  right: 16px;
+  z-index: 260;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ld-et-toast {
+  padding: 6px 12px;
+  border-radius: 4px;
+  border: 1px solid var(--et-border);
+  background: var(--et-bg);
+  color: var(--et-text);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+  font-size: 12px;
+}

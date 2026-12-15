@@ -1,0 +1,624 @@
+/* ==========================================================================
+   GitHub Native Primer Parasitism Theme (1:1 GitHub Issues / Discussions)
+   - Inherits GitHub's live Primer CSS tokens so Light / Dark / Dimmed /
+     High-Contrast match the host page pixel-for-pixel with zero flash.
+   ========================================================================== */
+
+.ld-gh-root {
+  --gh-bg: var(--bgColor-default, var(--color-canvas-default, #ffffff));
+  --gh-bg-muted: var(--bgColor-muted, var(--color-canvas-subtle, #f6f8fa));
+  --gh-bg-neutral: var(--bgColor-neutral-muted, var(--color-neutral-subtle, rgba(175, 184, 193, 0.2)));
+  --gh-fg: var(--fgColor-default, var(--color-fg-default, #1f2328));
+  --gh-fg-muted: var(--fgColor-muted, var(--color-fg-muted, #59636e));
+  --gh-border: var(--borderColor-default, var(--color-border-default, #d1d9e0));
+  --gh-border-muted: var(--borderColor-muted, var(--color-border-muted, rgba(209, 217, 224, 0.7)));
+  --gh-accent: var(--fgColor-accent, var(--color-accent-fg, #0969da));
+  --gh-accent-subtle: var(--bgColor-accent-muted, var(--color-accent-subtle, #ddf4ff));
+  --gh-open: var(--fgColor-open, var(--color-open-fg, #1a7f37));
+  --gh-open-bg: var(--bgColor-open-emphasis, #1f883d);
+  --gh-warn-bg: var(--bgColor-attention-muted, var(--color-attention-subtle, #fff8c5));
+  --gh-warn-border: var(--borderColor-attention-muted, rgba(212, 167, 44, 0.4));
+  --gh-btn-bg: var(--button-default-bgColor-rest, var(--color-btn-bg, #f6f8fa));
+  --gh-btn-hover: var(--button-default-bgColor-hover, var(--color-btn-hover-bg, #eef1f4));
+  --gh-btn-border: var(--button-default-borderColor-rest, var(--color-btn-border, rgba(31, 35, 40, 0.15)));
+  --gh-green: var(--button-primary-bgColor-rest, var(--color-btn-primary-bg, #1f883d));
+  --gh-green-hover: var(--button-primary-bgColor-hover, var(--color-btn-primary-hover-bg, #1c8139));
+  --gh-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif;
+  --gh-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
+
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 20px 32px 48px;
+  color: var(--gh-fg);
+  font-family: var(--gh-font);
+  font-size: 14px;
+  line-height: 1.5;
+  box-sizing: border-box;
+}
+
+.ld-gh-root[data-theme='dark'] {
+  --gh-bg: var(--bgColor-default, var(--color-canvas-default, #0d1117));
+  --gh-bg-muted: var(--bgColor-muted, var(--color-canvas-subtle, #151b23));
+  --gh-bg-neutral: var(--bgColor-neutral-muted, rgba(110, 118, 129, 0.2));
+  --gh-fg: var(--fgColor-default, var(--color-fg-default, #f0f6fc));
+  --gh-fg-muted: var(--fgColor-muted, var(--color-fg-muted, #9198a1));
+  --gh-border: var(--borderColor-default, var(--color-border-default, #3d444d));
+  --gh-border-muted: var(--borderColor-muted, rgba(61, 68, 77, 0.7));
+  --gh-accent: var(--fgColor-accent, var(--color-accent-fg, #4493f8));
+  --gh-accent-subtle: var(--bgColor-accent-muted, rgba(56, 139, 253, 0.15));
+  --gh-open: var(--fgColor-open, #3fb950);
+  --gh-open-bg: var(--bgColor-open-emphasis, #238636);
+  --gh-warn-bg: var(--bgColor-attention-muted, rgba(187, 128, 9, 0.15));
+  --gh-warn-border: var(--borderColor-attention-muted, rgba(187, 128, 9, 0.4));
+  --gh-btn-bg: var(--button-default-bgColor-rest, #212830);
+  --gh-btn-hover: var(--button-default-bgColor-hover, #262c36);
+  --gh-btn-border: var(--button-default-borderColor-rest, #3d444d);
+  --gh-green: var(--button-primary-bgColor-rest, #238636);
+  --gh-green-hover: var(--button-primary-bgColor-hover, #29903b);
+  color-scheme: dark;
+}
+
+.ld-gh-root * {
+  box-sizing: border-box;
+}
+
+/* ── Session / Cloudflare Warning Flash (Primer Flash) ─────────────────── */
+.ld-gh-flash {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border-radius: 6px;
+  border: 1px solid var(--gh-warn-border);
+  background: var(--gh-warn-bg);
+  color: var(--gh-fg);
+  font-size: 13px;
+}
+
+.ld-gh-flash-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* ── Top Filter & Action Toolbar (GitHub Subnav) ───────────────────────── */
+.ld-gh-subnav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.ld-gh-search-wrap {
+  flex: 1 1 320px;
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 10px;
+  gap: 8px;
+  border: 1px solid var(--gh-border);
+  border-radius: 6px;
+  background: var(--gh-bg-muted);
+  color: var(--gh-fg-muted);
+  cursor: text;
+}
+
+.ld-gh-search-text {
+  font-family: var(--gh-mono);
+  font-size: 12.5px;
+  color: var(--gh-fg-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ld-gh-seg {
+  display: inline-flex;
+  border: 1px solid var(--gh-border);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--gh-btn-bg);
+}
+
+.ld-gh-seg-btn {
+  height: 30px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 0;
+  border-right: 1px solid var(--gh-border);
+  background: transparent;
+  color: var(--gh-fg);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ld-gh-seg-btn:last-child {
+  border-right: 0;
+}
+
+.ld-gh-seg-btn:hover {
+  background: var(--gh-btn-hover);
+}
+
+.ld-gh-seg-btn.is-active {
+  background: var(--gh-accent);
+  color: #ffffff;
+}
+
+.ld-gh-btn {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--gh-btn-border);
+  border-radius: 6px;
+  background: var(--gh-btn-bg);
+  color: var(--gh-fg);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.ld-gh-btn:hover:not(:disabled) {
+  background: var(--gh-btn-hover);
+}
+
+.ld-gh-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.ld-gh-btn-green {
+  background: var(--gh-green);
+  border-color: rgba(31, 35, 40, 0.15);
+  color: #ffffff;
+}
+
+.ld-gh-btn-green:hover:not(:disabled) {
+  background: var(--gh-green-hover);
+}
+
+/* ── Category Label Strip ──────────────────────────────────────────────── */
+.ld-gh-cats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.ld-gh-cat-pill {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--gh-border);
+  background: var(--gh-bg);
+  color: var(--gh-fg-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ld-gh-cat-pill:hover,
+.ld-gh-cat-pill.is-active {
+  border-color: var(--gh-accent);
+  background: var(--gh-accent-subtle);
+  color: var(--gh-accent);
+}
+
+/* ── GitHub Issues Box (List View) ─────────────────────────────────────── */
+.ld-gh-box {
+  border: 1px solid var(--gh-border);
+  border-radius: 6px;
+  background: var(--gh-bg);
+  overflow: hidden;
+}
+
+.ld-gh-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--gh-bg-muted);
+  border-bottom: 1px solid var(--gh-border);
+  font-size: 13px;
+}
+
+.ld-gh-box-head-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-weight: 600;
+}
+
+.ld-gh-box-head-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--gh-fg-muted);
+  font-size: 12.5px;
+}
+
+.ld-gh-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--gh-border-muted);
+  cursor: pointer;
+  transition: background 0.1s ease;
+}
+
+.ld-gh-row:last-child {
+  border-bottom: 0;
+}
+
+.ld-gh-row:hover {
+  background: var(--gh-bg-muted);
+}
+
+.ld-gh-issue-icon {
+  margin-top: 3px;
+  color: var(--gh-open);
+  flex-shrink: 0;
+}
+
+.ld-gh-row.is-read .ld-gh-issue-icon {
+  color: var(--gh-fg-muted);
+  opacity: 0.7;
+}
+
+.ld-gh-row-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.ld-gh-row-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  line-height: 1.4;
+}
+
+.ld-gh-row-title {
+  color: var(--gh-fg);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.ld-gh-row.is-read .ld-gh-row-title {
+  color: var(--gh-fg-muted);
+  font-weight: 500;
+}
+
+.ld-gh-row:hover .ld-gh-row-title {
+  color: var(--gh-accent);
+}
+
+.ld-gh-label {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--gh-border);
+  background: var(--gh-bg-muted);
+  color: var(--gh-fg-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.ld-gh-row-meta {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--gh-fg-muted);
+}
+
+.ld-gh-row-comments {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--gh-fg-muted);
+  font-size: 12px;
+  font-weight: 500;
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+
+.ld-gh-empty {
+  padding: 36px 20px;
+  text-align: center;
+  color: var(--gh-fg-muted);
+}
+
+/* ── GitHub Issue Thread (Topic Detail View) ───────────────────────────── */
+.ld-gh-issue-header {
+  padding-bottom: 14px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--gh-border-muted);
+}
+
+.ld-gh-issue-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.ld-gh-issue-h1 {
+  margin: 0 0 10px;
+  font-size: 26px;
+  font-weight: 400;
+  line-height: 1.28;
+  color: var(--gh-fg);
+}
+
+.ld-gh-issue-num {
+  color: var(--gh-fg-muted);
+  font-weight: 300;
+  margin-left: 8px;
+}
+
+.ld-gh-issue-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--gh-fg-muted);
+}
+
+.ld-gh-state-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: var(--gh-open-bg);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* ── Timeline Comment Cards ────────────────────────────────────────────── */
+.ld-gh-timeline {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ld-gh-timeline::before {
+  content: '';
+  position: absolute;
+  top: 20px;
+  bottom: 20px;
+  left: 68px;
+  width: 2px;
+  background: var(--gh-border-muted);
+  z-index: 0;
+}
+
+.ld-gh-comment-item {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.ld-gh-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--gh-border-muted);
+  background: var(--gh-bg-muted);
+  object-fit: cover;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  font-weight: 600;
+  color: var(--gh-fg-muted);
+}
+
+.ld-gh-card {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--gh-border);
+  border-radius: 6px;
+  background: var(--gh-bg);
+}
+
+.ld-gh-card.is-op {
+  border-color: color-mix(in srgb, var(--gh-accent) 42%, var(--gh-border));
+}
+
+.ld-gh-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px;
+  background: var(--gh-bg-muted);
+  border-bottom: 1px solid var(--gh-border-muted);
+  border-radius: 6px 6px 0 0;
+  font-size: 13px;
+  color: var(--gh-fg-muted);
+}
+
+.ld-gh-card.is-op .ld-gh-card-head {
+  background: color-mix(in srgb, var(--gh-accent-subtle) 55%, var(--gh-bg-muted));
+}
+
+.ld-gh-card-head-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ld-gh-role-badge {
+  padding: 0 7px;
+  height: 20px;
+  line-height: 18px;
+  border-radius: 999px;
+  border: 1px solid var(--gh-border);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--gh-fg-muted);
+}
+
+.ld-gh-card-body {
+  padding: 14px 16px;
+}
+
+.ld-gh-prose {
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--gh-fg);
+  word-break: break-word;
+}
+
+.ld-gh-prose p {
+  margin: 0 0 10px;
+}
+
+.ld-gh-prose p:last-child {
+  margin-bottom: 0;
+}
+
+.ld-gh-prose a {
+  color: var(--gh-accent);
+  text-decoration: none;
+}
+
+.ld-gh-prose a:hover {
+  text-decoration: underline;
+}
+
+.ld-gh-prose pre {
+  padding: 12px 14px;
+  border-radius: 6px;
+  background: var(--gh-bg-muted);
+  border: 1px solid var(--gh-border-muted);
+  overflow-x: auto;
+  font-family: var(--gh-mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.ld-gh-prose code {
+  font-family: var(--gh-mono);
+  font-size: 12.5px;
+  padding: 0.15em 0.35em;
+  border-radius: 4px;
+  background: var(--gh-bg-neutral);
+}
+
+.ld-gh-prose pre code {
+  padding: 0;
+  background: transparent;
+}
+
+.ld-gh-prose blockquote,
+.ld-gh-prose aside.quote {
+  margin: 8px 0;
+  padding: 4px 12px;
+  border-left: 3px solid var(--gh-border);
+  color: var(--gh-fg-muted);
+}
+
+.ld-gh-prose img:not(.emoji):not(.avatar) {
+  max-width: min(100%, 560px);
+  max-height: 280px;
+  width: auto;
+  height: auto;
+  border-radius: 6px;
+  border: 1px solid var(--gh-border-muted);
+  object-fit: contain;
+}
+
+.ld-gh-prose img.emoji {
+  width: 18px;
+  height: 18px;
+  vertical-align: -3px;
+}
+
+.ld-gh-card-foot {
+  padding: 0 16px 10px;
+}
+
+/* ── Bottom GitHub Comment Composer ────────────────────────────────────── */
+.ld-gh-composer {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 2px solid var(--gh-border-muted);
+}
+
+.ld-gh-composer-box {
+  border: 1px solid var(--gh-border);
+  border-radius: 6px;
+  background: var(--gh-bg);
+  overflow: hidden;
+}
+
+.ld-gh-composer-head {
+  padding: 8px 14px;
+  background: var(--gh-bg-muted);
+  border-bottom: 1px solid var(--gh-border-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ld-gh-composer-body {
+  padding: 12px;
+}
+
+.ld-gh-composer-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-top: 1px solid var(--gh-border-muted);
+  background: var(--gh-bg-muted);
+  font-size: 12px;
+  color: var(--gh-fg-muted);
+}
+
+.ld-gh-toast-stack {
+  position: fixed;
+  bottom: 18px;
+  right: 18px;
+  z-index: 260;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ld-gh-toast {
+  padding: 8px 14px;
+  border-radius: 6px;
+  border: 1px solid var(--gh-border);
+  background: var(--gh-bg);
+  color: var(--gh-fg);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  font-size: 12.5px;
+}

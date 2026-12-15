@@ -1,0 +1,296 @@
+import {
+  DEFAULT_SETTINGS,
+  normalizeSettingsObject,
+  resetSettingsPreserveLists,
+} from '../../../shared/services/storage';
+import {
+  DEFAULT_HOST_FUSION,
+  EXTENSION_CONFIG_KEY,
+  VALID_THEME_IDS,
+  type ExtensionConfig,
+  type ExtensionMessage,
+  type ExtensionResponse,
+  type ExtensionThemeId,
+  type HostFusionConfig,
+  type ProxyFetchResponse,
+} from '../types';
+import { executeProxyFetch, isAllowedProxyUrl } from './proxy';
+
+const MANAGED_TAB_PATTERNS = [
+  'https://linux.do/*',
+  'https://www.linux.do/*',
+  'https://idcflare.com/*',
+  'https://github.com/*',
+  'https://*.feishu.cn/*',
+  'https://*.larkoffice.com/*',
+  'https://*.larksuite.com/*',
+  'https://docs.qq.com/*',
+  'https://*.docs.qq.com/*',
+  'https://doc.weixin.qq.com/*',
+  'https://im.dingtalk.com/*',
+  'https://exmail.qq.com/*',
+  'https://*.exmail.qq.com/*',
+  'https://wx.mail.qq.com/*',
+  'https://mail.qq.com/*',
+];
+
+let writeQueue: Promise<unknown> = Promise.resolve();
+
+function sanitizeBossUrl(raw: unknown): string {
+  if (typeof raw !== 'string') return DEFAULT_HOST_FUSION.bossKeyUrl;
+  try {
+    const u = new URL(raw.trim());
+    if (u.protocol === 'https:' || u.protocol === 'http:') return u.toString();
+  } catch {
+    /* ignore */
+  }
+  return DEFAULT_HOST_FUSION.bossKeyUrl;
+}
+
+function cleanLabel(raw: unknown, fallback: string, maxLen = 20): string {
+  if (typeof raw !== 'string') return fallback;
+  const trimmed = raw.trim().slice(0, maxLen);
+  return trimmed || fallback;
+}
+
+function normalizeHostFusion(raw?: Partial<HostFusionConfig> | null): HostFusionConfig {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const apiOrigin =
+    typeof src.apiOrigin === 'string' && isAllowedProxyUrl(src.apiOrigin)
+      ? new URL(src.apiOrigin).origin
+      : DEFAULT_HOST_FUSION.apiOrigin;
+  return {
+    githubEnabled:
+      typeof src.githubEnabled === 'boolean' ? src.githubEnabled : DEFAULT_HOST_FUSION.githubEnabled,
+    githubShowNavTab:
+      typeof src.githubShowNavTab === 'boolean'
+        ? src.githubShowNavTab
+        : DEFAULT_HOST_FUSION.githubShowNavTab,
+    feishuDocsEnabled:
+      typeof src.feishuDocsEnabled === 'boolean'
+        ? src.feishuDocsEnabled
+        : DEFAULT_HOST_FUSION.feishuDocsEnabled,
+    feishuDocsNavLabel: cleanLabel(src.feishuDocsNavLabel, DEFAULT_HOST_FUSION.feishuDocsNavLabel),
+    feishuChatEnabled:
+      typeof src.feishuChatEnabled === 'boolean'
+        ? src.feishuChatEnabled
+        : DEFAULT_HOST_FUSION.feishuChatEnabled,
+    tencentDocsEnabled:
+      typeof src.tencentDocsEnabled === 'boolean'
+        ? src.tencentDocsEnabled
+        : DEFAULT_HOST_FUSION.tencentDocsEnabled,
+    tencentSheetLabel: cleanLabel(src.tencentSheetLabel, DEFAULT_HOST_FUSION.tencentSheetLabel),
+    dingtalkEnabled:
+      typeof src.dingtalkEnabled === 'boolean'
+        ? src.dingtalkEnabled
+        : DEFAULT_HOST_FUSION.dingtalkEnabled,
+    chatGroupLabel: cleanLabel(src.chatGroupLabel, DEFAULT_HOST_FUSION.chatGroupLabel),
+    mailEnabled:
+      typeof src.mailEnabled === 'boolean' ? src.mailEnabled : DEFAULT_HOST_FUSION.mailEnabled,
+    mailFolderLabel: cleanLabel(src.mailFolderLabel, DEFAULT_HOST_FUSION.mailFolderLabel),
+    showHostNavEntry:
+      typeof src.showHostNavEntry === 'boolean'
+        ? src.showHostNavEntry
+        : DEFAULT_HOST_FUSION.showHostNavEntry,
+    toggleShortcut:
+      typeof src.toggleShortcut === 'string' && src.toggleShortcut.trim()
+        ? src.toggleShortcut.trim().slice(0, 24)
+        : DEFAULT_HOST_FUSION.toggleShortcut,
+    bossKeyShortcut:
+      typeof src.bossKeyShortcut === 'string' && src.bossKeyShortcut.trim()
+        ? src.bossKeyShortcut.trim().slice(0, 24)
+        : DEFAULT_HOST_FUSION.bossKeyShortcut,
+    hideOnBlur:
+      typeof src.hideOnBlur === 'boolean' ? src.hideOnBlur : DEFAULT_HOST_FUSION.hideOnBlur,
+    bossKeyMode: src.bossKeyMode === 'redirect' ? 'redirect' : 'mask',
+    bossKeyUrl: sanitizeBossUrl(src.bossKeyUrl),
+    apiOrigin,
+  };
+}
+
+function defaultConfig(): ExtensionConfig {
+  return {
+    activeTheme: 'native',
+    settings: normalizeSettingsObject(DEFAULT_SETTINGS),
+    hostFusion: { ...DEFAULT_HOST_FUSION },
+    revision: 1,
+  };
+}
+
+async function readConfig(): Promise<ExtensionConfig> {
+  const data = await chrome.storage.local.get(EXTENSION_CONFIG_KEY);
+  const raw = data?.[EXTENSION_CONFIG_KEY] as Partial<ExtensionConfig> | undefined;
+  if (!raw || typeof raw !== 'object') return defaultConfig();
+  const activeTheme: ExtensionThemeId =
+    typeof raw.activeTheme === 'string' && VALID_THEME_IDS.has(raw.activeTheme)
+      ? (raw.activeTheme as ExtensionThemeId)
+      : 'native';
+  return {
+    activeTheme,
+    settings: normalizeSettingsObject(raw.settings || {}),
+    hostFusion: normalizeHostFusion(raw.hostFusion),
+    revision: Number(raw.revision) || 1,
+  };
+}
+
+async function broadcastMessage(msg: ExtensionMessage): Promise<void> {
+  try {
+    const tabs = await chrome.tabs.query({ url: MANAGED_TAB_PATTERNS });
+    for (const tab of tabs) {
+      if (tab.id !== undefined) {
+        chrome.tabs.sendMessage(tab.id, msg).catch(() => {
+          /* tab might not have content script injected yet */
+        });
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+async function writeConfig(next: ExtensionConfig): Promise<ExtensionConfig> {
+  await chrome.storage.local.set({ [EXTENSION_CONFIG_KEY]: next });
+  await broadcastMessage({ type: 'LD_CONFIG_UPDATED', config: next });
+  return next;
+}
+
+function enqueue<T>(task: () => Promise<T>): Promise<T> {
+  const next = writeQueue.then(task, task);
+  writeQueue = next.catch(() => {});
+  return next;
+}
+
+chrome.runtime.onMessage.addListener(
+  (
+    msg: ExtensionMessage,
+    sender,
+    sendResponse: (res: ExtensionResponse | ProxyFetchResponse | { ok: true }) => void
+  ) => {
+    if (!msg || typeof msg !== 'object' || !('type' in msg)) return false;
+
+    if (msg.type === 'LD_PROXY_FETCH') {
+      void executeProxyFetch(msg)
+        .then((res) => sendResponse(res))
+        .catch((err) =>
+          sendResponse({
+            ok: false,
+            status: 0,
+            error: err instanceof Error ? err.message : String(err),
+          })
+        );
+      return true;
+    }
+
+    if (msg.type === 'LD_BOSS_TRIGGER') {
+      void broadcastMessage({
+        type: 'LD_BOSS_TRIGGER',
+        sourceTabId: sender.tab?.id,
+      }).then(() => sendResponse({ ok: true }));
+      return true;
+    }
+
+    if (msg.type === 'LD_GET_CONFIG') {
+      void readConfig()
+        .then((config) => sendResponse({ ok: true, config }))
+        .catch((err) => sendResponse({ ok: false, error: String(err) }));
+      return true;
+    }
+
+    if (msg.type === 'LD_SET_THEME') {
+      if (!VALID_THEME_IDS.has(msg.themeId)) {
+        sendResponse({ ok: false, error: `未知主题: ${String(msg.themeId)}` });
+        return false;
+      }
+      void enqueue(async () => {
+        const cur = await readConfig();
+        const next: ExtensionConfig = {
+          ...cur,
+          activeTheme: msg.themeId,
+          revision: cur.revision + 1,
+        };
+        return writeConfig(next);
+      })
+        .then((config) => sendResponse({ ok: true, config }))
+        .catch((err) => sendResponse({ ok: false, error: String(err) }));
+      return true;
+    }
+
+    if (msg.type === 'LD_PATCH_SETTINGS') {
+      void enqueue(async () => {
+        const cur = await readConfig();
+        const merged = normalizeSettingsObject({ ...cur.settings, ...(msg.patch || {}) });
+        const next: ExtensionConfig = {
+          ...cur,
+          settings: merged,
+          revision: cur.revision + 1,
+        };
+        return writeConfig(next);
+      })
+        .then((config) => sendResponse({ ok: true, config }))
+        .catch((err) => sendResponse({ ok: false, error: String(err) }));
+      return true;
+    }
+
+    if (msg.type === 'LD_PATCH_HOST_CONFIG') {
+      void enqueue(async () => {
+        const cur = await readConfig();
+        const next: ExtensionConfig = {
+          ...cur,
+          hostFusion: normalizeHostFusion({ ...cur.hostFusion, ...(msg.patch || {}) }),
+          revision: cur.revision + 1,
+        };
+        return writeConfig(next);
+      })
+        .then((config) => sendResponse({ ok: true, config }))
+        .catch((err) => sendResponse({ ok: false, error: String(err) }));
+      return true;
+    }
+
+    if (msg.type === 'LD_RESET_SETTINGS') {
+      void enqueue(async () => {
+        const cur = await readConfig();
+        const next: ExtensionConfig = {
+          ...cur,
+          settings: resetSettingsPreserveLists(cur.settings),
+          revision: cur.revision + 1,
+        };
+        return writeConfig(next);
+      })
+        .then((config) => sendResponse({ ok: true, config }))
+        .catch((err) => sendResponse({ ok: false, error: String(err) }));
+      return true;
+    }
+
+    if (msg.type === 'LD_IMPORT_CONFIG') {
+      void enqueue(async () => {
+        const parsed = JSON.parse(msg.rawJson) as {
+          activeTheme?: string;
+          settings?: Partial<ExtensionConfig['settings']>;
+          hostFusion?: Partial<HostFusionConfig>;
+        };
+        if (!parsed || typeof parsed !== 'object' || !parsed.settings) {
+          throw new Error('缺少有效的 settings 字段');
+        }
+        const cur = await readConfig();
+        const activeTheme: ExtensionThemeId =
+          parsed.activeTheme && VALID_THEME_IDS.has(parsed.activeTheme)
+            ? (parsed.activeTheme as ExtensionThemeId)
+            : cur.activeTheme;
+        const next: ExtensionConfig = {
+          activeTheme,
+          settings: normalizeSettingsObject(parsed.settings),
+          hostFusion: parsed.hostFusion ? normalizeHostFusion(parsed.hostFusion) : cur.hostFusion,
+          revision: cur.revision + 1,
+        };
+        return writeConfig(next);
+      })
+        .then((config) => sendResponse({ ok: true, config }))
+        .catch((err) =>
+          sendResponse({ ok: false, error: err instanceof Error ? err.message : String(err) })
+        );
+      return true;
+    }
+
+    return false;
+  }
+);

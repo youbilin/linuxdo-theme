@@ -189,9 +189,23 @@ function normalizeCategories(raw: Array<Record<string, unknown>>): LdCategory[] 
   }));
 }
 
+function getCustomBackend(): {
+  get<T>(key: string, fallback: T): T;
+  set<T>(key: string, value: T): void;
+} | null {
+  const b = (globalThis as Record<string, unknown>).__LD_STORAGE_BACKEND__;
+  return b && typeof b === 'object' ? (b as { get<T>(k: string, f: T): T; set<T>(k: string, v: T): void }) : null;
+}
+
 function persistCategoriesSwr(cats: LdCategory[]): void {
   try {
-    if (typeof localStorage !== 'undefined' && cats.length > 0) {
+    if (cats.length === 0) return;
+    const backend = getCustomBackend();
+    if (backend) {
+      backend.set(CAT_PERSIST_KEY, { ts: Date.now(), cats });
+      return;
+    }
+    if (typeof localStorage !== 'undefined') {
       localStorage.setItem(CAT_PERSIST_KEY, JSON.stringify({ ts: Date.now(), cats }));
     }
   } catch {
@@ -201,6 +215,12 @@ function persistCategoriesSwr(cats: LdCategory[]): void {
 
 function readPersistedCategoriesSwr(): LdCategory[] {
   try {
+    const backend = getCustomBackend();
+    if (backend) {
+      const parsed = backend.get<{ ts?: number; cats?: LdCategory[] } | null>(CAT_PERSIST_KEY, null);
+      if (!parsed?.ts || Date.now() - parsed.ts > CAT_PERSIST_MAX_AGE_MS) return [];
+      return Array.isArray(parsed.cats) ? parsed.cats : [];
+    }
     if (typeof localStorage === 'undefined') return [];
     const raw = localStorage.getItem(CAT_PERSIST_KEY);
     if (!raw) return [];

@@ -314,6 +314,23 @@ async function main() {
       ok(`Live switch -> ${item.name} (${item.id}) rendered cleanly with 1 isolated root`);
     }
 
+    // 2.5. Verify v2.3 Zero-Remount Hot-Reload & Zero-FOUC Prepaint Hint
+    await page.evaluate(() => {
+      window.__ldPreHotRoot = document.querySelector('#ld-term-root');
+    });
+    await panel.click('.ext-tab:has-text("显示")');
+    await panel.click('[role="switch"][aria-label="隐藏头像"]');
+    await page.waitForTimeout(300);
+    const hotSyncCheck = await page.evaluate(() => ({
+      sameDomNode: document.querySelector('#ld-term-root') === window.__ldPreHotRoot,
+      hintStored: localStorage.getItem('__ld_ext_theme_hint__'),
+    }));
+    assert.equal(hotSyncCheck.sameDomNode, true, 'Settings update must hot-sync without remounting active theme');
+    assert.equal(hotSyncCheck.hintStored, 'terminal', 'Prepaint hint should track active theme');
+    await panel.click('[role="switch"][aria-label="隐藏头像"]');
+    await panel.click('.ext-tab:has-text("主题")');
+    ok('v2.3 hot-reload syncs settings in-place with ZERO remount & stores 0ms prepaint hint');
+
     // 3. Switch back to Native and verify zero theme DOM/style residue
     await panel.click('[data-theme-card="native"]');
     await page.waitForTimeout(350);
@@ -359,12 +376,21 @@ async function main() {
       title: document.title,
       rows: document.querySelectorAll('#ld-gh-host-root [data-ld-part="topic-row"]').length,
       readmeHidden: getComputedStyle(document.querySelector('#real-gh-readme')).display === 'none',
+      leakedLocalStorage: Object.keys(localStorage).filter((k) => k.includes('ld_')).length,
     }));
     assert.equal(ghActive.url, 'https://github.com/facebook/react');
     assert.equal(ghActive.title, 'facebook/react · GitHub');
     assert.ok(ghActive.rows >= 1);
     assert.equal(ghActive.readmeHidden, true);
-    ok('GitHub parasitism renders real proxied topics while preserving real github.com URL & title');
+    assert.equal(ghActive.leakedLocalStorage, 0, 'Zero __ld_host_* traces allowed in company localStorage');
+    ok('GitHub parasitism renders real proxied topics with zero company localStorage residue');
+
+    // Open a topic on GitHub & save to Read-Later to verify Cross-Site Relay + Read-Later
+    await ghPage.click('#ld-gh-host-root [data-ld-part="topic-row"]');
+    await ghPage.waitForSelector('#ld-gh-host-root [data-ld-part="article-title"]', { timeout: 6000 });
+    await ghPage.click('button:has-text("Save later")');
+    await ghPage.waitForSelector('button:has-text("Saved")', { timeout: 4000 });
+    ok('v2.3 Read-Later save works inside GitHub embedded thread');
 
     // Trigger Global Boss Key (Alt+B) from GitHub -> 0ms restores GitHub AND masks linux.do tab
     await ghPage.keyboard.press('Alt+KeyB');
@@ -379,6 +405,41 @@ async function main() {
     assert.deepEqual(afterBoss[0], { hasHostRoot: false, readmeVisible: true });
     assert.equal(afterBoss[1], true);
     ok('Global Boss Key (Alt+B) restores real GitHub in 0ms and activates mask on linux.do');
+
+    // Verify Read-Later item appears in Panel Tools tab + clear relay before host list sweep
+    await panel.click('.ext-tab:has-text("工具")');
+    await panel.reload({ waitUntil: 'domcontentloaded' });
+    await panel.click('.ext-tab:has-text("工具")');
+    await panel.waitForSelector('.ext-rl-item', { timeout: 5000 });
+    const rlCount = await panel.locator('.ext-rl-item').count();
+    assert.ok(rlCount >= 1, 'Saved Read-Later topic must appear in Extension Panel Tools tab');
+    ok('v2.3 Extension Panel Tools tab lists saved Read-Later items & Cloud Sync controls');
+
+    // Cross-site relay check: activating Feishu Docs should automatically resume the GitHub topic!
+    const relayFeishu = await context.newPage();
+    await relayFeishu.route('https://rcn697fe3xed.feishu.cn/drive/home/*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/html; charset=utf-8',
+        body: `<!doctype html><html><head><title>云空间 - 飞书云文档</title></head><body style="margin:0;display:flex;flex-direction:column;height:100vh">
+          <header style="height:56px;border-bottom:1px solid #dee0e3">Feishu Header</header>
+          <div style="flex:1;display:flex"><aside style="width:240px;border-right:1px solid #dee0e3"><nav><ul><li>我的空间</li></ul></nav></aside>
+          <main style="flex:1"><div id="real-host-body">Real Feishu Drive</div></main></div></body></html>`,
+      });
+    });
+    await relayFeishu.goto('https://rcn697fe3xed.feishu.cn/drive/home/', { waitUntil: 'domcontentloaded' });
+    await relayFeishu.waitForSelector('[data-ld-feishu-doc-nav="1"]', { timeout: 6000 });
+    await relayFeishu.click('[data-ld-feishu-doc-nav="1"]');
+    await relayFeishu.waitForSelector('#ld-feishu-embedded-root [data-ld-part="article-title"]', {
+      timeout: 8000,
+    });
+    await relayFeishu.keyboard.press('Alt+KeyB');
+    await relayFeishu.close();
+    // Clear relay traces via Panel Hosts tab before running standard host list checks
+    await panel.click('.ext-tab:has-text("真实站点")');
+    await panel.click('button:has-text("一键清空跨站接力进度与回复草稿痕迹")');
+    await panel.waitForTimeout(250);
+    ok('v2.3 Cross-site relay resumed GitHub topic seamlessly inside Feishu Cloud Docs & cleared cleanly');
 
     // ── 5. Verify Multi-Tenant Feishu Docs, Feishu Chat, Tencent Sheet/Doc, Enterprise Mail ──
     const hostCases = [

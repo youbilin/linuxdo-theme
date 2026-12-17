@@ -10,8 +10,8 @@
   "dist": "dist/linuxdo-{{THEME_ID}}.user.js",
   "build": {
     "budget": {
-      "raw": 378880,
-      "gzip": 114688
+      "raw": 399360,
+      "gzip": 122880
     }
   },
   "tags": ["{{THEME_ID}}", "linuxdo", "discourse", "userscript"],

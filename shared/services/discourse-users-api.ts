@@ -11,9 +11,9 @@ import type {
   LdUserProfile,
 } from '../types/discourse';
 import { normalizeTags } from '../utils/format';
-import { cacheGet, cacheSet } from './cache';
+import { cacheGet, cacheSet, invalidateCache } from './cache';
 import { normalizeTopicList } from './discourse-normalizers';
-import { requestJson, requestMutation } from './http';
+import { HttpError, requestJson, requestMutation } from './http';
 
 function fetchJson<T>(url: string, opts?: { signal?: AbortSignal }): Promise<T> {
   return requestJson<T>(url, { signal: opts?.signal });
@@ -41,8 +41,34 @@ export async function fetchNotifications(limit = 40): Promise<LdNotificationItem
 }
 
 export async function apiMarkNotificationsRead(notificationId?: number): Promise<void> {
-  const body = notificationId ? { id: notificationId } : {};
-  await requestMutation('/notifications/mark-read.json', 'PUT', body);
+  const params = new URLSearchParams();
+  if (notificationId && Number.isFinite(notificationId) && notificationId > 0) {
+    params.set('id', String(Math.floor(notificationId)));
+  }
+  const body = params.toString() ? params : undefined;
+  try {
+    await requestMutation('/notifications/mark-read', 'PUT', body);
+  } catch (err) {
+    if (err instanceof HttpError && (err.status === 404 || err.status === 405)) {
+      await requestMutation('/notifications/mark-read.json', 'PUT', notificationId ? { id: notificationId } : {});
+    } else {
+      throw err;
+    }
+  }
+  invalidateCache('session:');
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    try {
+      const ev =
+        typeof CustomEvent === 'function'
+          ? new CustomEvent('ld:notifications-read', {
+              detail: { all: !notificationId, id: notificationId },
+            })
+          : new Event('ld:notifications-read');
+      window.dispatchEvent(ev);
+    } catch {
+      /* ignore */
+    }
+  }
 }
 
 export async function fetchPrivateMessages(username: string): Promise<LdTopicListItem[]> {

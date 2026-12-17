@@ -27,6 +27,7 @@ import { parseSameSiteLink, syncTopicFloorUrl } from '../shared/router/routes';
 import { normalizePost } from '../shared/services/discourse-normalizers';
 import { cacheGet, cacheSet, invalidateCache } from '../shared/services/cache';
 import { apiSendTimings, apiSendTimingsDetailed } from '../shared/services/discourse-posts-api';
+import { apiMarkNotificationsRead } from '../shared/services/discourse-users-api';
 import {
   buildCfVerifyPageUrl,
   clearCfChallenge,
@@ -772,6 +773,49 @@ test('apiSendTimingsDetailed auto-recovers stale 403 CSRF, flags 429 rate-limit,
       ),
       true
     );
+  } finally {
+    invalidateCache();
+    configureHttpTransport(null, '');
+    clearCfChallenge();
+    if (prevWin === undefined) delete (globalThis as { window?: unknown }).window;
+    else (globalThis as { window?: unknown }).window = prevWin;
+  }
+});
+
+test('apiMarkNotificationsRead uses PUT /notifications/mark-read with fallback and emits ld:notifications-read', async () => {
+  const prevWin = (globalThis as { window?: unknown }).window;
+  const dispatched: Array<{ type: string; detail?: unknown }> = [];
+  (globalThis as { window?: unknown }).window = {
+    setTimeout,
+    clearTimeout,
+    dispatchEvent: (ev: { type: string; detail?: unknown }) => {
+      dispatched.push({ type: ev.type, detail: ev.detail });
+      return true;
+    },
+  };
+  const calls: Array<{ url: string; method: string; body?: string }> = [];
+  let failPrimary404 = false;
+
+  try {
+    configureHttpTransport(async (req) => {
+      calls.push({ url: req.url, method: req.method, body: req.body });
+      if (req.url.endsWith('/session/csrf.json')) {
+        return { status: 200, text: JSON.stringify({ csrf: 'csrf-notif' }), headers: '' };
+      }
+      if (req.url.endsWith('/notifications/mark-read') && failPrimary404) {
+        return { status: 404, text: '', headers: '' };
+      }
+      return { status: 200, text: JSON.stringify({ success: 'OK' }), headers: '' };
+    }, 'https://linux.do');
+
+    await apiMarkNotificationsRead();
+    assert.ok(calls.some((c) => c.method === 'PUT' && c.url.endsWith('/notifications/mark-read')));
+    assert.equal(dispatched[0]?.type, 'ld:notifications-read');
+
+    failPrimary404 = true;
+    await apiMarkNotificationsRead(888);
+    assert.ok(calls.some((c) => c.method === 'PUT' && c.url.endsWith('/notifications/mark-read.json')));
+    assert.equal(dispatched.length, 2);
   } finally {
     invalidateCache();
     configureHttpTransport(null, '');

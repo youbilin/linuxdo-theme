@@ -104,5 +104,15 @@ export function useUnreadCounts(opts: {
     }));
   }, []);
 
+  useEffect(() => {
+    const onMarkedRead = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ all?: boolean; id?: number }>).detail;
+      if (detail?.all === false) decrementOne();
+      else clearNotificationsUnread();
+    };
+    window.addEventListener('ld:notifications-read', onMarkedRead);
+    return () => window.removeEventListener('ld:notifications-read', onMarkedRead);
+  }, [clearNotificationsUnread, decrementOne]);
+
   return { unreadCounts, clearNotificationsUnread, decrementOne };
 }

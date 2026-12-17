@@ -1,83 +1,96 @@
 /* ==========================================================================
    LINUX DO Extension Panel — Apple UI (Ceramic Light & Obsidian Dark)
-   - Matches themes/apple-ui/src/styles/tokens.css design language 1:1:
-     Liquid Glass sticky header, macOS segmented control, iOS grouped inset
-     settings lists, #0071e3 / #0a84ff Apple Blue, #34c759 spring switches.
+   - Liquid Glass sticky header, icon-enhanced macOS segmented control,
+     2-column Bento theme cards, 2x2 quick stealth grid, labeled form grids,
+     custom range tracks, and responsive Side Panel layout.
    ========================================================================== */
 
 :root {
-  --ap-canvas: #f5f5f7;
+  --ap-canvas: #f4f4f6;
   --ap-surface: #ffffff;
-  --ap-elevated: #f6f6f9;
-  --ap-glass: rgba(255, 255, 255, 0.82);
+  --ap-elevated: #f5f5f8;
+  --ap-glass: rgba(255, 255, 255, 0.84);
   --ap-hover: rgba(0, 0, 0, 0.036);
-  --ap-seg-track: rgba(118, 118, 128, 0.12);
+  --ap-seg-track: rgba(118, 118, 128, 0.115);
   --ap-seg-thumb: #ffffff;
-  --ap-hairline: rgba(0, 0, 0, 0.08);
-  --ap-border: rgba(0, 0, 0, 0.12);
-  --ap-inner-hl: inset 0 0.5px 0 rgba(255, 255, 255, 0.9);
+  --ap-hairline: rgba(0, 0, 0, 0.075);
+  --ap-border: rgba(0, 0, 0, 0.11);
+  --ap-inner-hl: inset 0 0.5px 0 rgba(255, 255, 255, 0.92);
   --ap-text: #1d1d1f;
-  --ap-text-2: #6e6e73;
+  --ap-text-2: #636368;
   --ap-text-3: #86868b;
   --ap-accent: #0071e3;
   --ap-accent-hover: #0077ed;
   --ap-accent-soft: rgba(0, 113, 227, 0.11);
-  --ap-accent-ink: #005bb8;
+  --ap-accent-ring: rgba(0, 113, 227, 0.24);
   --ap-green: #34c759;
+  --ap-amber: #d97706;
+  --ap-amber-soft: rgba(245, 158, 11, 0.14);
+  --ap-red: #e5484d;
   --ap-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.035), 0 0 0 0.5px rgba(0, 0, 0, 0.065);
-  --ap-shadow-pill: 0 1px 3px rgba(0, 0, 0, 0.1), 0 0.5px 1px rgba(0, 0, 0, 0.05);
+  --ap-shadow-card-hover: 0 6px 16px rgba(0, 0, 0, 0.065), 0 0 0 0.5px rgba(0, 0, 0, 0.11);
+  --ap-shadow-pill: 0 1px 3px rgba(0, 0, 0, 0.09), 0 0.5px 1px rgba(0, 0, 0, 0.05);
   --ap-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  --ap-mono: "JetBrains Mono", "SF Mono", ui-monospace, Consolas, monospace;
   --ap-ease: cubic-bezier(0.22, 1, 0.36, 1);
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-panel-theme='light']) {
-    --ap-canvas: #0e0e10;
-    --ap-surface: #1c1c1e;
-    --ap-elevated: #262629;
-    --ap-glass: rgba(24, 24, 27, 0.82);
+    --ap-canvas: #0b0b0d;
+    --ap-surface: #17171a;
+    --ap-elevated: #222226;
+    --ap-glass: rgba(20, 20, 23, 0.85);
     --ap-hover: rgba(255, 255, 255, 0.055);
-    --ap-seg-track: rgba(255, 255, 255, 0.09);
-    --ap-seg-thumb: #323236;
-    --ap-hairline: rgba(255, 255, 255, 0.085);
-    --ap-border: rgba(255, 255, 255, 0.14);
+    --ap-seg-track: rgba(255, 255, 255, 0.085);
+    --ap-seg-thumb: #2c2c31;
+    --ap-hairline: rgba(255, 255, 255, 0.08);
+    --ap-border: rgba(255, 255, 255, 0.13);
     --ap-inner-hl: inset 0 0.5px 0 rgba(255, 255, 255, 0.06);
     --ap-text: #f5f5f7;
-    --ap-text-2: #a1a1a6;
-    --ap-text-3: #8e8e93;
+    --ap-text-2: #a1a1a8;
+    --ap-text-3: #83838a;
     --ap-accent: #0a84ff;
     --ap-accent-hover: #409cff;
-    --ap-accent-soft: rgba(10, 132, 255, 0.18);
-    --ap-accent-ink: #64b5ff;
+    --ap-accent-soft: rgba(10, 132, 255, 0.17);
+    --ap-accent-ring: rgba(10, 132, 255, 0.34);
     --ap-green: #30d158;
-    --ap-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
-    --ap-shadow-pill: 0 1px 3px rgba(0, 0, 0, 0.35), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+    --ap-amber: #fbbf24;
+    --ap-amber-soft: rgba(251, 191, 36, 0.16);
+    --ap-red: #ff6b6b;
+    --ap-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.38), 0 0 0 0.5px rgba(255, 255, 255, 0.075);
+    --ap-shadow-card-hover: 0 6px 18px rgba(0, 0, 0, 0.45), 0 0 0 0.5px rgba(255, 255, 255, 0.14);
+    --ap-shadow-pill: 0 1px 3px rgba(0, 0, 0, 0.4), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
     color-scheme: dark;
   }
 }
 
 :root[data-panel-theme='dark'] {
-  --ap-canvas: #0e0e10;
-  --ap-surface: #1c1c1e;
-  --ap-elevated: #262629;
-  --ap-glass: rgba(24, 24, 27, 0.82);
+  --ap-canvas: #0b0b0d;
+  --ap-surface: #17171a;
+  --ap-elevated: #222226;
+  --ap-glass: rgba(20, 20, 23, 0.85);
   --ap-hover: rgba(255, 255, 255, 0.055);
-  --ap-seg-track: rgba(255, 255, 255, 0.09);
-  --ap-seg-thumb: #323236;
-  --ap-hairline: rgba(255, 255, 255, 0.085);
-  --ap-border: rgba(255, 255, 255, 0.14);
+  --ap-seg-track: rgba(255, 255, 255, 0.085);
+  --ap-seg-thumb: #2c2c31;
+  --ap-hairline: rgba(255, 255, 255, 0.08);
+  --ap-border: rgba(255, 255, 255, 0.13);
   --ap-inner-hl: inset 0 0.5px 0 rgba(255, 255, 255, 0.06);
   --ap-text: #f5f5f7;
-  --ap-text-2: #a1a1a6;
-  --ap-text-3: #8e8e93;
+  --ap-text-2: #a1a1a8;
+  --ap-text-3: #83838a;
   --ap-accent: #0a84ff;
   --ap-accent-hover: #409cff;
-  --ap-accent-soft: rgba(10, 132, 255, 0.18);
-  --ap-accent-ink: #64b5ff;
+  --ap-accent-soft: rgba(10, 132, 255, 0.17);
+  --ap-accent-ring: rgba(10, 132, 255, 0.34);
   --ap-green: #30d158;
-  --ap-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
-  --ap-shadow-pill: 0 1px 3px rgba(0, 0, 0, 0.35), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+  --ap-amber: #fbbf24;
+  --ap-amber-soft: rgba(251, 191, 36, 0.16);
+  --ap-red: #ff6b6b;
+  --ap-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.38), 0 0 0 0.5px rgba(255, 255, 255, 0.075);
+  --ap-shadow-card-hover: 0 6px 18px rgba(0, 0, 0, 0.45), 0 0 0 0.5px rgba(255, 255, 255, 0.14);
+  --ap-shadow-pill: 0 1px 3px rgba(0, 0, 0, 0.4), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
   color-scheme: dark;
 }
 
@@ -85,13 +98,18 @@
   box-sizing: border-box;
 }
 
+*:focus-visible {
+  outline: 2px solid var(--ap-accent);
+  outline-offset: 1px;
+}
+
 html,
 body {
   margin: 0;
   padding: 0;
-  width: 408px;
+  width: 420px;
   min-width: 360px;
-  min-height: 576px;
+  min-height: 580px;
   max-height: 620px;
   background: var(--ap-canvas);
   color: var(--ap-text);
@@ -106,11 +124,10 @@ body {
 .ext-app {
   display: flex;
   flex-direction: column;
-  height: 586px;
+  height: 592px;
   background: var(--ap-canvas);
 }
 
-/* Fluid full-height layout automatically activates inside Chrome Side Panel */
 @media (min-height: 640px) {
   html,
   body {
@@ -127,7 +144,7 @@ body {
 /* ── Liquid Glass Sticky Header ────────────────────────────────────────── */
 .ext-head {
   flex-shrink: 0;
-  padding: 14px 16px 12px;
+  padding: 12px 14px 10px;
   background: var(--ap-glass);
   backdrop-filter: saturate(180%) blur(20px);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
@@ -146,16 +163,16 @@ body {
 .ext-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   min-width: 0;
 }
 
 .ext-brand-logo {
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
+  width: 30px;
+  height: 30px;
+  border-radius: 8.5px;
   object-fit: cover;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12), 0 0 0 0.5px var(--ap-hairline);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14), 0 0 0 0.5px var(--ap-hairline);
   flex-shrink: 0;
 }
 
@@ -173,23 +190,24 @@ body {
 
 .ext-title {
   margin: 0;
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 700;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
   color: var(--ap-text);
 }
 
 .ext-ver {
   padding: 1px 6px;
   border-radius: 999px;
-  background: var(--ap-seg-track);
-  color: var(--ap-text-2);
-  font-size: 10.5px;
-  font-weight: 600;
+  background: var(--ap-accent-soft);
+  color: var(--ap-accent);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
 }
 
 .ext-subtitle {
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--ap-text-2);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -199,13 +217,13 @@ body {
 .ext-head-acts {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-shrink: 0;
 }
 
 .ext-circle-btn {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   border-radius: 999px;
   border: 0;
   background: var(--ap-seg-track);
@@ -213,7 +231,7 @@ body {
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition: background 140ms var(--ap-ease), transform 120ms var(--ap-ease);
+  transition: background 140ms var(--ap-ease), transform 120ms var(--ap-ease), color 140ms var(--ap-ease);
 }
 
 .ext-circle-btn:hover {
@@ -221,34 +239,61 @@ body {
   box-shadow: 0 0 0 0.5px var(--ap-border);
 }
 
-.ext-circle-btn:active {
-  transform: scale(0.94);
+.ext-circle-play {
+  background: var(--ap-accent-soft);
+  color: var(--ap-accent);
 }
 
-/* ── macOS / iOS Segmented Control ─────────────────────────────────────── */
+.ext-circle-play:hover {
+  background: var(--ap-accent);
+  color: #ffffff;
+  box-shadow: none;
+}
+
+.ext-circle-boss:hover {
+  color: var(--ap-accent);
+  background: var(--ap-accent-soft);
+  box-shadow: none;
+}
+
+.ext-circle-btn:active {
+  transform: scale(0.92);
+}
+
+/* ── macOS / iOS Icon-Enhanced Segmented Control ───────────────────────── */
 .ext-tabs {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 2px;
-  margin-top: 12px;
+  margin-top: 10px;
   padding: 3px;
   border-radius: 10px;
   background: var(--ap-seg-track);
 }
 
 .ext-tab {
-  flex: 1;
-  height: 27px;
-  padding: 0 6px;
+  position: relative;
+  height: 28px;
+  padding: 0 4px;
   border: 0;
   border-radius: 7.5px;
   background: transparent;
   color: var(--ap-text-2);
   font: inherit;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: color 150ms var(--ap-ease), background 150ms var(--ap-ease), box-shadow 150ms var(--ap-ease);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   white-space: nowrap;
+  transition: color 150ms var(--ap-ease), background 150ms var(--ap-ease), box-shadow 150ms var(--ap-ease);
+}
+
+.ext-tab svg {
+  opacity: 0.72;
+  flex-shrink: 0;
 }
 
 .ext-tab:hover:not(.is-active) {
@@ -262,40 +307,276 @@ body {
   box-shadow: var(--ap-shadow-pill);
 }
 
+.ext-tab.is-active svg {
+  opacity: 1;
+  color: var(--ap-accent);
+}
+
+.ext-tab-dot {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ap-accent);
+}
+
 /* ── Scrollable Body ───────────────────────────────────────────────────── */
 .ext-body {
   flex: 1;
   min-height: 0;
-  padding: 14px 16px 18px;
+  padding: 12px 14px 16px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   overflow-y: auto;
   scrollbar-width: thin;
+  scrollbar-color: var(--ap-border) transparent;
+}
+
+.ext-body::-webkit-scrollbar {
+  width: 5px;
+}
+
+.ext-body::-webkit-scrollbar-thumb {
+  background: var(--ap-border);
+  border-radius: 999px;
+}
+
+.ext-loading-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--ap-surface);
+  color: var(--ap-text-2);
+  font-size: 12px;
+  box-shadow: var(--ap-shadow-card);
+}
+
+.ext-section-head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 3px 4px -4px;
 }
 
 .ext-section-title {
-  flex-shrink: 0;
-  margin: 2px 0 -6px 6px;
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
   color: var(--ap-text-3);
-  text-transform: uppercase;
 }
 
-/* ── Theme Selector Cards (Apple Floating Ceramic Cards) ───────────────── */
-.ext-theme-list {
+.ext-section-badge {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ap-text-2);
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--ap-seg-track);
+}
+
+/* ── On-Demand Contextual Live Host / CF Alert Strips ──────────────────── */
+.ext-live-strip {
   flex-shrink: 0;
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: var(--ap-surface);
+  box-shadow: var(--ap-shadow-card);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ext-live-strip-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ext-live-strip-copy {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.ext-live-strip-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ap-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ext-live-strip-sub {
+  font-size: 10.5px;
+  color: var(--ap-text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ext-cf-strip {
+  flex-shrink: 0;
+  padding: 7px 10px;
+  border-radius: 11px;
+  background: var(--ap-amber-soft);
+  color: var(--ap-amber);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.ext-cf-strip-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ext-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ap-text-3);
+  flex-shrink: 0;
+}
+
+.ext-live-dot.is-live {
+  background: var(--ap-green);
+  box-shadow: 0 0 0 3px rgba(52, 199, 89, 0.22);
+}
+
+.ext-quick-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ext-quick-btn {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8.5px;
+  border: 0.5px solid var(--ap-border);
+  background: var(--ap-elevated);
+  color: var(--ap-text);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: background 140ms var(--ap-ease), transform 120ms var(--ap-ease), border-color 140ms var(--ap-ease);
+}
+
+.ext-quick-btn:hover:not(:disabled) {
+  background: var(--ap-hover);
+  border-color: var(--ap-accent-ring);
+}
+
+.ext-quick-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.ext-quick-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.ext-quick-btn.is-accent {
+  background: var(--ap-accent);
+  border-color: transparent;
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: 0 1px 6px rgba(0, 113, 227, 0.26);
+}
+
+.ext-quick-btn.is-accent:hover {
+  background: var(--ap-accent-hover);
+}
+
+.ext-quick-btn.is-warn {
+  background: var(--ap-amber-soft);
+  border-color: rgba(245, 158, 11, 0.4);
+  color: var(--ap-amber);
+  font-weight: 600;
+}
+
+.ext-session-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: var(--ap-elevated);
+  color: var(--ap-text-2);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.ext-session-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+.ext-session-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ext-session-bar.is-ok {
+  background: rgba(52, 199, 89, 0.13);
+  color: #1f883d;
+}
+
+:root[data-panel-theme='dark'] .ext-session-bar.is-ok {
+  color: #30d158;
+}
+
+.ext-session-bar.is-warn {
+  background: var(--ap-amber-soft);
+  color: var(--ap-amber);
+}
+
+@keyframes ext-spin-kf {
+  to { transform: rotate(360deg); }
+}
+
+.ext-spin {
+  animation: ext-spin-kf 0.9s linear infinite;
+}
+
+/* ── 2-Column Bento Theme Cards ────────────────────────────────────────── */
+.ext-theme-grid {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
 .ext-theme-card {
   width: 100%;
   text-align: left;
-  padding: 11px 12px;
+  padding: 10px 11px;
   border-radius: 14px;
   border: 0;
   background: var(--ap-surface);
@@ -303,31 +584,62 @@ body {
   box-shadow: var(--ap-shadow-card);
   cursor: pointer;
   display: flex;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  gap: 8px;
   transition: transform 140ms var(--ap-ease), box-shadow 160ms var(--ap-ease), background 140ms var(--ap-ease);
 }
 
+.ext-theme-card.is-wide {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+  gap: 11px;
+}
+
+.ext-theme-card.is-wide .ext-theme-card-head {
+  width: auto;
+  flex-shrink: 0;
+}
+
+.ext-theme-card.is-wide .ext-card-badge {
+  position: absolute;
+  top: 10px;
+  right: 11px;
+}
+
+.ext-theme-card.is-wide {
+  position: relative;
+  padding-right: 72px;
+}
+
 .ext-theme-card:hover {
-  transform: translateY(-0.5px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.07), 0 0 0 1px var(--ap-border);
+  transform: translateY(-1px);
+  box-shadow: var(--ap-shadow-card-hover);
 }
 
 .ext-theme-card:active {
-  transform: scale(0.99);
+  transform: scale(0.985);
 }
 
 .ext-theme-card.is-active {
-  box-shadow: 0 0 0 2px var(--ap-accent), 0 4px 14px rgba(0, 113, 227, 0.14);
+  box-shadow: 0 0 0 2px var(--ap-accent), 0 4px 14px var(--ap-accent-soft);
+}
+
+.ext-theme-card-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
 }
 
 .ext-swatch {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
   display: grid;
   place-items: center;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
   flex-shrink: 0;
   box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.35), 0 1px 3px rgba(0, 0, 0, 0.12);
@@ -348,26 +660,19 @@ body {
   gap: 2px;
 }
 
-.ext-card-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
 .ext-card-name {
   font-weight: 600;
-  font-size: 13.5px;
-  letter-spacing: -0.01em;
+  font-size: 13px;
+  letter-spacing: -0.015em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .ext-card-badge {
-  padding: 2px 8px;
+  padding: 2px 7px;
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 600;
   background: var(--ap-seg-track);
   color: var(--ap-text-2);
@@ -383,13 +688,192 @@ body {
 }
 
 .ext-card-desc {
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--ap-text-2);
-  line-height: 1.4;
+  line-height: 1.38;
   display: -webkit-box;
-  -webkit-line-clamp: 1;
+  -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+/* ── 2-Column Workplace Host Cards ─────────────────────────────────────── */
+.ext-host-grid {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ext-host-card {
+  padding: 9px 10px;
+  border-radius: 13px;
+  background: var(--ap-surface);
+  box-shadow: var(--ap-shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: box-shadow 150ms var(--ap-ease);
+}
+
+.ext-host-card.is-on {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05), 0 0 0 1px var(--ap-accent-soft);
+}
+
+.ext-host-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.ext-host-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ap-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ext-host-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.ext-host-domain {
+  font-size: 10.5px;
+  color: var(--ap-text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 2x2 Quick Stealth Grid (Display Tab) ──────────────────────────────── */
+.ext-stealth-grid {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ext-stealth-card {
+  text-align: left;
+  padding: 10px 11px;
+  border-radius: 13px;
+  border: 0;
+  background: var(--ap-surface);
+  color: var(--ap-text);
+  box-shadow: var(--ap-shadow-card);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  transition: transform 120ms var(--ap-ease), box-shadow 150ms var(--ap-ease), background 150ms var(--ap-ease);
+}
+
+.ext-stealth-card:hover {
+  box-shadow: var(--ap-shadow-card-hover);
+}
+
+.ext-stealth-card:active {
+  transform: scale(0.98);
+}
+
+.ext-stealth-card.is-on {
+  background: var(--ap-accent-soft);
+  box-shadow: 0 0 0 1.5px var(--ap-accent);
+}
+
+.ext-stealth-top,
+.ext-stealth-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.ext-stealth-name {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.ext-stealth-hint {
+  font-size: 10.5px;
+  color: var(--ap-text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ext-mini-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ap-seg-track);
+  border: 1px solid var(--ap-border);
+  flex-shrink: 0;
+  transition: background 150ms var(--ap-ease), border-color 150ms var(--ap-ease);
+}
+
+.ext-mini-dot.is-on {
+  background: var(--ap-green);
+  border-color: var(--ap-green);
+  box-shadow: 0 0 0 2.5px rgba(52, 199, 89, 0.22);
+}
+
+.ext-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--ap-elevated);
+  border: 0.5px solid var(--ap-border);
+  color: var(--ap-text-2);
+  font-family: var(--ap-mono);
+  font-size: 10px;
+  font-weight: 600;
+  margin-left: 5px;
+  vertical-align: middle;
+}
+
+/* ── Mini Segmented Control (Appearance) ───────────────────────────────── */
+.ext-mini-seg {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--ap-seg-track);
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.ext-mini-seg-btn {
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ap-text-2);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 140ms var(--ap-ease), color 140ms var(--ap-ease);
+}
+
+.ext-mini-seg-btn.is-active {
+  background: var(--ap-seg-thumb);
+  color: var(--ap-text);
+  font-weight: 600;
+  box-shadow: var(--ap-shadow-pill);
 }
 
 /* ── Apple Grouped Inset Settings List ─────────────────────────────────── */
@@ -406,15 +890,50 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 14px;
+  padding: 9px 13px;
   position: relative;
 }
 
-.ext-group .ext-row + .ext-row::before {
+.ext-row-range {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+}
+
+.ext-range-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ext-value-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--ap-seg-track);
+  color: var(--ap-text);
+  font-family: var(--ap-mono);
+  font-size: 11px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.ext-value-pill.is-clickable {
+  background: var(--ap-accent-soft);
+  color: var(--ap-accent);
+  cursor: pointer;
+}
+
+.ext-group .ext-row + .ext-row::before,
+.ext-group .ext-row + .ext-row-stack::before,
+.ext-group .ext-row-stack + .ext-row::before,
+.ext-group .ext-row-stack + .ext-row-stack::before,
+.ext-group .ext-rl-item + .ext-rl-item::before {
   content: '';
   position: absolute;
   top: 0;
-  left: 14px;
+  left: 13px;
   right: 0;
   height: 0.5px;
   background: var(--ap-hairline);
@@ -428,7 +947,7 @@ body {
 }
 
 .ext-row-title {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
   color: var(--ap-text);
 }
@@ -441,10 +960,35 @@ body {
   white-space: nowrap;
 }
 
+/* ── Labeled 2-Column Form Grid ────────────────────────────────────────── */
+.ext-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ext-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ext-field-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ap-text-2);
+}
+
+.ext-input-mono {
+  font-family: var(--ap-mono);
+  font-size: 11.5px;
+}
+
 /* ── Authentic Apple iOS Spring Switch ─────────────────────────────────── */
 .ext-switch {
-  width: 42px;
-  height: 25px;
+  width: 38px;
+  height: 22px;
   border-radius: 999px;
   border: 0;
   background: rgba(120, 120, 128, 0.28);
@@ -463,19 +1007,19 @@ body {
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 21px;
-  height: 21px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   background: #ffffff;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2), 0 0 1px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 1.5px 3.5px rgba(0, 0, 0, 0.22), 0 0 1px rgba(0, 0, 0, 0.12);
   transition: transform 200ms var(--ap-ease);
 }
 
 .ext-switch.is-on::after {
-  transform: translateX(17px);
+  transform: translateX(16px);
 }
 
-/* ── Apple Inputs, Sliders & Buttons ───────────────────────────────────── */
+/* ── Apple Inputs, Custom Sliders & Buttons ────────────────────────────── */
 .ext-input,
 .ext-select {
   height: 28px;
@@ -487,6 +1031,13 @@ body {
   font: inherit;
   font-size: 12px;
   outline: none;
+  width: 100%;
+  min-width: 0;
+  transition: border-color 140ms var(--ap-ease), box-shadow 140ms var(--ap-ease);
+}
+
+.ext-select {
+  width: auto;
 }
 
 .ext-input:focus,
@@ -496,9 +1047,39 @@ body {
 }
 
 .ext-range {
+  -webkit-appearance: none;
+  appearance: none;
   width: 112px;
-  accent-color: var(--ap-accent);
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--ap-accent) 0%,
+    var(--ap-accent) var(--range-pct, 50%),
+    var(--ap-seg-track) var(--range-pct, 50%),
+    var(--ap-seg-track) 100%
+  );
   cursor: pointer;
+}
+
+.ext-range-full {
+  width: 100%;
+}
+
+.ext-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 0.5px solid rgba(0, 0, 0, 0.14);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.24);
+  transition: transform 120ms var(--ap-ease);
+}
+
+.ext-range::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
 }
 
 .ext-btn-row {
@@ -510,13 +1091,13 @@ body {
 .ext-btn {
   flex-shrink: 0;
   height: 32px;
-  padding: 0 14px;
-  border-radius: 999px;
+  padding: 0 13px;
+  border-radius: 10px;
   border: 0.5px solid var(--ap-border);
   background: var(--ap-surface);
   color: var(--ap-text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 500;
   cursor: pointer;
   display: inline-flex;
@@ -527,22 +1108,28 @@ body {
   transition: background 140ms var(--ap-ease), transform 120ms var(--ap-ease);
 }
 
-.ext-btn:hover {
+.ext-btn:hover:not(:disabled) {
   background: var(--ap-hover);
 }
 
-.ext-btn:active {
+.ext-btn:active:not(:disabled) {
   transform: scale(0.97);
+}
+
+.ext-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .ext-btn-primary {
   background: var(--ap-accent);
   border-color: transparent;
   color: #ffffff;
+  font-weight: 600;
   box-shadow: 0 2px 8px rgba(0, 113, 227, 0.25);
 }
 
-.ext-btn-primary:hover {
+.ext-btn-primary:hover:not(:disabled) {
   background: var(--ap-accent-hover);
 }
 
@@ -553,134 +1140,62 @@ body {
 .ext-btn-sm {
   height: 26px;
   padding: 0 10px;
+  border-radius: 8px;
   font-size: 11.5px;
 }
 
 .ext-btn-danger {
-  color: #e5484d;
+  color: var(--ap-red);
 }
 
-/* ── Smart Active-Tab Context Banner ───────────────────────────────────── */
-.ext-context-card {
-  flex-shrink: 0;
-  padding: 10px 12px;
-  border-radius: 14px;
-  background: var(--ap-surface);
-  box-shadow: var(--ap-shadow-card);
+/* ── Governance Chips, Color Picker & Inline Forms ─────────────────────── */
+.ext-row-stack {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  padding: 10px 13px;
+  position: relative;
 }
 
-.ext-context-top {
+.ext-mark-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 
-.ext-context-meta {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  gap: 1px;
-}
-
-.ext-context-title {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--ap-text);
-  display: flex;
+.ext-color-dots {
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
-.ext-live-dot {
-  width: 7px;
-  height: 7px;
+.ext-color-dot {
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
-  background: var(--ap-text-3);
-  flex-shrink: 0;
+  border: 2px solid transparent;
+  padding: 0;
+  cursor: pointer;
+  transition: transform 120ms var(--ap-ease), box-shadow 120ms var(--ap-ease);
 }
 
-.ext-live-dot.is-live {
-  background: var(--ap-green);
-  box-shadow: 0 0 0 3px rgba(52, 199, 89, 0.2);
-}
-
-.ext-context-sub {
-  font-size: 11px;
-  color: var(--ap-text-2);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ext-context-acts {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.ext-session-pill {
-  font-size: 11px;
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: var(--ap-seg-track);
-  color: var(--ap-text-2);
-}
-
-.ext-session-pill.is-ok {
-  background: rgba(52, 199, 89, 0.14);
-  color: #1f883d;
-}
-
-:root[data-panel-theme='dark'] .ext-session-pill.is-ok {
-  color: #30d158;
-}
-
-.ext-session-pill.is-warn {
-  background: rgba(245, 158, 11, 0.16);
-  color: #b45309;
-}
-
-:root[data-panel-theme='dark'] .ext-session-pill.is-warn {
-  color: #fbbf24;
-}
-
-/* ── Apple Pill Chips & Inline Add Forms (Governance CRUD) ─────────────── */
-.ext-row-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 14px;
-  position: relative;
-}
-
-.ext-group .ext-row + .ext-row-stack::before,
-.ext-group .ext-row-stack + .ext-row::before,
-.ext-group .ext-row-stack + .ext-row-stack::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 14px;
-  right: 0;
-  height: 0.5px;
-  background: var(--ap-hairline);
+.ext-color-dot.is-active {
+  transform: scale(1.18);
+  box-shadow: 0 0 0 1.5px var(--ap-surface), 0 0 0 3px var(--ap-text);
 }
 
 .ext-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
 }
 
 .ext-chip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 8px 3px 9px;
+  padding: 3px 7px 3px 9px;
   border-radius: 999px;
   background: var(--ap-elevated);
   border: 0.5px solid var(--ap-border);
@@ -713,7 +1228,7 @@ body {
 
 .ext-chip-x:hover {
   background: rgba(229, 72, 77, 0.2);
-  color: #e5484d;
+  color: var(--ap-red);
 }
 
 .ext-inline-form {
@@ -732,24 +1247,74 @@ body {
   color: var(--ap-text-3);
 }
 
-/* ── Read-Later Cards ──────────────────────────────────────────────────── */
+/* ── Tools Overview Tiles & Read-Later List ────────────────────────────── */
+.ext-stat-grid {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.ext-stat-tile {
+  padding: 9px 10px;
+  border-radius: 13px;
+  background: var(--ap-surface);
+  box-shadow: var(--ap-shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ext-stat-label {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ap-text-3);
+}
+
+.ext-stat-val {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ap-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ext-stat-val.is-accent {
+  color: var(--ap-accent);
+}
+
+.ext-stat-sub {
+  font-size: 10px;
+  color: var(--ap-text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ext-empty-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px;
+  color: var(--ap-text-3);
+}
+
+.ext-empty-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
 .ext-rl-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 10px 14px;
+  padding: 9px 13px;
   position: relative;
-}
-
-.ext-group .ext-rl-item + .ext-rl-item::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 14px;
-  right: 0;
-  height: 0.5px;
-  background: var(--ap-hairline);
 }
 
 .ext-rl-copy {
@@ -784,12 +1349,12 @@ body {
 /* ── Glass Status Footer ───────────────────────────────────────────────── */
 .ext-status {
   flex-shrink: 0;
-  height: 34px;
-  padding: 0 16px;
+  height: 32px;
+  padding: 0 14px;
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--ap-text-2);
   background: var(--ap-glass);
   backdrop-filter: saturate(180%) blur(16px);
@@ -804,8 +1369,32 @@ body {
   flex-shrink: 0;
 }
 
+.ext-status-dot.is-busy {
+  background: var(--ap-accent);
+  box-shadow: 0 0 0 3px var(--ap-accent-soft);
+}
+
 .ext-status-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* ── Side Panel Wider Responsive Polish ────────────────────────────────── */
+@media (min-width: 500px) {
+  .ext-head,
+  .ext-body,
+  .ext-status {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+
+  .ext-theme-grid,
+  .ext-host-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .ext-theme-card.is-wide {
+    grid-column: span 2;
+  }
 }

@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import type { KeywordFilterRule, LdSettings, LdUserMarkTag } from '../../../shared/types/discourse';
 import { validateKeywordPattern } from '../../../shared/services/filters';
+import { RangeRow, SectionHeader } from './components';
 
 interface GovernanceSectionProps {
   settings: LdSettings;
@@ -24,6 +25,7 @@ export function GovernanceSection({
   const [banDraft, setBanDraft] = useState('');
   const [markUser, setMarkUser] = useState('');
   const [markText, setMarkText] = useState('');
+  const [markColor, setMarkColor] = useState(MARK_COLORS[0]);
 
   const addWatchWord = () => {
     const clean = watchDraft.trim();
@@ -95,8 +97,7 @@ export function GovernanceSection({
     const t = markText.trim();
     if (!u || !t) return;
     const prevList = settings.userMarks[u] || [];
-    const color = MARK_COLORS[(Object.keys(settings.userMarks).length + prevList.length) % MARK_COLORS.length];
-    const nextTag: LdUserMarkTag = { text: t.slice(0, 24), color };
+    const nextTag: LdUserMarkTag = { text: t.slice(0, 24), color: markColor };
     void onPatch({
       userMarks: {
         ...settings.userMarks,
@@ -116,36 +117,34 @@ export function GovernanceSection({
   };
 
   const markEntries = Object.entries(settings.userMarks || {});
+  const markCount = markEntries.reduce((sum, [, tags]) => sum + tags.length, 0);
 
   return (
     <>
-      <div class="ext-section-title">阅读与降噪</div>
+      <SectionHeader title="阅读与降噪" />
       <div class="ext-group">
         {renderToggle('高亮楼主', '标记 OP 后续回复', 'highlightOP')}
         {renderToggle('只看楼主', '快捷键 R', 'onlyOP')}
         {renderToggle('水贴自动折叠', '折叠短水回复并支持点击展开', 'spamFilterEnabled')}
         {settings.spamFilterEnabled && (
-          <div class="ext-row">
-            <div class="ext-row-label">
-              <span class="ext-row-title">水贴短句阈值 ({settings.spamMaxLength} 字)</span>
-              <span class="ext-row-hint">命中短水词且字数不超过此阈值将折叠</span>
-            </div>
-            <input
-              class="ext-range"
-              type="range"
-              min={6}
-              max={40}
-              step={2}
-              value={settings.spamMaxLength}
-              onInput={(e) =>
-                void onPatch({ spamMaxLength: Number((e.target as HTMLInputElement).value) })
-              }
-            />
-          </div>
+          <RangeRow
+            title="水贴短句阈值"
+            hint="命中短水词且字数不超过此阈值将折叠"
+            valueLabel={`${settings.spamMaxLength} 字`}
+            min={6}
+            max={40}
+            step={2}
+            value={settings.spamMaxLength}
+            defaultValue={14}
+            onChange={(v) => void onPatch({ spamMaxLength: v })}
+          />
         )}
       </div>
 
-      <div class="ext-section-title">关注词与屏蔽词</div>
+      <SectionHeader
+        title="关注词与屏蔽词"
+        badge={`${settings.watchKeywords.length + settings.keywordFilters.length} 条`}
+      />
       <div class="ext-group">
         {renderToggle('关注词高亮', '标题微指示条 + 正文高亮', 'watchHighlightEnabled')}
         <div class="ext-row-stack">
@@ -162,7 +161,7 @@ export function GovernanceSection({
             <button
               type="button"
               class="ext-btn ext-btn-primary ext-btn-sm"
-              disabled={disabled}
+              disabled={disabled || !watchDraft.trim()}
               onClick={addWatchWord}
             >
               添加
@@ -185,7 +184,7 @@ export function GovernanceSection({
               ))}
             </div>
           ) : (
-            <span class="ext-empty-hint">暂无关注词</span>
+            <span class="ext-empty-hint">暂无关注词，添加后会在列表标题和正文中自动高亮</span>
           )}
         </div>
 
@@ -207,7 +206,7 @@ export function GovernanceSection({
             <button
               type="button"
               class="ext-btn ext-btn-sm"
-              disabled={disabled}
+              disabled={disabled || !muteDraft.trim()}
               onClick={addMuteRule}
             >
               屏蔽
@@ -230,12 +229,15 @@ export function GovernanceSection({
               ))}
             </div>
           ) : (
-            <span class="ext-empty-hint">暂无屏蔽词</span>
+            <span class="ext-empty-hint">暂无屏蔽词规则</span>
           )}
         </div>
       </div>
 
-      <div class="ext-section-title">黑名单与用户备注</div>
+      <SectionHeader
+        title="黑名单与用户备注"
+        badge={`${settings.blockedUsersLocal.length} 屏蔽 · ${markCount} 备注`}
+      />
       <div class="ext-group">
         <div class="ext-row">
           <div class="ext-row-label">
@@ -269,7 +271,7 @@ export function GovernanceSection({
             <button
               type="button"
               class="ext-btn ext-btn-sm"
-              disabled={disabled}
+              disabled={disabled || !banDraft.trim()}
               onClick={addBlockedUser}
             >
               拉黑
@@ -297,15 +299,31 @@ export function GovernanceSection({
         </div>
 
         <div class="ext-row-stack">
-          <div class="ext-row-label">
-            <span class="ext-row-title">用户彩色备注</span>
-            <span class="ext-row-hint">在列表和楼层用户名旁显示自定义标签</span>
+          <div class="ext-mark-head">
+            <div class="ext-row-label">
+              <span class="ext-row-title">用户彩色备注</span>
+              <span class="ext-row-hint">在列表和楼层用户名旁显示标签</span>
+            </div>
+            <div class="ext-color-dots" role="radiogroup" aria-label="备注标签颜色">
+              {MARK_COLORS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  role="radio"
+                  aria-checked={markColor === c}
+                  aria-label={`选择颜色 ${c}`}
+                  class={`ext-color-dot${markColor === c ? ' is-active' : ''}`}
+                  style={{ background: c }}
+                  onClick={() => setMarkColor(c)}
+                />
+              ))}
+            </div>
           </div>
           <div class="ext-inline-form">
             <input
               class="ext-input"
               placeholder="用户名"
-              style={{ maxWidth: '108px' }}
+              style={{ maxWidth: '104px' }}
               value={markUser}
               onInput={(e) => setMarkUser((e.target as HTMLInputElement).value)}
             />
@@ -321,7 +339,7 @@ export function GovernanceSection({
             <button
               type="button"
               class="ext-btn ext-btn-sm"
-              disabled={disabled}
+              disabled={disabled || !markUser.trim() || !markText.trim()}
               onClick={addUserMark}
             >
               备注
@@ -354,7 +372,7 @@ export function GovernanceSection({
         </div>
       </div>
 
-      <div class="ext-section-title">交互与防窥水印</div>
+      <SectionHeader title="交互与防窥水印" />
       <div class="ext-group">
         {renderToggle('新标签打开话题', '绕过 SPA 路由劫持', 'openTopicInNewTab')}
         {renderToggle('增强图片预览灯箱', '缩放 / 拖拽 / 旋转 / 切图', 'enhancedImageViewer')}

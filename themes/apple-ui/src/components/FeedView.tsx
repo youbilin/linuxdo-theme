@@ -16,6 +16,7 @@ import {
 } from '@ld-shared/utils/format';
 import { useTopicPrefetch } from '@ld-shared/hooks/useTopicPrefetch';
 import { themeScrollElement } from '@ld-shared/theme/dom';
+import { TopicUnreadDot } from '@ld-shared/ui/UnreadDot';
 import { IconBookmark, IconCheck, IconRefresh } from './Icons';
 
 interface FeedViewProps {
@@ -158,6 +159,7 @@ const TopicRow = memo(function TopicRow({
             </span>
           )}
           {(topic.closed || topic.archived) && <span class="ld-apple-micro-badge is-closed">已闭</span>}
+          <TopicUnreadDot topic={topic} compact={unreadCount > 0} />
           <span class="ld-apple-topic-title">{topic.title}</span>
         </div>
 

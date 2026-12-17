@@ -19,6 +19,8 @@ import { enhanceDiscourseProse } from '@ld-shared/utils/rich-render';
 import { escapeHtml } from '@ld-shared/utils/html';
 import { topicUrl } from '@ld-shared/theme/runtime';
 import { ReactionGlyph } from './ReactionGlyph';
+import { PollCard } from '@ld-shared/ui/PollCard';
+import { PostReadDot } from '@ld-shared/ui/UnreadDot';
 import { PostMarkdownEditor } from './topic/PostMarkdownEditor';
 import { SolutionBox } from './topic/SolutionBox';
 import {
@@ -91,6 +93,7 @@ export interface TopicPostCardProps {
   canReply: boolean;
   topicArchived: boolean;
   autoFoldLongCode: boolean;
+  pollsEnabled?: boolean;
   user: LdCurrentUser | null;
   capabilities: LdSiteCapabilities;
   onOpenProfile: (username: string) => void;
@@ -127,6 +130,7 @@ export const TopicPostCard = memo(function TopicPostCard({
   canReply,
   topicArchived,
   autoFoldLongCode,
+  pollsEnabled = true,
   user,
   capabilities,
   onOpenProfile,
@@ -160,9 +164,10 @@ export const TopicPostCard = memo(function TopicPostCard({
     delete el.dataset.ldProseDone;
     enhanceDiscourseProse(el, {
       autoFoldLongCode,
+      hideRawPolls: Boolean(pollsEnabled && post.polls?.length),
       onToast,
     });
-  }, [post.cooked, isEditing, autoFoldLongCode, onToast]);
+  }, [post.cooked, post.polls, isEditing, autoFoldLongCode, pollsEnabled, onToast]);
 
   // Flip reaction/boost popovers downward when the row sits near the top of the
   // reading scroll viewport so the popover is never clipped by the sticky header.
@@ -290,22 +295,25 @@ export const TopicPostCard = memo(function TopicPostCard({
           </div>
         </button>
 
-        <button
-          type="button"
-          class="ld-apple-floor-num ld-apple-num"
-          title={`复制 #${post.post_number} 楼直链`}
-          onClick={async () => {
-            const link = `${topicUrl(null, post.topic_id)}/${post.post_number}`;
-            try {
-              await navigator.clipboard.writeText(link);
-              onToast(`已复制 #${post.post_number} 楼链接`, 'success');
-            } catch {
-              onToast('复制链接失败', 'error');
-            }
-          }}
-        >
-          #{post.post_number}
-        </button>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+          <PostReadDot read={post.read} loggedIn={Boolean(user)} />
+          <button
+            type="button"
+            class="ld-apple-floor-num ld-apple-num"
+            title={`复制 #${post.post_number} 楼直链`}
+            onClick={async () => {
+              const link = `${topicUrl(null, post.topic_id)}/${post.post_number}`;
+              try {
+                await navigator.clipboard.writeText(link);
+                onToast(`已复制 #${post.post_number} 楼链接`, 'success');
+              } catch {
+                onToast('复制链接失败', 'error');
+              }
+            }}
+          >
+            #{post.post_number}
+          </button>
+        </div>
       </div>
 
       {post.reply_to_post_number && (
@@ -341,6 +349,18 @@ export const TopicPostCard = memo(function TopicPostCard({
           dangerouslySetInnerHTML={{ __html: post.cooked }}
         />
       )}
+
+      {!isEditing &&
+        pollsEnabled &&
+        post.polls?.map((poll) => (
+          <PollCard
+            key={poll.name}
+            postId={post.id}
+            poll={poll}
+            initialVotes={post.polls_votes?.[poll.name]}
+            onToast={onToast}
+          />
+        ))}
 
       {/* Accepted Solution Card attached right beneath OP (#1), matching native Discourse */}
       {opSolutions.length > 0 && (

@@ -10,8 +10,8 @@
   "dist": "dist/linuxdo-apple-ui.user.js",
   "build": {
     "budget": {
-      "raw": 532480,
-      "gzip": 155648
+      "raw": 563200,
+      "gzip": 165888
     }
   },
   "tags": ["apple-ui", "linuxdo", "discourse", "ceramic-light", "obsidian-dark", "spa-shell", "preact", "typescript"],

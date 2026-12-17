@@ -1,21 +1,13 @@
 import { Fragment } from 'preact';
 import { memo } from '@ld-shared/utils/memo';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type {
-  LdCategory,
-  LdCurrentUser,
-  LdPostItem,
-  LdSettings,
-  LdTopicDetail,
-} from '@ld-shared/types/discourse';
-import {
-  apiSendTimings,
-  fetchTopicSummary,
-  type LdTopicSummaryResult,
-} from '@ld-shared/services/discourse-api';
+import type { LdCategory, LdCurrentUser, LdPostItem, LdSettings, LdTopicDetail } from '@ld-shared/types/discourse';
+import { fetchTopicSummary, type LdTopicSummaryResult } from '@ld-shared/services/discourse-api';
+import { applyPostsMarkedRead, collectVisiblePostNumbers, createReadTracker } from '@ld-shared/features/read-track';
+import { Scope } from '@ld-shared/runtime/scope';
 import { useSiteCapabilities } from '@ld-shared/hooks/useSiteCapabilities';
-import { useTopicReader } from '@ld-shared/hooks/useTopicReader';
-import { parseSameSiteLink } from '@ld-shared/router/routes';
+import { useTopicReader, type TopicReaderController } from '@ld-shared/hooks/useTopicReader';
+import { parseSameSiteLink, syncTopicFloorUrl } from '@ld-shared/router/routes';
 import { getThemeRuntime } from '@ld-shared/theme/runtime';
 import { stripHtml } from '@ld-shared/utils/format';
 import { scrollFloorIntoView } from '@ld-shared/utils/post-stream';
@@ -33,6 +25,12 @@ import { usePostActions } from './topic/usePostActions';
 import { TopicPostCard } from './TopicPostCard';
 import { ReplyDock, type ReplyTarget } from './ReplyDock';
 
+export interface TopicSheetReaderBridge {
+  reader: TopicReaderController;
+  scrollEl: HTMLElement | null;
+  bodyEl: HTMLElement | null;
+}
+
 interface TopicSheetProps {
   topicId: number | null;
   initialPostNumber?: number;
@@ -44,6 +42,10 @@ interface TopicSheetProps {
   onClose: () => void;
   onPrevTopic: () => void;
   onNextTopic: () => void;
+  focusReader: boolean;
+  onToggleFocusReader: () => void;
+  autoReadRunning?: boolean;
+  onToggleAutoRead?: () => void;
   onToggleExpand: () => void;
   onSelectCategory: (catId: number) => void;
   onSelectTag: (slug: string) => void;
@@ -51,29 +53,18 @@ interface TopicSheetProps {
   onOpenProfile: (username: string) => void;
   onOpenImages: (images: string[], index: number) => void;
   onTopicLoaded: (detail: LdTopicDetail) => void;
+  onPostsMarkedRead?: (topicId: number, postNumbers: number[]) => void;
+  readerBridgeRef?: { current: TopicSheetReaderBridge | null };
   onToast: (text: string, tone?: 'default' | 'success' | 'error' | 'warning') => void;
 }
 
-export const TopicSheet = memo(function TopicSheet({
-  topicId,
-  initialPostNumber,
-  user,
-  categoryMap,
-  settings,
-  hasPrev,
-  hasNext,
-  onClose,
-  onPrevTopic,
-  onNextTopic,
-  onToggleExpand,
-  onSelectCategory,
-  onSelectTag,
-  onOpenTopic,
-  onOpenProfile,
-  onOpenImages,
-  onTopicLoaded,
-  onToast,
-}: TopicSheetProps) {
+export const TopicSheet = memo(function TopicSheet(props: TopicSheetProps) {
+  const {
+    topicId, initialPostNumber, user, categoryMap, settings, hasPrev, hasNext,
+    onClose, onPrevTopic, onNextTopic, focusReader, onToggleFocusReader, autoReadRunning, onToggleAutoRead, onToggleExpand,
+    onSelectCategory, onSelectTag, onOpenTopic, onOpenProfile, onOpenImages,
+    onTopicLoaded, onPostsMarkedRead, readerBridgeRef, onToast,
+  } = props;
   const [onlyOp, setOnlyOp] = useState(false);
   const [showStickyTitle, setShowStickyTitle] = useState(false);
   const [highlightedFloor, setHighlightedFloor] = useState<number | null>(null);
@@ -103,7 +94,6 @@ export const TopicSheet = memo(function TopicSheet({
   const postNodesRef = useRef<HTMLElement[]>([]);
   const stickyTitleRef = useRef(false);
   const activeFloorRef = useRef(1);
-  const sentTimingsRef = useRef<Set<number>>(new Set());
   const proseTextCacheRef = useRef(new Map<number, { cooked: string; text: string }>());
   const timeoutsRef = useRef<number[]>([]);
   const jumpedInitialRef = useRef('');
@@ -162,6 +152,11 @@ export const TopicSheet = memo(function TopicSheet({
   });
   const readerRef = useRef(reader);
   readerRef.current = reader;
+  if (readerBridgeRef) {
+    readerBridgeRef.current = topicId
+      ? { get reader() { return readerRef.current; }, get scrollEl() { return scrollRef.current; }, get bodyEl() { return bodyRef.current; } }
+      : null;
+  }
 
   const {
     detail,
@@ -242,39 +237,45 @@ export const TopicSheet = memo(function TopicSheet({
     setShowStickyTitle(false);
     stickyTitleRef.current = false;
     prevScrollTopRef.current = 0;
-    sentTimingsRef.current.clear();
     if (progressRef.current) {
       progressRef.current.style.transform = 'scaleX(0)';
     }
   }, [topicId, resetPostActions]);
 
-  // Cancel any pending rAF on unmount
-  useEffect(() => {
-    return () => {
-      if (scrollRafRef.current !== null) {
-        cancelAnimationFrame(scrollRafRef.current);
-      }
-    };
-  }, []);
-
-  // Sync Discourse read timings for newly loaded/visible posts
-  useEffect(() => {
-    if (!detail || !user || !settings.syncReadTimings || posts.length === 0) return;
-    const unsent = posts
-      .map((p) => p.post_number)
-      .filter((n) => !sentTimingsRef.current.has(n))
-      .slice(0, 12);
-    if (unsent.length === 0) return;
-
-    const timer = window.setTimeout(() => {
-      for (const n of unsent) sentTimingsRef.current.add(n);
-      void apiSendTimings(detail.id, unsent, 2500);
-    }, 2200);
-    return () => window.clearTimeout(timer);
-  }, [detail?.id, posts.length, user, settings.syncReadTimings]);
+  useEffect(() => () => { if (scrollRafRef.current !== null) cancelAnimationFrame(scrollRafRef.current); }, []);
 
   const detailRef = useRef(detail);
   detailRef.current = detail;
+  const onPostsMarkedReadRef = useRef(onPostsMarkedRead);
+  onPostsMarkedReadRef.current = onPostsMarkedRead;
+  const syncEnabledRef = useRef(false);
+  syncEnabledRef.current = Boolean(settings.syncReadTimings && user);
+  useEffect(() => {
+    if (!topicId) return;
+    const scope = new Scope();
+    createReadTracker({
+      scope,
+      getTopicId: () => detailRef.current?.id ?? null,
+      isEnabled: () => syncEnabledRef.current,
+      scrollTarget: scrollRef.current || window,
+      getVisiblePostNumbers: () => collectVisiblePostNumbers(bodyRef.current),
+      onMarkedRead: (tid, postNums) => {
+        if (detailRef.current?.id === tid) readerRef.current.setPosts((p) => applyPostsMarkedRead(p, postNums));
+        onPostsMarkedReadRef.current?.(tid, postNums);
+      },
+      onSyncFailed: ({ cfBlocked }) => { if (cfBlocked) onToast?.('已读同步被 Cloudflare 拦截，过盾后自动补报', 'warning'); },
+    });
+    const onCfCleared = () => {
+      const r = readerRef.current;
+      if (r.error && r.posts.length === 0) r.reload();
+      else if (r.autoLoadPaused) void r.loadMore({ manual: true });
+    };
+    window.addEventListener('ld:ext-cf-cleared', onCfCleared);
+    return () => {
+      window.removeEventListener('ld:ext-cf-cleared', onCfCleared);
+      scope.dispose();
+    };
+  }, [topicId]);
   const postsRef = useRef(posts);
   postsRef.current = posts;
   const exportModeRef = useRef(settings.defaultMdExportMode);
@@ -612,11 +613,15 @@ export const TopicSheet = memo(function TopicSheet({
         collectGalleryImages(link.href);
         return;
       }
+      if (href.startsWith('#fn') || link.classList.contains('footnote-ref') || link.classList.contains('footnote-backref')) {
+        const fnTarget = bodyRef.current?.querySelector(`[id="${CSS.escape(href.slice(1))}"]`);
+        if (fnTarget) { e.preventDefault(); fnTarget.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+        return;
+      }
       const resolved = parseSameSiteLink(href, getThemeRuntime().siteOrigin);
       if (!resolved) return;
       e.preventDefault();
       if (resolved.kind === 'topic') {
-        // Same-topic floor link (e.g. inside solution box or quote): jump smoothly without reloading the whole sheet.
         if (resolved.topicId === detailRef.current?.id && resolved.postNumber) {
           void jumpToFloor(resolved.postNumber);
           return;
@@ -624,9 +629,11 @@ export const TopicSheet = memo(function TopicSheet({
         onOpenTopic(resolved.topicId, resolved.postNumber);
         return;
       }
+      if (resolved.kind === 'category') { onClose(); onSelectCategory(resolved.categoryId); return; }
+      if (resolved.kind === 'tag') { onClose(); onSelectTag(resolved.tagSlug); return; }
       onOpenProfile(resolved.username);
     },
-    [collectGalleryImages, jumpToFloor, onOpenTopic, onOpenProfile]
+    [collectGalleryImages, jumpToFloor, onClose, onSelectCategory, onSelectTag, onOpenTopic, onOpenProfile]
   );
 
   // Zero-re-render scroll handler using rAF + direct DOM transform + active floor tracking
@@ -669,6 +676,7 @@ export const TopicSheet = memo(function TopicSheet({
         if (Number.isFinite(num) && num !== activeFloorRef.current) {
           activeFloorRef.current = num;
           setActiveFloor(num);
+          if (detailRef.current) syncTopicFloorUrl(detailRef.current.slug, detailRef.current.id, num);
         }
       }
 
@@ -685,13 +693,8 @@ export const TopicSheet = memo(function TopicSheet({
     later(40, () => searchInputRef.current?.focus());
   }, [later]);
   const handleToggleOnlyOp = useCallback(() => setOnlyOp((v) => !v), []);
-  const handleCloseSearch = useCallback(() => {
-    setSearchOpen(false);
-    setSearchTerm('');
-  }, []);
-  const handleToggleSummaryClick = useCallback(() => {
-    void handleToggleSummary();
-  }, [handleToggleSummary]);
+  const handleCloseSearch = useCallback(() => { setSearchOpen(false); setSearchTerm(''); }, []);
+  const handleToggleSummaryClick = useCallback(() => { void handleToggleSummary(); }, [handleToggleSummary]);
   const handleCloseSummary = useCallback(() => setSummaryOpen(false), []);
   const handleClearReplyTarget = useCallback(() => setReplyTarget(null), []);
   const handleJumpToTop = useCallback(() => void jumpToTop(), [jumpToTop]);
@@ -742,11 +745,16 @@ export const TopicSheet = memo(function TopicSheet({
   const canReplyTopic = Boolean(detail && user && detail.can_create_post && !detail.closed && !detail.archived);
 
   return (
-    <div class={`ld-apple-sheet-layer ${topicId ? 'is-open' : ''}`} aria-hidden={!topicId} data-ld-part="sheet-layer">
+    <div
+      class={`ld-apple-sheet-layer ${topicId ? 'is-open' : ''} ${settings.readerMode === 'split' && !focusReader ? 'is-split' : ''} ${focusReader ? 'is-focus' : ''}`}
+      aria-hidden={!topicId}
+      data-ld-part="sheet-layer"
+      data-ld-topic-id={detail?.id || topicId || ''}
+    >
       <div class="ld-apple-sheet-scrim" onClick={onClose} />
       <div
         ref={panelRef}
-        class={`ld-apple-sheet-panel ${settings.topicSheetExpanded ? 'is-expanded' : ''} ${settings.readerMode === 'centered' ? 'is-centered' : ''}`}
+        class={`ld-apple-sheet-panel ${settings.topicSheetExpanded ? 'is-expanded' : ''} ${settings.readerMode === 'centered' ? 'is-centered' : ''} ${focusReader ? 'is-focus' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={detail?.title || '话题阅读'}
@@ -774,6 +782,7 @@ export const TopicSheet = memo(function TopicSheet({
           stickyTitle={showStickyTitle}
           searchOpen={searchOpen}
           onlyOp={onlyOp}
+          focusReader={focusReader}
           hasPrev={hasPrev}
           hasNext={hasNext}
           progressRef={progressRef}
@@ -782,6 +791,9 @@ export const TopicSheet = memo(function TopicSheet({
           onNextTopic={onNextTopic}
           onToggleSearch={handleToggleSearch}
           onToggleOnlyOp={handleToggleOnlyOp}
+          onToggleFocusReader={onToggleFocusReader}
+          autoReadRunning={autoReadRunning}
+          onToggleAutoRead={onToggleAutoRead}
           onToggleBookmark={actions.handleToggleBookmark}
           onToggleExpand={onToggleExpand}
           onToast={onToast}
@@ -894,6 +906,7 @@ export const TopicSheet = memo(function TopicSheet({
                         canReply={canReplyTopic}
                         topicArchived={detail.archived}
                         autoFoldLongCode={settings.autoFoldLongCode}
+                        pollsEnabled={settings.pollsEnabled}
                         user={user}
                         capabilities={capabilities}
                         onOpenProfile={onOpenProfile}

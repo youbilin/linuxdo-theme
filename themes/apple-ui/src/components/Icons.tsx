@@ -150,3 +150,20 @@ export function IconCompass({ size = 15, class: cls }: IconProps) {
     </Svg>
   );
 }
+
+export function IconBookOpen({ size = 15, class: cls }: IconProps) {
+  return (
+    <Svg size={size} class={cls}>
+      <path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H11v16H4.5A2.5 2.5 0 0 0 2 21.5V5.5Z" />
+      <path d="M22 5.5A2.5 2.5 0 0 0 19.5 3H13v16h6.5a2.5 2.5 0 0 1 2.5 2.5V5.5Z" />
+    </Svg>
+  );
+}
+
+export function IconPlay({ size = 15, class: cls }: IconProps) {
+  return (
+    <Svg size={size} class={cls}>
+      <polygon points="6 4 20 12 6 20 6 4" />
+    </Svg>
+  );
+}

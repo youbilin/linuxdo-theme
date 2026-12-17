@@ -545,3 +545,13 @@
     display: none;
   }
 }
+
+.ld-wecom-root[data-reader-focus='1'] .ld-wecom-rail,
+.ld-wecom-root[data-reader-focus='1'] .ld-wecom-list-col,
+.ld-wecom-root[data-reader-focus='1'] .ld-wecom-resizer {
+  display: none;
+}
+
+.ld-wecom-root[data-reader-focus='1'] .ld-wecom-chat-body {
+  padding-inline: max(24px, calc((100% - 780px) / 2));
+}

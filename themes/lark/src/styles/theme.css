@@ -684,3 +684,17 @@
     padding: 20px 16px 96px;
   }
 }
+
+.ld-lark-icon-btn.is-active {
+  background: var(--lk-accent-soft, rgba(51, 112, 255, 0.12));
+  color: var(--lk-accent, #3370ff);
+}
+
+.ld-lark-root[data-reader-focus='1'] .ld-lark-sidebar {
+  display: none;
+}
+
+.ld-lark-root[data-reader-focus='1'] .ld-lark-doc-page {
+  max-width: 740px;
+  margin-inline: auto;
+}

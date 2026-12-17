@@ -17,14 +17,18 @@ import { PostActionBar } from '@ld-shared/ui/PostActionBar';
 import { NotificationPopover } from '@ld-shared/ui/NotificationPopover';
 import { SpamFoldBar } from '@ld-shared/ui/SpamFoldBar';
 import { PostGapBar, PostTailLoader } from '@ld-shared/ui/PostGapBar';
+import { PostReadDot, TopicUnreadDot } from '@ld-shared/ui/UnreadDot';
+import { AutoReadDock } from '@ld-shared/ui/AutoReadDock';
 import {
   IconBack,
   IconBell,
   IconHome,
   IconMoon,
+  IconPlay,
   IconPrint,
   IconRestore,
   IconSearch,
+  IconBookOpen,
   IconSettings,
   IconSidebar,
   IconSun,
@@ -66,6 +70,8 @@ export function App({ onDisableOverride }: WordAppProps = {}) {
     resetSettings,
     resolvedTheme,
     toggleThemeMode,
+    focusReader,
+    toggleFocusReader,
     getThemePref,
     setThemePref,
     capabilities,
@@ -76,7 +82,6 @@ export function App({ onDisableOverride }: WordAppProps = {}) {
     unreadTotal,
     feed,
     visibleTopics,
-    readTopicIds,
     prefetch,
     activeTopic,
     reader,
@@ -92,6 +97,7 @@ export function App({ onDisableOverride }: WordAppProps = {}) {
     sitesOpen,
     setSitesOpen,
     disableTheme,
+    autoReader,
     toasts,
     pushToast,
   } = shell;
@@ -117,6 +123,7 @@ export function App({ onDisableOverride }: WordAppProps = {}) {
       ref={rootRef}
       id="ld-word-root"
       data-ld-theme-root=""
+      data-ld-topic-id={activeTopic?.id || ''}
       data-theme={resolvedTheme}
       class="ld-word-root"
     >
@@ -147,6 +154,28 @@ export function App({ onDisableOverride }: WordAppProps = {}) {
           </div>
 
           <div class="ld-word-tb-right">
+            <button
+              type="button"
+              class={`ld-word-tb-btn${focusReader ? ' is-active' : ''}`}
+              title={focusReader ? '退出阅读视图 (Ctrl+Alt+R)' : '阅读视图 (Ctrl+Alt+R)'}
+              aria-label="切换阅读视图"
+              aria-pressed={focusReader}
+              onClick={toggleFocusReader}
+            >
+              <IconBookOpen size={14} />
+            </button>
+            <button
+              type="button"
+              class={`ld-word-tb-btn${autoReader.state.status === 'running' ? ' is-active' : ''}`}
+              data-ld-part="autoread-trigger"
+              title="自动浏览（当前话题 / 随机话题 · Alt+Shift+A）"
+              aria-label="自动浏览"
+              aria-pressed={autoReader.state.panelOpen}
+              onClick={() => autoReader.setPanelOpen((v) => !v)}
+            >
+              <IconPlay size={13} />
+              <span>自动浏览</span>
+            </button>
             <button
               type="button"
               class="ld-word-tb-btn"
@@ -404,7 +433,6 @@ export function App({ onDisableOverride }: WordAppProps = {}) {
               )}
 
               {visibleTopics.map((topic) => {
-                const isRead = readTopicIds.has(topic.id);
                 const watchHit =
                   settings.watchHighlightEnabled &&
                   matchesWatchKeywords(topic.title, settings.watchKeywords);
@@ -427,10 +455,7 @@ export function App({ onDisableOverride }: WordAppProps = {}) {
                       }
                     }}
                   >
-                    <span
-                      class={`ld-word-unread-dot${isRead ? ' is-read' : ''}`}
-                      title={isRead ? '已读' : '未读'}
-                    />
+                    <TopicUnreadDot topic={topic} />
                     <a
                       class="ld-word-row-title"
                       data-ld-part="topic-title"
@@ -551,6 +576,7 @@ export function App({ onDisableOverride }: WordAppProps = {}) {
                                 onUpdateSettings={updateSettings}
                               />
                               <span>§{post.post_number}</span>
+                              <PostReadDot read={post.read} loggedIn={Boolean(user)} />
                               {isOp && <span>[主笔]</span>}
                               <span>{formatRelativeTime(post.created_at)}</span>
                             </div>
@@ -704,6 +730,8 @@ export function App({ onDisableOverride }: WordAppProps = {}) {
           onDisable={disableTheme}
         />
       )}
+
+      <AutoReadDock autoReader={autoReader} hasActiveTopic={Boolean(activeTopic)} />
 
       {toasts.length > 0 && (
         <div class="ld-word-toast-stack">

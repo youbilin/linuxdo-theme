@@ -18,6 +18,8 @@ import { PostActionBar } from '@ld-shared/ui/PostActionBar';
 import { NotificationPopover } from '@ld-shared/ui/NotificationPopover';
 import { SpamFoldBar } from '@ld-shared/ui/SpamFoldBar';
 import { PostGapBar, PostTailLoader } from '@ld-shared/ui/PostGapBar';
+import { PostReadDot, TopicUnreadDot } from '@ld-shared/ui/UnreadDot';
+import { AutoReadDock } from '@ld-shared/ui/AutoReadDock';
 import {
   IconBack,
   IconBell,
@@ -25,7 +27,9 @@ import {
   IconDoc,
   IconFlame,
   IconInbox,
+  IconBookOpen,
   IconMore,
+  IconPlay,
   IconSearch,
   IconStar,
 } from '@ld-shared/ui/DisguiseIcons';
@@ -84,6 +88,8 @@ export function App({ onDisableOverride }: LarkAppProps = {}) {
     resetSettings,
     resolvedTheme,
     toggleThemeMode,
+    focusReader,
+    toggleFocusReader,
     getThemePref,
     setThemePref,
     capabilities,
@@ -110,6 +116,7 @@ export function App({ onDisableOverride }: LarkAppProps = {}) {
     sitesOpen,
     setSitesOpen,
     disableTheme,
+    autoReader,
     toasts,
     pushToast,
   } = shell;
@@ -134,6 +141,7 @@ export function App({ onDisableOverride }: LarkAppProps = {}) {
       ref={rootRef}
       id="ld-lark-root"
       data-ld-theme-root=""
+      data-ld-topic-id={activeTopic?.id || ''}
       data-theme={resolvedTheme}
       class="ld-lark-root"
       onClick={() => {
@@ -180,6 +188,30 @@ export function App({ onDisableOverride }: LarkAppProps = {}) {
             }}
           >
             {activeTopic ? '分享' : '同步'}
+          </button>
+
+          <button
+            type="button"
+            class={`ld-lark-icon-btn${autoReader.state.status === 'running' ? ' is-active' : ''}`}
+            data-ld-part="autoread-trigger"
+            aria-label="自动浏览"
+            aria-pressed={autoReader.state.panelOpen}
+            title="自动浏览（当前话题 / 随机话题 · Alt+Shift+A）"
+            onClick={() => autoReader.setPanelOpen((v) => !v)}
+          >
+            <IconPlay size={14} />
+            <span>自动浏览</span>
+          </button>
+
+          <button
+            type="button"
+            class={`ld-lark-icon-btn${focusReader ? ' is-active' : ''}`}
+            aria-label="切换专注阅读模式"
+            aria-pressed={focusReader}
+            title={focusReader ? '退出专注阅读 (Ctrl+Alt+R)' : '专注阅读模式 (Ctrl+Alt+R)'}
+            onClick={toggleFocusReader}
+          >
+            <IconBookOpen size={16} />
           </button>
 
           <button
@@ -404,6 +436,7 @@ export function App({ onDisableOverride }: LarkAppProps = {}) {
                           <path d="M7 8.7a.7.7 0 0 1 .7-.7h8.6a.7.7 0 1 1 0 1.4H7.7a.7.7 0 0 1-.7-.7Zm0 3.4a.7.7 0 0 1 .7-.7h8.6a.7.7 0 1 1 0 1.4H7.7a.7.7 0 0 1-.7-.7Zm0 3.4a.7.7 0 0 1 .7-.7h4.6a.7.7 0 1 1 0 1.4H7.7a.7.7 0 0 1-.7-.7Z" fill="#fff" />
                         </svg>
                       </span>
+                      <TopicUnreadDot topic={topic} />
                       {topic.pinned && <span class="ld-lark-pin-pill">置顶</span>}
                       <a
                         class="ld-lark-doc-title"
@@ -574,6 +607,7 @@ export function App({ onDisableOverride }: LarkAppProps = {}) {
                                   onUpdateSettings={updateSettings}
                                 />
                                 <span>#{post.post_number}</span>
+                                <PostReadDot read={post.read} loggedIn={Boolean(user)} />
                                 {isOp && <span class="ld-lark-post-op">所有者</span>}
                                 <span>· {formatRelativeTime(post.created_at)}</span>
                               </div>
@@ -741,6 +775,8 @@ export function App({ onDisableOverride }: LarkAppProps = {}) {
           onDisable={disableTheme}
         />
       )}
+
+      <AutoReadDock autoReader={autoReader} hasActiveTopic={Boolean(activeTopic)} />
 
       {toasts.length > 0 && (
         <div class="ld-lark-toast-stack">

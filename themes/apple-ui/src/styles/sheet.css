@@ -61,6 +61,46 @@
 .ld-apple-sheet-layer.is-open .ld-apple-sheet-panel.is-centered {
   transform: translate3d(-50%, 0, 0) scale(1);
 }
+/* Split reader mode: non-blocking right-docked reading pane alongside the topic list */
+.ld-apple-sheet-layer.is-split.is-open {
+  pointer-events: none;
+}
+.ld-apple-sheet-layer.is-split .ld-apple-sheet-scrim {
+  display: none;
+}
+.ld-apple-sheet-layer.is-split .ld-apple-sheet-panel {
+  pointer-events: auto;
+  top: 64px;
+  right: 12px;
+  bottom: 12px;
+  width: min(56vw, 860px);
+  box-shadow: -8px 0 36px rgba(0, 0, 0, 0.14), var(--ld-inner-highlight);
+}
+/* Focused Reader Mode (Toggle Reader Mode / Ctrl+Alt+R): calm centered typography */
+.ld-apple-sheet-layer.is-focus .ld-apple-sheet-scrim {
+  background: color-mix(in srgb, var(--ld-bg-canvas) 88%, rgba(0, 0, 0, 0.25));
+  backdrop-filter: blur(10px);
+}
+.ld-apple-sheet-panel.is-focus {
+  top: 14px;
+  bottom: 14px;
+  left: 50%;
+  right: auto;
+  width: min(820px, calc(100vw - 28px));
+  transform: translate3d(-50%, 0, 0) scale(1);
+}
+.ld-apple-sheet-panel.is-focus .ld-apple-article-wrap {
+  max-width: 720px;
+}
+.ld-apple-sheet-panel.is-focus .ld-apple-avatar {
+  opacity: 0.45;
+  filter: grayscale(0.7);
+  transition: opacity 160ms ease, filter 160ms ease;
+}
+.ld-apple-sheet-panel.is-focus .ld-apple-author-line:hover .ld-apple-avatar {
+  opacity: 1;
+  filter: none;
+}
 .ld-apple-sheet-panel.is-medium {
   width: min(680px, calc(100vw - 24px));
 }

@@ -28,6 +28,7 @@ import {
   IconFlame,
   IconMessage,
   IconMoon,
+  IconPlay,
   IconPlus,
   IconSearch,
   IconSettings,
@@ -54,6 +55,8 @@ interface TopBarProps {
   onOpenEcosystem: (tab: 'credit' | 'connect') => void;
   onOpenProfile: (username: string) => void;
   onOpenSettings: () => void;
+  autoReadRunning?: boolean;
+  onToggleAutoRead?: () => void;
   onToggleTheme: () => void;
   onDisableTheme: () => void;
 }
@@ -91,6 +94,8 @@ export const TopBar = memo(function TopBar({
   onOpenEcosystem,
   onOpenProfile,
   onOpenSettings,
+  autoReadRunning = false,
+  onToggleAutoRead,
   onToggleTheme,
   onDisableTheme,
 }: TopBarProps) {
@@ -340,6 +345,21 @@ export const TopBar = memo(function TopBar({
                   {unreadCounts.all > 99 ? '99+' : unreadCounts.all}
                 </span>
               )}
+            </button>
+          )}
+
+          {onToggleAutoRead && (
+            <button
+              type="button"
+              class={`ld-apple-chip-btn${autoReadRunning ? ' is-active' : ''}`}
+              data-ld-part="autoread-trigger"
+              onClick={onToggleAutoRead}
+              title={autoReadRunning ? '自动浏览运行中（点击展开控制面板 · Alt+Shift+A）' : '自动浏览（当前话题 / 随机话题 · Alt+Shift+A）'}
+              aria-label="自动浏览"
+              aria-pressed={autoReadRunning}
+            >
+              <IconPlay size={13} />
+              <span>自动浏览</span>
             </button>
           )}
 

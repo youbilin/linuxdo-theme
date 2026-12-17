@@ -595,7 +595,7 @@ export function ChatSheet({
     const link = target.closest('a') as HTMLAnchorElement | null;
     if (!link) return;
     const resolved = parseSameSiteLink(link.getAttribute('href') || '', getThemeRuntime().siteOrigin);
-    if (!resolved) return;
+    if (!resolved || (resolved.kind !== 'topic' && resolved.kind !== 'user')) return;
     e.preventDefault();
     onClose();
     if (resolved.kind === 'topic') {

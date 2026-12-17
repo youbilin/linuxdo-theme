@@ -566,3 +566,17 @@
     display: none;
   }
 }
+
+.ld-word-tb-btn.is-active {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.ld-word-root[data-reader-focus='1'] .ld-word-ribbon,
+.ld-word-root[data-reader-focus='1'] .ld-word-navpane {
+  display: none;
+}
+
+.ld-word-root[data-reader-focus='1'] .ld-word-paper {
+  max-width: 820px;
+  margin: 18px auto 48px;
+}

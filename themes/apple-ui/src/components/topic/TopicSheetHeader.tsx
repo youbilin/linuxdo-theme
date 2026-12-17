@@ -3,12 +3,14 @@ import type { LdCategory, LdPostItem, LdSettings, LdTopicDetail } from '@ld-shar
 import { buildTopicMarkdown, downloadMarkdown } from '@ld-shared/utils/export-md';
 import {
   IconBookmark,
+  IconBookOpen,
   IconChevronDown,
   IconChevronUp,
   IconClose,
   IconDownload,
   IconExpand,
   IconExternal,
+  IconPlay,
   IconSearch,
 } from '../Icons';
 
@@ -21,6 +23,8 @@ export interface TopicSheetHeaderProps {
   stickyTitle: boolean;
   searchOpen: boolean;
   onlyOp: boolean;
+  focusReader: boolean;
+  autoReadRunning?: boolean;
   hasPrev: boolean;
   hasNext: boolean;
   progressRef: { current: HTMLDivElement | null };
@@ -29,6 +33,8 @@ export interface TopicSheetHeaderProps {
   onNextTopic: () => void;
   onToggleSearch: () => void;
   onToggleOnlyOp: () => void;
+  onToggleFocusReader: () => void;
+  onToggleAutoRead?: () => void;
   onToggleBookmark: (post: LdPostItem) => void;
   onToggleExpand: () => void;
   onToast: (text: string, tone?: 'default' | 'success' | 'error' | 'warning') => void;
@@ -50,6 +56,8 @@ export const TopicSheetHeader = memo(function TopicSheetHeader({
   stickyTitle,
   searchOpen,
   onlyOp,
+  focusReader,
+  autoReadRunning = false,
   hasPrev,
   hasNext,
   progressRef,
@@ -58,6 +66,8 @@ export const TopicSheetHeader = memo(function TopicSheetHeader({
   onNextTopic,
   onToggleSearch,
   onToggleOnlyOp,
+  onToggleFocusReader,
+  onToggleAutoRead,
   onToggleBookmark,
   onToggleExpand,
   onToast,
@@ -141,6 +151,30 @@ export const TopicSheetHeader = memo(function TopicSheetHeader({
             <IconDownload size={15} />
           </button>
         )}
+        {onToggleAutoRead && (
+          <button
+            type="button"
+            class={`ld-apple-chip-btn ${autoReadRunning ? 'is-active' : ''}`}
+            data-ld-part="autoread-trigger"
+            onClick={onToggleAutoRead}
+            title={autoReadRunning ? '自动浏览运行中 (Alt+Shift+A)' : '自动浏览（当前话题 / 随机话题 · Alt+Shift+A）'}
+            aria-label="自动浏览"
+            aria-pressed={autoReadRunning}
+          >
+            <IconPlay size={12} />
+            <span>自动浏览</span>
+          </button>
+        )}
+        <button
+          type="button"
+          class={`ld-apple-icon-btn ${focusReader ? 'is-active' : ''}`}
+          onClick={onToggleFocusReader}
+          title={focusReader ? '退出专注阅读模式 (Ctrl+Alt+R)' : '专注阅读模式 (Ctrl+Alt+R)'}
+          aria-label="切换专注阅读模式"
+          aria-pressed={focusReader}
+        >
+          <IconBookOpen size={15} />
+        </button>
         <button
           type="button"
           class={`ld-apple-icon-btn ${settings.topicSheetExpanded ? 'is-active' : ''}`}

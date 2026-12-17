@@ -36,7 +36,7 @@ import { CommunityPageView } from '@ld-shared/ui/CommunityPageView';
 import { SiteLauncher } from '@ld-shared/ui/SiteLauncher';
 import { TopBar } from './components/TopBar';
 import { FeedView } from './components/FeedView';
-import { TopicSheet } from './components/TopicSheet';
+import { TopicSheet, type TopicSheetReaderBridge } from './components/TopicSheet';
 import { ComposerModal } from './components/ComposerModal';
 import { Spotlight } from './components/Spotlight';
 import { InboxSheet, type InboxTab } from './components/InboxSheet';
@@ -48,6 +48,9 @@ import { Lightbox } from './components/Lightbox';
 import { ToastStack } from './components/Toast';
 import { useToasts } from '@ld-shared/hooks/useToasts';
 import { useThemeMode } from '@ld-shared/hooks/useThemeMode';
+import { applyPostsMarkedRead, computeTopicReadPatch } from '@ld-shared/features/read-track';
+import { useAutoReader } from '@ld-shared/hooks/useAutoReader';
+import { AutoReadDock } from '@ld-shared/ui/AutoReadDock';
 import { useFeedController } from '@ld-shared/hooks/useFeedController';
 import { useKeyboardCascade } from '@ld-shared/hooks/useKeyboardCascade';
 import { syncChatUnreadCount, useChatUnread } from '@ld-shared/hooks/useChatUnread';
@@ -104,6 +107,7 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [lightboxState, setLightboxState] = useState<{ images: string[]; index: number } | null>(null);
   const [selectedIndex, setSelectedIndex] = useState(-1);
+  const [focusReader, setFocusReader] = useState(false);
   const [temporarilyShowHidden, setTemporarilyShowHidden] = useState(false);
 
   const feedScrollRef = useRef<HTMLDivElement>(null);
@@ -395,7 +399,9 @@ export function App() {
   const handleTopicLoaded = useCallback(
     (detail: LdTopicDetail) => {
       const op = detail.posts.find((p) => p.post_number === 1) || detail.posts[0];
-      setReadMap(markTopicRead(detail.id, detail.posts_count));
+      if (!userRef.current) {
+        setReadMap(markTopicRead(detail.id, detail.posts_count));
+      }
       setHistory(
         recordReadingHistory({
           topicId: detail.id,
@@ -405,18 +411,34 @@ export function App() {
           categoryId: detail.category_id,
         })
       );
-      const highestLoaded = detail.posts[detail.posts.length - 1]?.post_number || 1;
       patchTopic(detail.id, {
-        unseen: false,
-        unread_posts: 0,
         has_accepted_answer: detail.has_accepted_answer,
-        last_read_post_number: Math.max(
-          topicsRef.current.find((t) => t.id === detail.id)?.last_read_post_number || 0,
-          detail.last_read_post_number || 0,
-          highestLoaded
-        ),
+        ...(typeof detail.last_read_post_number === 'number'
+          ? {
+              last_read_post_number: Math.max(
+                topicsRef.current.find((t) => t.id === detail.id)?.last_read_post_number || 0,
+                detail.last_read_post_number
+              ),
+            }
+          : {}),
         highest_post_number: Math.max(detail.highest_post_number, detail.posts_count),
       });
+    },
+    [patchTopic]
+  );
+
+  const handlePostsMarkedRead = useCallback(
+    (tid: number, postNumbers: number[]) => {
+      if (!tid || postNumbers.length === 0) return;
+      const bridge = sheetBridgeRef.current;
+      if (bridge && bridge.reader.detail?.id === tid) {
+        bridge.reader.setPosts((prev) => applyPostsMarkedRead(prev, postNumbers));
+      }
+      const cur = topicsRef.current.find((t) => t.id === tid);
+      const patch = computeTopicReadPatch(cur, postNumbers, { atEnd: bridge?.reader.atEnd, maxLoadedPostNumber: bridge?.reader.lastLoadedFloor });
+      if (patch) patchTopic(tid, patch);
+      const maxNum = postNumbers.reduce((m, n) => (n > m ? n : m), 0);
+      setReadMap(markTopicRead(tid, Math.max(cur?.posts_count || 0, maxNum)));
     },
     [patchTopic]
   );
@@ -577,6 +599,21 @@ export function App() {
     onNextTopic: openNextTopic,
     onToggleExpand: () =>
       updateSettings({ topicSheetExpanded: !settingsRef.current.topicSheetExpanded }),
+    onToggleReaderMode: () => {
+      if (activeTopicRef.current) {
+        setFocusReader((v) => {
+          pushToast(!v ? '已进入专注阅读模式' : '已退出专注阅读模式');
+          return !v;
+        });
+        return;
+      }
+      const order: Array<'sheet' | 'centered' | 'split'> = ['sheet', 'centered', 'split'];
+      const labels = { sheet: '悬浮纸张', centered: '居中聚焦阅读', split: '并排分屏阅读' };
+      const cur = settingsRef.current.readerMode;
+      const next = order[(order.indexOf(cur) + 1) % order.length];
+      updateSettings({ readerMode: next });
+      pushToast(`阅读形态已切换：${labels[next]}`);
+    },
   });
 
   const handleTopicCreated = useCallback(
@@ -657,6 +694,7 @@ export function App() {
     () => updateSettings({ topicSheetExpanded: !settingsRef.current.topicSheetExpanded }),
     [updateSettings]
   );
+  const handleToggleFocusReader = useCallback(() => setFocusReader((v) => !v), []);
   const handleChangeTopPeriod = useCallback(
     (period: LdTopPeriod) => navigateFeed('top', null, undefined, period),
     [navigateFeed]
@@ -688,7 +726,22 @@ export function App() {
   );
 
   const rootRef = useRef<HTMLDivElement>(null);
+  const sheetBridgeRef = useRef<TopicSheetReaderBridge | null>(null);
   const dimAttrs = getDimensionAttributes(settings);
+
+  const autoReader = useAutoReader({
+    getActiveTopicId: () => activeTopicRef.current?.id ?? null,
+    getTopics: () => topicsRef.current,
+    getReader: () => sheetBridgeRef.current?.reader ?? null,
+    getScrollContainer: () => sheetBridgeRef.current?.scrollEl ?? null,
+    getPostRoot: () => sheetBridgeRef.current?.bodyEl ?? rootRef.current,
+    openTopic: (t) => openTopic(t.id, t.postNumber),
+    onPostsMarkedRead: handlePostsMarkedRead,
+    autoOpenCfVerify: settings.autoOpenCfVerify,
+    onToggleAutoOpenCfVerify: (next) => updateSettings({ autoOpenCfVerify: next }),
+    onToast: pushToast,
+  });
+  const handleToggleAutoRead = useCallback(() => autoReader.setPanelOpen((v) => !v), [autoReader.setPanelOpen]);
 
   useFeatureHost(rootRef, settings, {
     onUpdateSettings: updateSettings,
@@ -725,6 +778,8 @@ export function App() {
         onOpenEcosystem={handleOpenEcosystem}
         onOpenProfile={setProfileUsername}
         onOpenSettings={handleOpenSettings}
+        autoReadRunning={autoReader.state.status === 'running' || autoReader.state.status === 'checking-cf'}
+        onToggleAutoRead={handleToggleAutoRead}
         onToggleTheme={handleToggleTheme}
         onDisableTheme={disableTheme}
       />
@@ -787,6 +842,10 @@ export function App() {
         onClose={closeTopic}
         onPrevTopic={openPrevTopic}
         onNextTopic={openNextTopic}
+        focusReader={focusReader}
+        onToggleFocusReader={handleToggleFocusReader}
+        autoReadRunning={autoReader.state.status === 'running' || autoReader.state.status === 'checking-cf'}
+        onToggleAutoRead={handleToggleAutoRead}
         onToggleExpand={handleToggleExpand}
         onSelectCategory={handleSelectCategory}
         onSelectTag={handleSelectTag}
@@ -794,6 +853,8 @@ export function App() {
         onOpenProfile={setProfileUsername}
         onOpenImages={handleOpenImages}
         onTopicLoaded={handleTopicLoaded}
+        onPostsMarkedRead={handlePostsMarkedRead}
+        readerBridgeRef={sheetBridgeRef}
         onToast={pushToast}
       />
 
@@ -918,6 +979,8 @@ export function App() {
           onClose={() => setLightboxState(null)}
         />
       )}
+
+      <AutoReadDock autoReader={autoReader} hasActiveTopic={Boolean(activeTopic)} />
 
       <ToastStack toasts={toasts} />
     </div>

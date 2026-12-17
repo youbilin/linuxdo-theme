@@ -577,3 +577,19 @@
   color: #ffffff;
   font-size: 12px;
 }
+
+.ld-excel-icon-btn.is-active {
+  background: rgba(33, 115, 70, 0.16);
+  color: var(--ex-accent);
+}
+
+.ld-excel-root[data-reader-focus='1'] .ld-excel-ribbon-tabs,
+.ld-excel-root[data-reader-focus='1'] .ld-excel-toolbar,
+.ld-excel-root[data-reader-focus='1'] .ld-excel-formulabar {
+  display: none;
+}
+
+.ld-excel-root[data-reader-focus='1'] .ld-excel-prose {
+  max-width: 840px;
+  line-height: 1.8;
+}

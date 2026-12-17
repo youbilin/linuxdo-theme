@@ -18,13 +18,17 @@ import { PostActionBar } from '@ld-shared/ui/PostActionBar';
 import { NotificationPopover } from '@ld-shared/ui/NotificationPopover';
 import { SpamFoldBar } from '@ld-shared/ui/SpamFoldBar';
 import { PostGapBar, PostTailLoader } from '@ld-shared/ui/PostGapBar';
+import { PostReadDot, TopicUnreadDot } from '@ld-shared/ui/UnreadDot';
+import { AutoReadDock } from '@ld-shared/ui/AutoReadDock';
 import {
   IconBack,
   IconBell,
   IconGrid,
   IconHome,
   IconMoon,
+  IconPlay,
   IconRestore,
+  IconBookOpen,
   IconSearch,
   IconSettings,
   IconSun,
@@ -74,6 +78,8 @@ export function App({ onDisableOverride }: ExcelAppProps = {}) {
     resetSettings,
     resolvedTheme,
     toggleThemeMode,
+    focusReader,
+    toggleFocusReader,
     getThemePref,
     setThemePref,
     capabilities,
@@ -100,6 +106,7 @@ export function App({ onDisableOverride }: ExcelAppProps = {}) {
     sitesOpen,
     setSitesOpen,
     disableTheme,
+    autoReader,
     toasts,
     pushToast,
   } = shell;
@@ -134,6 +141,7 @@ export function App({ onDisableOverride }: ExcelAppProps = {}) {
       ref={rootRef}
       id="ld-excel-root"
       data-ld-theme-root=""
+      data-ld-topic-id={activeTopic?.id || ''}
       data-theme={resolvedTheme}
       data-skin={excelSkin}
       class="ld-excel-root"
@@ -169,6 +177,28 @@ export function App({ onDisableOverride }: ExcelAppProps = {}) {
               onClick={() => setThemePref('excelSkin', excelSkin === 'office' ? 'tencent' : 'office')}
             >
               {excelSkin === 'office' ? '腾讯文档' : 'Excel'}
+            </button>
+            <button
+              type="button"
+              class={`ld-excel-icon-btn${focusReader ? ' is-active' : ''}`}
+              title={focusReader ? '退出专注阅读 (Ctrl+Alt+R)' : '专注阅读模式 (Ctrl+Alt+R)'}
+              aria-label="切换专注阅读模式"
+              aria-pressed={focusReader}
+              onClick={toggleFocusReader}
+            >
+              <IconBookOpen size={14} />
+            </button>
+            <button
+              type="button"
+              class={`ld-excel-icon-btn${autoReader.state.status === 'running' ? ' is-active' : ''}`}
+              data-ld-part="autoread-trigger"
+              title="自动浏览（当前话题 / 随机话题 · Alt+Shift+A）"
+              aria-label="自动浏览"
+              aria-pressed={autoReader.state.panelOpen}
+              onClick={() => autoReader.setPanelOpen((v) => !v)}
+            >
+              <IconPlay size={13} />
+              <span>自动浏览</span>
             </button>
             <button
               type="button"
@@ -454,6 +484,7 @@ export function App({ onDisableOverride }: ExcelAppProps = {}) {
                         </>
                       )}
                       <td>
+                        <TopicUnreadDot topic={topic} />
                         <a
                           class="ld-excel-title-link"
                           data-ld-part="topic-title"
@@ -568,7 +599,8 @@ export function App({ onDisableOverride }: ExcelAppProps = {}) {
                       >
                       {showRowIndex && <td class="ld-excel-rownum">{post.post_number}</td>}
                       <td class="ld-excel-user-cell">
-                        <div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <PostReadDot read={post.read} loggedIn={Boolean(user)} />
                           <UserCardPopover
                             username={post.username}
                             displayName={post.name || post.username}
@@ -771,6 +803,8 @@ export function App({ onDisableOverride }: ExcelAppProps = {}) {
           onDisable={disableTheme}
         />
       )}
+
+      <AutoReadDock autoReader={autoReader} hasActiveTopic={Boolean(activeTopic)} />
 
       {toasts.length > 0 && (
         <div class="ld-excel-toast-stack">

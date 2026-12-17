@@ -15,9 +15,12 @@ import { PostActionBar } from '../../../../shared/ui/PostActionBar';
 import { NotificationPopover } from '../../../../shared/ui/NotificationPopover';
 import { SpamFoldBar } from '../../../../shared/ui/SpamFoldBar';
 import { PostGapBar, PostTailLoader } from '../../../../shared/ui/PostGapBar';
+import { PostReadDot, TopicUnreadDot } from '../../../../shared/ui/UnreadDot';
+import { AutoReadDock } from '../../../../shared/ui/AutoReadDock';
 import {
   IconBack,
   IconBell,
+  IconPlay,
   IconRefresh,
   IconSearch,
   IconSettings,
@@ -68,7 +71,8 @@ function IconCommentBubble() {
   );
 }
 
-export function GitHubHostApp({ apiOrigin, hostFusion, initialTopic, onExit }: HostMountOptions) {
+export function GitHubHostApp({ apiOrigin, hostFusion, variant, initialTopic, onExit }: HostMountOptions) {
+  const isDashboard = variant === 'dashboard';
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const replyTextareaRef = useRef<HTMLTextAreaElement>(null);
@@ -117,7 +121,9 @@ export function GitHubHostApp({ apiOrigin, hostFusion, initialTopic, onExit }: H
     handleSendReply,
     cfPaused,
     sessionError,
+    openCfVerify,
     retrySession,
+    autoReader,
     expandedSpamIds,
     setExpandedSpamIds,
     revealedBanIds,
@@ -142,7 +148,9 @@ export function GitHubHostApp({ apiOrigin, hostFusion, initialTopic, onExit }: H
       ref={rootRef}
       id="ld-gh-host-root"
       data-ld-theme-root=""
+      data-ld-topic-id={activeTopic?.id || ''}
       data-theme={ghTheme}
+      data-variant={isDashboard ? 'dashboard' : 'repo'}
       class="ld-gh-root"
     >
       {(cfPaused || sessionError) && (
@@ -151,14 +159,13 @@ export function GitHubHostApp({ apiOrigin, hostFusion, initialTopic, onExit }: H
             Sync paused — session verification required on upstream host ({sessionError || 'Cloudflare / login'}).
           </span>
           <div class="ld-gh-flash-acts">
-            <a
+            <button
+              type="button"
               class="ld-gh-btn"
-              href={apiOrigin}
-              target="_blank"
-              rel="noopener noreferrer"
+              onClick={openCfVerify}
             >
               Verify session
-            </a>
+            </button>
             <button
               type="button"
               class="ld-gh-btn ld-gh-btn-green"
@@ -213,6 +220,17 @@ export function GitHubHostApp({ apiOrigin, hostFusion, initialTopic, onExit }: H
                 </button>
               ))}
             </div>
+
+            <button
+              type="button"
+              class={`ld-gh-btn${autoReader.state.status === 'running' ? ' ld-gh-btn-green' : ''}`}
+              data-ld-part="autoread-trigger"
+              title="自动浏览 (Current / Random · Alt+Shift+A)"
+              onClick={() => autoReader.setPanelOpen((v) => !v)}
+            >
+              <IconPlay size={12} />
+              <span>自动浏览</span>
+            </button>
 
             <button
               type="button"
@@ -376,6 +394,7 @@ export function GitHubHostApp({ apiOrigin, hostFusion, initialTopic, onExit }: H
                   </span>
                   <div class="ld-gh-row-main">
                     <div class="ld-gh-row-top">
+                      <TopicUnreadDot topic={topic} />
                       <a
                         class="ld-gh-row-title"
                         data-ld-part="topic-title"
@@ -450,6 +469,16 @@ export function GitHubHostApp({ apiOrigin, hostFusion, initialTopic, onExit }: H
                     {readLaterIds.has(reader.detail.id) ? 'Saved ✓' : 'Save later'}
                   </button>
                 )}
+                <button
+                  type="button"
+                  class={`ld-gh-btn${autoReader.state.status === 'running' ? ' ld-gh-btn-green' : ''}`}
+                  data-ld-part="autoread-trigger"
+                  title="自动浏览 (Current / Random · Alt+Shift+A)"
+                  onClick={() => autoReader.setPanelOpen((v) => !v)}
+                >
+                  <IconPlay size={12} />
+                  <span>自动浏览</span>
+                </button>
                 <button
                   type="button"
                   class="ld-gh-btn"
@@ -568,6 +597,7 @@ export function GitHubHostApp({ apiOrigin, hostFusion, initialTopic, onExit }: H
                             </div>
                             <div class="ld-gh-card-head-left">
                               {isOp && <span class="ld-gh-role-badge">Author</span>}
+                              <PostReadDot read={post.read} loggedIn={Boolean(user)} />
                               <span>#{post.post_number}</span>
                             </div>
                           </div>
@@ -587,6 +617,7 @@ export function GitHubHostApp({ apiOrigin, hostFusion, initialTopic, onExit }: H
                                   postId={post.id}
                                   poll={poll}
                                   initialVotes={post.polls_votes?.[poll.name]}
+                                  rewriteHtml={(h) => rewriteCookedUrls(h, apiOrigin)}
                                   onToast={pushToast}
                                 />
                               ))}
@@ -598,6 +629,7 @@ export function GitHubHostApp({ apiOrigin, hostFusion, initialTopic, onExit }: H
                               capabilities={capabilities}
                               canInteract={Boolean(user)}
                               subtle
+                              rewriteHtml={(h) => rewriteCookedUrls(h, apiOrigin)}
                               onPatch={reader.patchPost}
                               onReply={(p) => setReplyText((prev) => `${prev}@${p.username} `)}
                               onToast={pushToast}
@@ -699,6 +731,8 @@ export function GitHubHostApp({ apiOrigin, hostFusion, initialTopic, onExit }: H
           onDisable={onExit}
         />
       )}
+
+      <AutoReadDock autoReader={autoReader} hasActiveTopic={Boolean(activeTopic)} />
 
       {toasts.length > 0 && (
         <div class="ld-gh-toast-stack">

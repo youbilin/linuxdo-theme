@@ -14,7 +14,7 @@ import { isCfChallengeActive } from '../../../../shared/services/http';
 export const TRANSPARENT_IMG_URI =
   'data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%221%22 height=%221%22/%3E';
 
-const ALLOWED_IMG_HOST_RE = /^https:\/\/(?:www\.)?(?:linux\.do|idcflare\.com)\//i;
+const ALLOWED_IMG_HOST_RE = /^https:\/\/(?:[a-z0-9-]+\.)*(?:linux\.do|ldstatic\.com|idcflare\.com|discourse-cdn\.com)\//i;
 const MAX_ENTRIES = 48;
 const MAX_TOTAL_BYTES = 8 * 1024 * 1024;
 const MAX_MEDIA_CONCURRENT = 2;

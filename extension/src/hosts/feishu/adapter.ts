@@ -19,6 +19,10 @@ export function isFeishuDomain(hostname: string): boolean {
 
 function findFeishuSidebarNav(): HTMLElement | null {
   return (
+    document.querySelector<HTMLElement>('.workspace-main-sidebar .scroll-right-padding') ||
+    document.querySelector<HTMLElement>('.workspace-next-sidebar-container .scroll-right-padding') ||
+    document.querySelector<HTMLElement>('.workspace-main-sidebar') ||
+    document.querySelector<HTMLElement>('.vmok-sidebar-container') ||
     document.querySelector<HTMLElement>('[data-testid="sidebar-nav"]') ||
     document.querySelector<HTMLElement>('aside nav') ||
     document.querySelector<HTMLElement>('aside ul') ||
@@ -30,6 +34,9 @@ function findFeishuSidebarNav(): HTMLElement | null {
 
 function findFeishuWorkspaceMain(): HTMLElement | null {
   const candidates = [
+    '.home-main-list-container',
+    '.app-main.main__content',
+    '.main__content',
     '[data-testid="drive-main"]',
     '[data-testid="wiki-content"]',
     '.drive-main-container',
@@ -83,10 +90,10 @@ export function createFeishuDocsAdapter(): HostSiteAdapter {
         item.type = 'button';
         item.setAttribute(NAV_ATTR, '1');
         item.style.cssText =
-          'display:flex;align-items:center;gap:8px;width:calc(100% - 16px);margin:4px 8px;' +
-          'height:34px;padding:0 10px;border:0;border-radius:6px;background:transparent;' +
-          'color:inherit;font:inherit;font-size:13.5px;cursor:pointer;text-align:left;' +
-          'transition:background 0.12s,color 0.12s;';
+          'display:flex;align-items:center;gap:10px;width:calc(100% - 16px);margin:2px 8px;' +
+          'height:36px;padding:0 12px;border:0;border-radius:6px;background:transparent;' +
+          'color:#1f2329;font:inherit;font-size:14px;cursor:pointer;text-align:left;' +
+          'transition:background 0.12s,color 0.12s;box-sizing:border-box;';
         item.innerHTML =
           `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;opacity:0.85">` +
           `<path d="M6 3h8l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/>` +
@@ -112,7 +119,7 @@ export function createFeishuDocsAdapter(): HostSiteAdapter {
       slotHandle = acquireResilientSlot({
         slotId: SLOT_ID,
         findContainer: findFeishuWorkspaceMain,
-        geometricDefaults: { top: 56, left: 240, right: 0, bottom: 0 },
+        geometricDefaults: { top: 64, left: 300, right: 0, bottom: 0 },
         backgroundFallback: '#ffffff',
       });
       return slotHandle.el;

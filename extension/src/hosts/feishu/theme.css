@@ -16,7 +16,7 @@
   --ef-blue-soft: rgba(51, 112, 255, 0.1);
   --ef-callout-bg: #fff8e6;
   --ef-callout-border: #f5c35b;
-  --ef-font: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  --ef-font: LarkHackSafariFont, LarkEmojiFont, LarkChineseQuote, -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Tahoma, 'PingFang SC', 'Microsoft YaHei', Arial, sans-serif;
 
   width: 100%;
   height: 100%;
@@ -207,6 +207,35 @@
 .ld-ef-cell {
   color: var(--ef-text-2);
   font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ld-ef-owner-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ld-ef-owner-ava {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: var(--ef-subtle);
+}
+
+.ld-ef-owner-ava-fb {
+  display: inline-grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ef-text-2);
+}
+
+.ld-ef-owner-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

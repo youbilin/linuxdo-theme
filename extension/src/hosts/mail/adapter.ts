@@ -14,9 +14,13 @@ const SLOT_ID = 'ld-mail-host-slot';
 
 function findMailFolderList(): HTMLElement | null {
   const sels = [
+    '.sidebar-menus',
+    '.frame-sidebar .ui-float-scroll-body',
+    '.frame-sidebar',
+    '#SysFolderList',
+    '#navMidBar',
     '[data-testid="folder-list"]',
     '#folder_personal',
-    '#leftPanel ul',
     '.folder-list',
     '[class*="folder-list" i]',
     'aside nav',
@@ -32,6 +36,8 @@ function findMailFolderList(): HTMLElement | null {
 
 function findMailMainPane(): HTMLElement | null {
   const sels = [
+    '.frame-route-content',
+    '.mail-list-page',
     '[data-testid="mail-list-main"]',
     '#mainFrameContainer',
     '.mail-list-container',
@@ -80,10 +86,14 @@ export function createEnterpriseMailAdapter(): HostSiteAdapter {
         btn = document.createElement('button');
         btn.type = 'button';
         btn.setAttribute(NAV_ATTR, '1');
-        btn.style.cssText =
-          'display:flex;align-items:center;gap:8px;width:calc(100% - 14px);margin:3px 7px;' +
-          'height:32px;padding:0 10px;border:0;border-radius:5px;background:transparent;' +
-          'color:inherit;font:inherit;font-size:13px;cursor:pointer;text-align:left;';
+        const isClassicExmail = list.id === 'SysFolderList' || list.id === 'navMidBar';
+        btn.style.cssText = isClassicExmail
+          ? 'display:flex;align-items:center;gap:8px;width:calc(100% - 10px);margin:2px 5px;' +
+            'height:24px;padding:0 8px;border:0;border-radius:3px;background:transparent;' +
+            'color:#1f2329;font:inherit;font-size:12.5px;cursor:pointer;text-align:left;box-sizing:border-box;'
+          : 'display:flex;align-items:center;gap:10px;width:100%;margin:2px 0;' +
+            'height:32px;padding:0 12px;border:0;border-radius:6px;background:transparent;' +
+            'color:#1f2329;font:inherit;font-size:13.5px;cursor:pointer;text-align:left;box-sizing:border-box;';
         btn.innerHTML =
           `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;opacity:0.8">` +
           `<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 13h5l2 3h4l2-3h5"/></svg>` +
@@ -93,7 +103,12 @@ export function createEnterpriseMailAdapter(): HostSiteAdapter {
           e.stopPropagation();
           onToggle();
         });
-        list.appendChild(btn);
+        const featureTitle = list.querySelector<HTMLElement>('.sidebar-feature-title');
+        if (featureTitle && featureTitle.parentElement === list) {
+          list.insertBefore(btn, featureTitle);
+        } else {
+          list.appendChild(btn);
+        }
       }
 
       const span = btn.querySelector<HTMLElement>('[data-ld-mail-label="1"]');
@@ -108,7 +123,7 @@ export function createEnterpriseMailAdapter(): HostSiteAdapter {
       slotHandle = acquireResilientSlot({
         slotId: SLOT_ID,
         findContainer: findMailMainPane,
-        geometricDefaults: { top: 56, left: 210, right: 0, bottom: 0 },
+        geometricDefaults: { top: 60, left: 232, right: 24, bottom: 0 },
         backgroundFallback: '#ffffff',
       });
       return slotHandle.el;

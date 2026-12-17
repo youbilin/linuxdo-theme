@@ -14,9 +14,12 @@ import { PostActionBar } from '../../../../shared/ui/PostActionBar';
 import { NotificationPopover } from '../../../../shared/ui/NotificationPopover';
 import { SpamFoldBar } from '../../../../shared/ui/SpamFoldBar';
 import { PostGapBar, PostTailLoader } from '../../../../shared/ui/PostGapBar';
+import { PostReadDot, TopicUnreadDot } from '../../../../shared/ui/UnreadDot';
+import { AutoReadDock } from '../../../../shared/ui/AutoReadDock';
 import {
   IconBack,
   IconBell,
+  IconPlay,
   IconRefresh,
   IconSearch,
   IconSettings,
@@ -44,6 +47,7 @@ export function ChatEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopic, 
       ref={rootRef}
       id="ld-chat-embedded-root"
       data-ld-theme-root=""
+      data-ld-topic-id={f.activeTopic?.id || ''}
       data-theme={f.hostTheme}
       data-brand={brand}
       class="ld-ec-root"
@@ -96,6 +100,16 @@ export function ChatEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopic, 
           </button>
           <button
             type="button"
+            class={`ld-ec-btn${f.autoReader.state.status === 'running' ? ' is-active' : ''}`}
+            data-ld-part="autoread-trigger"
+            title="自动浏览（当前话题 / 随机话题 · Alt+Shift+A）"
+            onClick={() => f.autoReader.setPanelOpen((v) => !v)}
+          >
+            <IconPlay size={12} />
+            <span>自动浏览</span>
+          </button>
+          <button
+            type="button"
             class="ld-ec-btn"
             title="刷新"
             onClick={() => (f.activeTopic ? f.reader.reload() : f.feed.reload())}
@@ -138,9 +152,9 @@ export function ChatEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopic, 
         <div class="ld-ec-warn" role="status">
           <span>消息同步暂停：请前往上游完成会话校验（{f.sessionError || 'Cloudflare / 登录'}）。</span>
           <div style={{ display: 'flex', gap: '6px' }}>
-            <a class="ld-ec-btn" href={apiOrigin} target="_blank" rel="noopener noreferrer">
-              去校验
-            </a>
+            <button type="button" class="ld-ec-btn" onClick={f.openCfVerify}>
+              打开验证页
+            </button>
             <button type="button" class="ld-ec-btn is-active" onClick={f.retrySession}>
               重试
             </button>
@@ -178,22 +192,35 @@ export function ChatEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopic, 
                     }
                   }}
                 >
-                  <span class="ld-ec-ava">
-                    {(topic.author?.username || '群').slice(0, 1).toUpperCase()}
-                  </span>
+                  {!f.settings.hideAvatars &&
+                    (topic.author?.avatar_template ? (
+                      <img
+                        class="ld-ec-ava"
+                        data-ld-part="avatar"
+                        src={resolveAvatarUrl(topic.author.avatar_template, 64)}
+                        alt={topic.author.username}
+                      />
+                    ) : (
+                      <span class="ld-ec-ava">
+                        {(topic.author?.username || '群').slice(0, 1).toUpperCase()}
+                      </span>
+                    ))}
                   <div class="ld-ec-topic-main">
-                    <a
-                      class="ld-ec-topic-title"
-                      data-ld-part="topic-title"
-                      href={`${apiOrigin}/t/${topic.slug || 'topic'}/${topic.id}`}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        f.openTopic(topic);
-                      }}
-                    >
-                      {topic.title}
-                    </a>
+                    <div style={{ display: 'flex', alignItems: 'center' }}>
+                      <TopicUnreadDot topic={topic} />
+                      <a
+                        class="ld-ec-topic-title"
+                        data-ld-part="topic-title"
+                        href={`${apiOrigin}/t/${topic.slug || 'topic'}/${topic.id}`}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          f.openTopic(topic);
+                        }}
+                      >
+                        {topic.title}
+                      </a>
+                    </div>
                     <div class="ld-ec-topic-meta">
                       {topic.author?.name || topic.author?.username || '成员'} ·{' '}
                       {Math.max(0, topic.posts_count - 1)} 条讨论 ·{' '}
@@ -294,6 +321,7 @@ export function ChatEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopic, 
                           />
                           {isOp && <span>[发起人]</span>}
                           <span>#{post.post_number}</span>
+                          <PostReadDot read={post.read} loggedIn={Boolean(f.user)} />
                           <span>{formatRelativeTime(post.created_at)}</span>
                         </div>
                         <div
@@ -308,6 +336,7 @@ export function ChatEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopic, 
                               postId={post.id}
                               poll={poll}
                               initialVotes={post.polls_votes?.[poll.name]}
+                              rewriteHtml={(h) => rewriteCookedUrls(h, apiOrigin)}
                               onToast={f.pushToast}
                             />
                           ))}
@@ -316,6 +345,7 @@ export function ChatEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopic, 
                           capabilities={f.capabilities}
                           canInteract={Boolean(f.user)}
                           subtle
+                          rewriteHtml={(h) => rewriteCookedUrls(h, apiOrigin)}
                           onPatch={f.reader.patchPost}
                           onReply={(p) => f.setReplyText((prev) => `${prev}@${p.username} `)}
                           onToast={f.pushToast}
@@ -401,6 +431,7 @@ export function ChatEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopic, 
           onDisable={onExit}
         />
       )}
+      <AutoReadDock autoReader={f.autoReader} hasActiveTopic={Boolean(f.activeTopic)} />
       {f.toasts.length > 0 && (
         <div class="ld-ec-toast-stack">
           {f.toasts.map((t) => (

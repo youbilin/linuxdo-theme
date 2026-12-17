@@ -15,7 +15,14 @@ import {
   normalizeSettingsObject,
   notifyExternalSettings,
 } from '../../../shared/services/storage';
-import { clearCfChallenge, configureHttpTransport } from '../../../shared/services/http';
+import {
+  clearCfChallenge,
+  configureCfCooldownClearer,
+  configureCfVerifyOpener,
+  configureHttpTransport,
+  notifyCfChallenge,
+} from '../../../shared/services/http';
+import { configureBgSleep } from '../../../shared/utils/bg-timer';
 import type { LdSettings } from '../../../shared/types/discourse';
 import {
   DEFAULT_HOST_FUSION,
@@ -96,6 +103,33 @@ function installBridges(): void {
     },
   });
 
+  const apiOrigin = currentConfig.hostFusion.apiOrigin || 'https://linux.do';
+
+  configureBgSleep(async (ms) => {
+    await chrome.runtime.sendMessage({ type: 'LD_BG_SLEEP', ms } satisfies ExtensionMessage);
+  });
+
+  configureCfVerifyOpener((verifyUrl, origin, opts) => {
+    void chrome.runtime
+      .sendMessage({
+        type: 'LD_OPEN_CF_VERIFY',
+        origin: origin || apiOrigin,
+        url: verifyUrl,
+        active: opts?.active,
+        autoClose: opts?.autoClose,
+      } satisfies ExtensionMessage)
+      .catch(() => {});
+  });
+
+  configureCfCooldownClearer((origin) => {
+    void chrome.runtime
+      .sendMessage({
+        type: 'LD_CLEAR_CF_COOLDOWN',
+        origin: origin || apiOrigin,
+      } satisfies ExtensionMessage)
+      .catch(() => {});
+  });
+
   configureHttpTransport(
     async (req) => {
       const res = (await chrome.runtime.sendMessage({
@@ -108,6 +142,9 @@ function installBridges(): void {
       } satisfies ExtensionMessage)) as ProxyFetchResponse | undefined;
 
       if (!res || !res.ok) {
+        if (res?.cfPaused) {
+          notifyCfChallenge(req.url, true);
+        }
         throw new Error(res?.error || '跨站代理不可用');
       }
       return {
@@ -117,7 +154,7 @@ function installBridges(): void {
         finalUrl: res.finalUrl,
       };
     },
-    currentConfig.hostFusion.apiOrigin || 'https://linux.do'
+    apiOrigin
   );
 }
 
@@ -336,8 +373,8 @@ async function boot(): Promise<void> {
       return false;
     }
     if (msg.type === 'LD_CF_CLEARED') {
-      clearCfChallenge();
-      window.dispatchEvent(new CustomEvent('ld-ext-cf-cleared', { detail: { origin: msg.origin } }));
+      clearCfChallenge({ forceNotify: true });
+      window.dispatchEvent(new CustomEvent('ld:ext-cf-cleared', { detail: { origin: msg.origin } }));
       return false;
     }
     if (msg.type === 'LD_HOST_GET_STATUS') {
@@ -352,17 +389,31 @@ async function boot(): Promise<void> {
       });
       return false;
     }
+    if (msg.type === 'LD_TOGGLE_AUTOREAD') {
+      window.dispatchEvent(
+        new CustomEvent('ld:toggle-autoread', { detail: { open: msg.open, mode: msg.mode } })
+      );
+      sendResponse({ ok: true });
+      return false;
+    }
     if (msg.type === 'LD_HOST_TOGGLE') {
       const adapter = resolveAdapter();
       if (!adapter || !adapter.isEnabled(currentConfig.hostFusion)) {
         sendResponse({ ok: false, mounted });
         return false;
       }
-      if (mounted && !msg.topic) {
+      if (mounted && !msg.topic && !msg.openAutoRead) {
         deactivate();
         sendResponse({ ok: true, mounted: false });
       } else {
-        void activate(msg.topic).then(() => sendResponse({ ok: true, mounted }));
+        void activate(msg.topic).then(() => {
+          if (msg.openAutoRead) {
+            window.setTimeout(() => {
+              window.dispatchEvent(new CustomEvent('ld:toggle-autoread', { detail: { open: true } }));
+            }, 120);
+          }
+          sendResponse({ ok: true, mounted });
+        });
         return true;
       }
       return false;

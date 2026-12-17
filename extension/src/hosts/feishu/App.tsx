@@ -1,7 +1,7 @@
 import { Fragment } from 'preact';
 import { useRef } from 'preact/hooks';
 import type { LdFeedKind } from '../../../../shared/types/discourse';
-import { formatRelativeTime } from '../../../../shared/utils/format';
+import { formatRelativeTime, resolveAvatarUrl } from '../../../../shared/utils/format';
 import { formatSubcategoryLabel } from '../../../../shared/utils/categories';
 import { classifySpamPost } from '../../../../shared/features/spam-filter';
 import { isUserBlocked } from '../../../../shared/features/ban-and-mark';
@@ -15,9 +15,12 @@ import { PostActionBar } from '../../../../shared/ui/PostActionBar';
 import { NotificationPopover } from '../../../../shared/ui/NotificationPopover';
 import { SpamFoldBar } from '../../../../shared/ui/SpamFoldBar';
 import { PostGapBar, PostTailLoader } from '../../../../shared/ui/PostGapBar';
+import { PostReadDot, TopicUnreadDot } from '../../../../shared/ui/UnreadDot';
+import { AutoReadDock } from '../../../../shared/ui/AutoReadDock';
 import {
   IconBack,
   IconBell,
+  IconPlay,
   IconRefresh,
   IconSearch,
   IconSettings,
@@ -44,6 +47,7 @@ export function FeishuEmbeddedApp({ apiOrigin, hostFusion, initialTopic, onExit 
       ref={rootRef}
       id="ld-feishu-embedded-root"
       data-ld-theme-root=""
+      data-ld-topic-id={f.activeTopic?.id || ''}
       data-theme={f.hostTheme}
       class="ld-ef-root"
     >
@@ -138,6 +142,16 @@ export function FeishuEmbeddedApp({ apiOrigin, hostFusion, initialTopic, onExit 
           )}
           <button
             type="button"
+            class={`ld-ef-icon-btn${f.autoReader.state.status === 'running' ? ' is-active' : ''}`}
+            data-ld-part="autoread-trigger"
+            title="自动浏览（当前话题 / 随机话题 · Alt+Shift+A）"
+            onClick={() => f.autoReader.setPanelOpen((v) => !v)}
+          >
+            <IconPlay size={12} />
+            <span>自动浏览</span>
+          </button>
+          <button
+            type="button"
             class="ld-ef-icon-btn"
             data-ld-part="spotlight-trigger"
             title="搜索"
@@ -184,9 +198,9 @@ export function FeishuEmbeddedApp({ apiOrigin, hostFusion, initialTopic, onExit 
         <div class="ld-ef-warn" role="status">
           <span>同步已暂停：请先在上游站点完成会话校验（{f.sessionError || 'Cloudflare / 登录'}）。</span>
           <div style={{ display: 'flex', gap: '8px' }}>
-            <a class="ld-ef-icon-btn" href={apiOrigin} target="_blank" rel="noopener noreferrer">
-              去校验
-            </a>
+            <button type="button" class="ld-ef-icon-btn" onClick={f.openCfVerify}>
+              打开过盾验证页
+            </button>
             <button type="button" class="ld-ef-primary-btn" onClick={f.retrySession}>
               重试
             </button>
@@ -240,6 +254,7 @@ export function FeishuEmbeddedApp({ apiOrigin, hostFusion, initialTopic, onExit 
                         fill="#fff"
                       />
                     </svg>
+                    <TopicUnreadDot topic={topic} />
                     <a
                       class="ld-ef-row-title"
                       data-ld-part="topic-title"
@@ -258,7 +273,24 @@ export function FeishuEmbeddedApp({ apiOrigin, hostFusion, initialTopic, onExit 
                       </span>
                     ))}
                   </div>
-                  <span class="ld-ef-cell">{topic.author?.name || topic.author?.username || '-'}</span>
+                  <span class="ld-ef-cell ld-ef-owner-cell">
+                    {!f.settings.hideAvatars &&
+                      (topic.author?.avatar_template ? (
+                        <img
+                          class="ld-ef-owner-ava"
+                          data-ld-part="avatar"
+                          src={resolveAvatarUrl(topic.author.avatar_template, 48)}
+                          alt={topic.author.username}
+                        />
+                      ) : (
+                        <span class="ld-ef-owner-ava ld-ef-owner-ava-fb">
+                          {(topic.author?.name || topic.author?.username || '?').slice(0, 1).toUpperCase()}
+                        </span>
+                      ))}
+                    <span class="ld-ef-owner-name">
+                      {topic.author?.name || topic.author?.username || '-'}
+                    </span>
+                  </span>
                   <span class="ld-ef-cell ld-ef-num">{Math.max(0, topic.posts_count - 1)}</span>
                   <span class="ld-ef-cell ld-ef-num">{topic.views}</span>
                   <span class="ld-ef-cell ld-ef-num">
@@ -358,6 +390,7 @@ export function FeishuEmbeddedApp({ apiOrigin, hostFusion, initialTopic, onExit 
                             onUpdateSettings={f.updateSettings}
                           />
                           <span>#{post.post_number}</span>
+                          <PostReadDot read={post.read} loggedIn={Boolean(f.user)} />
                           {isOp && <span class="ld-ef-op-badge">所有者</span>}
                           <span>· {formatRelativeTime(post.created_at)}</span>
                         </div>
@@ -373,6 +406,7 @@ export function FeishuEmbeddedApp({ apiOrigin, hostFusion, initialTopic, onExit 
                               postId={post.id}
                               poll={poll}
                               initialVotes={post.polls_votes?.[poll.name]}
+                              rewriteHtml={(h) => rewriteCookedUrls(h, apiOrigin)}
                               onToast={f.pushToast}
                             />
                           ))}
@@ -382,6 +416,7 @@ export function FeishuEmbeddedApp({ apiOrigin, hostFusion, initialTopic, onExit 
                             capabilities={f.capabilities}
                             canInteract={Boolean(f.user)}
                             subtle
+                            rewriteHtml={(h) => rewriteCookedUrls(h, apiOrigin)}
                             onPatch={f.reader.patchPost}
                             onReply={(p) => f.setReplyText((prev) => `${prev}@${p.username} `)}
                             onToast={f.pushToast}
@@ -468,6 +503,8 @@ export function FeishuEmbeddedApp({ apiOrigin, hostFusion, initialTopic, onExit 
           onDisable={onExit}
         />
       )}
+
+      <AutoReadDock autoReader={f.autoReader} hasActiveTopic={Boolean(f.activeTopic)} />
 
       {f.toasts.length > 0 && (
         <div class="ld-ef-toast-stack">

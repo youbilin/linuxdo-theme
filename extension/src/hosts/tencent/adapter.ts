@@ -22,6 +22,9 @@ export function resolveTencentVariant(pathname: string): 'sheet' | 'doc' | 'desk
 
 function findTencentSheetBar(): HTMLElement | null {
   return (
+    document.querySelector<HTMLElement>('.docs-tab-bar-scrollable-scroller') ||
+    document.querySelector<HTMLElement>('.docs-tab-bar') ||
+    document.querySelector<HTMLElement>('#statusbar-tab-bar-container') ||
     document.querySelector<HTMLElement>('[data-testid="sheet-tab-bar"]') ||
     document.querySelector<HTMLElement>('.sheetbar-tabs') ||
     document.querySelector<HTMLElement>('[class*="sheet-bar" i]') ||
@@ -32,6 +35,8 @@ function findTencentSheetBar(): HTMLElement | null {
 
 function findTencentSidebarNav(): HTMLElement | null {
   return (
+    document.querySelector<HTMLElement>('.desktop-nav-overflow') ||
+    document.querySelector<HTMLElement>('aside.desktop-sidebar-nav') ||
     document.querySelector<HTMLElement>('[data-testid="desktop-nav"]') ||
     document.querySelector<HTMLElement>('aside nav') ||
     document.querySelector<HTMLElement>('aside ul') ||
@@ -41,18 +46,18 @@ function findTencentSidebarNav(): HTMLElement | null {
 }
 
 function findTencentCanvasContainer(variant: 'sheet' | 'doc' | 'desktop'): HTMLElement | null {
-  if (variant === 'sheet') {
-    const canvas = document.querySelector<HTMLCanvasElement>('canvas');
-    if (canvas) {
-      let cur: HTMLElement | null = canvas.parentElement;
-      while (cur && cur !== document.body) {
-        const r = cur.getBoundingClientRect();
-        if (r.width >= 500 && r.height >= 260) return cur;
-        cur = cur.parentElement;
-      }
+  if (variant === 'desktop') {
+    const desktopMain =
+      document.querySelector<HTMLElement>('main.desktop-layout-main-pc') ||
+      document.querySelector<HTMLElement>('.desktop-layout-main-inner-pc');
+    if (desktopMain) {
+      const r = desktopMain.getBoundingClientRect();
+      if (r.width >= 420 && r.height >= 260) return desktopMain;
     }
   }
   const sels = [
+    '#grid-root',
+    '#workbench-content-container',
     '[data-testid="canvas-container"]',
     '[data-testid="doc-editor"]',
     '[data-testid="desktop-main"]',
@@ -65,6 +70,17 @@ function findTencentCanvasContainer(variant: 'sheet' | 'doc' | 'desktop'): HTMLE
     if (el) {
       const r = el.getBoundingClientRect();
       if (r.width >= 420 && r.height >= 260) return el;
+    }
+  }
+  if (variant === 'sheet') {
+    const canvas = document.querySelector<HTMLCanvasElement>('canvas');
+    if (canvas) {
+      let cur: HTMLElement | null = canvas.parentElement;
+      while (cur && cur !== document.body) {
+        const r = cur.getBoundingClientRect();
+        if (r.width >= 500 && r.height >= 260) return cur;
+        cur = cur.parentElement;
+      }
     }
   }
   return null;
@@ -145,11 +161,11 @@ export function createTencentDocsAdapter(): HostSiteAdapter {
         findContainer: () => findTencentCanvasContainer(variant),
         geometricDefaults:
           variant === 'sheet'
-            ? { top: 96, left: 0, right: 0, bottom: 32 }
+            ? { top: 41, left: 0, right: 0, bottom: 32 }
             : variant === 'doc'
-              ? { top: 88, left: 0, right: 0, bottom: 0 }
-              : { top: 56, left: 220, right: 0, bottom: 0 },
-        backgroundFallback: variant === 'doc' ? '#f2f4f7' : '#ffffff',
+              ? { top: 41, left: 0, right: 0, bottom: 32 }
+              : { top: 68, left: 240, right: 0, bottom: 0 },
+        backgroundFallback: variant === 'doc' ? '#f3f5f7' : '#ffffff',
       });
       return slotHandle.el;
     },

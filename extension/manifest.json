@@ -8,7 +8,7 @@
     "48": "icons/linuxdo-logo.png",
     "128": "icons/linuxdo-logo.png"
   },
-  "permissions": ["storage", "tabs", "sidePanel"],
+  "permissions": ["storage", "tabs", "sidePanel", "declarativeNetRequestWithHostAccess"],
   "commands": {
     "boss-key": {
       "suggested_key": {
@@ -27,8 +27,11 @@
   },
   "host_permissions": [
     "https://linux.do/*",
-    "https://www.linux.do/*",
-    "https://idcflare.com/*"
+    "https://*.linux.do/*",
+    "https://*.ldstatic.com/*",
+    "https://idcflare.com/*",
+    "https://*.idcflare.com/*",
+    "https://*.discourse-cdn.com/*"
   ],
   "background": {
     "service_worker": "background.js",

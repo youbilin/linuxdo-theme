@@ -14,9 +14,12 @@ import { PostActionBar } from '../../../../shared/ui/PostActionBar';
 import { NotificationPopover } from '../../../../shared/ui/NotificationPopover';
 import { SpamFoldBar } from '../../../../shared/ui/SpamFoldBar';
 import { PostGapBar, PostTailLoader } from '../../../../shared/ui/PostGapBar';
+import { PostReadDot, TopicUnreadDot } from '../../../../shared/ui/UnreadDot';
+import { AutoReadDock } from '../../../../shared/ui/AutoReadDock';
 import {
   IconBack,
   IconBell,
+  IconPlay,
   IconRefresh,
   IconSearch,
   IconSettings,
@@ -45,6 +48,7 @@ export function TencentEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopi
       ref={rootRef}
       id="ld-tencent-embedded-root"
       data-ld-theme-root=""
+      data-ld-topic-id={f.activeTopic?.id || ''}
       data-theme={f.hostTheme}
       data-mode={mode}
       class="ld-et-root"
@@ -103,6 +107,16 @@ export function TencentEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopi
         <div class="ld-et-fx-right">
           <button
             type="button"
+            class={`ld-et-btn${f.autoReader.state.status === 'running' ? ' is-active' : ''}`}
+            data-ld-part="autoread-trigger"
+            title="自动浏览（当前话题 / 随机话题 · Alt+Shift+A）"
+            onClick={() => f.autoReader.setPanelOpen((v) => !v)}
+          >
+            <IconPlay size={12} />
+            <span>自动浏览</span>
+          </button>
+          <button
+            type="button"
             class="ld-et-btn"
             data-ld-part="spotlight-trigger"
             title="查找"
@@ -144,9 +158,9 @@ export function TencentEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopi
         <div class="ld-et-warn" role="status">
           <span>数据同步暂停：请前往上游站点完成验证（{f.sessionError || 'Cloudflare / 登录'}）。</span>
           <div style={{ display: 'flex', gap: '6px' }}>
-            <a class="ld-et-btn" href={apiOrigin} target="_blank" rel="noopener noreferrer">
-              去验证
-            </a>
+            <button type="button" class="ld-et-btn" onClick={f.openCfVerify}>
+              打开验证页
+            </button>
             <button type="button" class="ld-et-btn is-active" onClick={f.retrySession}>
               重试
             </button>
@@ -178,6 +192,7 @@ export function TencentEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopi
                       }
                     }}
                   >
+                    <TopicUnreadDot topic={topic} />
                     <a
                       class="ld-et-title"
                       data-ld-part="topic-title"
@@ -261,6 +276,7 @@ export function TencentEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopi
                                 onUpdateSettings={f.updateSettings}
                               />
                               <span>§{post.post_number}</span>
+                              <PostReadDot read={post.read} loggedIn={Boolean(f.user)} />
                               {isOp && <span>[主笔]</span>}
                               <span>{formatRelativeTime(post.created_at)}</span>
                             </div>
@@ -276,6 +292,7 @@ export function TencentEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopi
                                   postId={post.id}
                                   poll={poll}
                                   initialVotes={post.polls_votes?.[poll.name]}
+                                  rewriteHtml={(h) => rewriteCookedUrls(h, apiOrigin)}
                                   onToast={f.pushToast}
                                 />
                               ))}
@@ -284,6 +301,7 @@ export function TencentEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopi
                               capabilities={f.capabilities}
                               canInteract={Boolean(f.user)}
                               subtle
+                              rewriteHtml={(h) => rewriteCookedUrls(h, apiOrigin)}
                               onPatch={f.reader.patchPost}
                               onReply={(p) => f.setReplyText((prev) => `${prev}@${p.username} `)}
                               onToast={f.pushToast}
@@ -349,6 +367,7 @@ export function TencentEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopi
                     <td class="ld-et-num">{topic.views}</td>
                     <td class="ld-et-num">{Math.max(0, topic.posts_count - 1)}</td>
                     <td>
+                      <TopicUnreadDot topic={topic} />
                       <a
                         class="ld-et-title"
                         data-ld-part="topic-title"
@@ -429,13 +448,16 @@ export function TencentEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopi
                       >
                         <td class="ld-et-rownum">{post.post_number}</td>
                         <td>
-                          <UserCardPopover
-                            username={post.username}
-                            displayName={post.name || post.username}
-                            avatarTemplate={post.avatar_template}
-                            settings={f.settings}
-                            onUpdateSettings={f.updateSettings}
-                          />
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <PostReadDot read={post.read} loggedIn={Boolean(f.user)} />
+                            <UserCardPopover
+                              username={post.username}
+                              displayName={post.name || post.username}
+                              avatarTemplate={post.avatar_template}
+                              settings={f.settings}
+                              onUpdateSettings={f.updateSettings}
+                            />
+                          </div>
                           <div style={{ fontSize: '11px', opacity: 0.65 }}>
                             {formatRelativeTime(post.created_at)}
                           </div>
@@ -471,6 +493,7 @@ export function TencentEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopi
                                     postId={post.id}
                                     poll={poll}
                                     initialVotes={post.polls_votes?.[poll.name]}
+                                    rewriteHtml={(h) => rewriteCookedUrls(h, apiOrigin)}
                                     onToast={f.pushToast}
                                   />
                                 ))}
@@ -479,6 +502,7 @@ export function TencentEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopi
                                 capabilities={f.capabilities}
                                 canInteract={Boolean(f.user)}
                                 subtle
+                                rewriteHtml={(h) => rewriteCookedUrls(h, apiOrigin)}
                                 onPatch={f.reader.patchPost}
                                 onReply={(p) => f.setReplyText((prev) => `${prev}@${p.username} `)}
                                 onToast={f.pushToast}
@@ -566,6 +590,7 @@ export function TencentEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopi
           onDisable={onExit}
         />
       )}
+      <AutoReadDock autoReader={f.autoReader} hasActiveTopic={Boolean(f.activeTopic)} />
       {f.toasts.length > 0 && (
         <div class="ld-et-toast-stack">
           {f.toasts.map((t) => (

@@ -14,9 +14,12 @@ import { PostActionBar } from '../../../../shared/ui/PostActionBar';
 import { NotificationPopover } from '../../../../shared/ui/NotificationPopover';
 import { SpamFoldBar } from '../../../../shared/ui/SpamFoldBar';
 import { PostGapBar, PostTailLoader } from '../../../../shared/ui/PostGapBar';
+import { PostReadDot, TopicUnreadDot } from '../../../../shared/ui/UnreadDot';
+import { AutoReadDock } from '../../../../shared/ui/AutoReadDock';
 import {
   IconBack,
   IconBell,
+  IconPlay,
   IconRefresh,
   IconSearch,
   IconSettings,
@@ -25,10 +28,10 @@ import { rewriteCookedUrls, useHostForum } from '../common/useHostForum';
 import type { HostMountOptions } from '../types';
 
 const FEEDS: Array<{ kind: LdFeedKind; label: string }> = [
-  { kind: 'latest', label: '收件箱' },
-  { kind: 'top', label: '重要邮件' },
+  { kind: 'latest', label: '全部归档' },
+  { kind: 'top', label: '重点周报' },
   { kind: 'unread', label: '未读' },
-  { kind: 'bookmarks', label: '星标' },
+  { kind: 'bookmarks', label: '已加星' },
 ];
 
 export function MailEmbeddedApp({ apiOrigin, hostFusion, initialTopic, onExit }: HostMountOptions) {
@@ -43,6 +46,7 @@ export function MailEmbeddedApp({ apiOrigin, hostFusion, initialTopic, onExit }:
       ref={rootRef}
       id="ld-mail-embedded-root"
       data-ld-theme-root=""
+      data-ld-topic-id={f.activeTopic?.id || ''}
       data-theme={f.hostTheme}
       class="ld-em-root"
     >
@@ -93,6 +97,16 @@ export function MailEmbeddedApp({ apiOrigin, hostFusion, initialTopic, onExit }:
           )}
           <button
             type="button"
+            class={`ld-em-btn${f.autoReader.state.status === 'running' ? ' is-active' : ''}`}
+            data-ld-part="autoread-trigger"
+            title="自动浏览（当前话题 / 随机话题 · Alt+Shift+A）"
+            onClick={() => f.autoReader.setPanelOpen((v) => !v)}
+          >
+            <IconPlay size={12} />
+            <span>自动浏览</span>
+          </button>
+          <button
+            type="button"
             class="ld-em-btn"
             data-ld-part="spotlight-trigger"
             title="搜索邮件"
@@ -129,9 +143,9 @@ export function MailEmbeddedApp({ apiOrigin, hostFusion, initialTopic, onExit }:
         <div class="ld-em-warn" role="status">
           <span>收信同步暂停：请先完成上游会话校验（{f.sessionError || 'Cloudflare / 登录'}）。</span>
           <div style={{ display: 'flex', gap: '6px' }}>
-            <a class="ld-em-btn" href={apiOrigin} target="_blank" rel="noopener noreferrer">
-              去校验
-            </a>
+            <button type="button" class="ld-em-btn" onClick={f.openCfVerify}>
+              打开验证页
+            </button>
             <button type="button" class="ld-em-send" onClick={f.retrySession}>
               重试
             </button>
@@ -173,7 +187,9 @@ export function MailEmbeddedApp({ apiOrigin, hostFusion, initialTopic, onExit }:
                     }
                   }}
                 >
-                  <span class="ld-em-dot" />
+                  <span style={{ display: 'inline-flex', justifyContent: 'center', alignItems: 'center' }}>
+                    <TopicUnreadDot topic={topic} compact />
+                  </span>
                   <span class="ld-em-sender">{topic.author?.name || topic.author?.username || '系统'}</span>
                   <a
                     class="ld-em-subj"
@@ -284,8 +300,11 @@ export function MailEmbeddedApp({ apiOrigin, hostFusion, initialTopic, onExit }:
                             />
                             <span>&lt;{post.username}@corp.internal&gt;</span>
                           </span>
-                          <span>
-                            #{post.post_number} · {formatRelativeTime(post.created_at)}
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                            <PostReadDot read={post.read} loggedIn={Boolean(f.user)} />
+                            <span>
+                              #{post.post_number} · {formatRelativeTime(post.created_at)}
+                            </span>
                           </span>
                         </div>
                         <div class="ld-em-letter-body">
@@ -301,6 +320,7 @@ export function MailEmbeddedApp({ apiOrigin, hostFusion, initialTopic, onExit }:
                                 postId={post.id}
                                 poll={poll}
                                 initialVotes={post.polls_votes?.[poll.name]}
+                                rewriteHtml={(h) => rewriteCookedUrls(h, apiOrigin)}
                                 onToast={f.pushToast}
                               />
                             ))}
@@ -309,6 +329,7 @@ export function MailEmbeddedApp({ apiOrigin, hostFusion, initialTopic, onExit }:
                             capabilities={f.capabilities}
                             canInteract={Boolean(f.user)}
                             subtle
+                            rewriteHtml={(h) => rewriteCookedUrls(h, apiOrigin)}
                             onPatch={f.reader.patchPost}
                             onReply={(p) => f.setReplyText((prev) => `${prev}@${p.username} `)}
                             onToast={f.pushToast}
@@ -394,6 +415,7 @@ export function MailEmbeddedApp({ apiOrigin, hostFusion, initialTopic, onExit }:
           onDisable={onExit}
         />
       )}
+      <AutoReadDock autoReader={f.autoReader} hasActiveTopic={Boolean(f.activeTopic)} />
       {f.toasts.length > 0 && (
         <div class="ld-em-toast-stack">
           {f.toasts.map((t) => (

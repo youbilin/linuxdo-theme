@@ -56,9 +56,9 @@ export const EXTENSION_THEMES: readonly ExtensionThemeMeta[] = [
   {
     id: 'terminal',
     name: '终端 TUI',
-    tagline: 'Claude Code / Codex CLI 双配色 + Vim 键盘流 + Thinking 折叠块',
+    tagline: 'Claude Code / Codex / Neovim 代码嵌入伪装 · TS/Rust/Py/Go 行号缓冲 + 工程树',
     source: 'czm15053/linuxdo-idea-ui',
-    badge: '极客终端',
+    badge: '代码伪装',
   },
   {
     id: 'apple-ui',
@@ -151,7 +151,7 @@ export interface ProxyFetchRequest {
 
 export type ProxyFetchResponse =
   | { ok: true; status: number; text: string; headers: string; finalUrl: string }
-  | { ok: false; status: number; error: string };
+  | { ok: false; status: number; error: string; cfPaused?: boolean };
 
 export interface ProxyMediaRequest {
   type: 'LD_PROXY_MEDIA';
@@ -212,10 +212,24 @@ export type ExtensionMessage =
   | { type: 'LD_IMPORT_CONFIG'; rawJson: string }
   | { type: 'LD_CONFIG_UPDATED'; config: ExtensionConfig }
   | { type: 'LD_BOSS_TRIGGER'; sourceTabId?: number }
-  | { type: 'LD_HOST_TOGGLE'; topic?: HostRelayTopic }
+  | { type: 'LD_HOST_TOGGLE'; topic?: HostRelayTopic; openAutoRead?: boolean }
+  | { type: 'LD_TOGGLE_AUTOREAD'; open?: boolean; mode?: 'current' | 'random' }
   | { type: 'LD_HOST_GET_STATUS' }
-  | { type: 'LD_CHECK_SESSION' }
+  | { type: 'LD_CHECK_SESSION'; force?: boolean }
+  | { type: 'LD_OPEN_CF_VERIFY'; origin?: string; url?: string; active?: boolean; autoClose?: boolean }
+  | { type: 'LD_CF_VERIFIED'; origin?: string; autoClose?: boolean }
+  | { type: 'LD_CF_BLOCKED_HINT'; origin?: string; sourceUrl?: string }
+  | { type: 'LD_CLEAR_CF_COOLDOWN'; origin?: string }
   | { type: 'LD_CF_CLEARED'; origin: string }
+  | {
+      type: 'LD_TAB_FETCH';
+      path: string;
+      method?: string;
+      headers?: Record<string, string>;
+      body?: string;
+      timeoutMs?: number;
+    }
+  | { type: 'LD_BG_SLEEP'; ms: number }
   | { type: 'LD_GET_RELAY' }
   | { type: 'LD_SET_RELAY'; relay: HostRelayState }
   | { type: 'LD_CLEAR_RELAY' }

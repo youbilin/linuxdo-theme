@@ -10,7 +10,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { LdCategory, LdFeedKind, LdTopicDetail, LdTopicListItem } from '../../../../shared/types/discourse';
 import type { PostStreamGap } from '../../../../shared/utils/post-stream';
 import { apiCreateReply, fetchSiteCategories } from '../../../../shared/services/discourse-api';
-import { isCfChallengeActive, subscribeCfChallenge } from '../../../../shared/services/http';
+import {
+  clearCfChallenge,
+  isCfChallengeActive,
+  openCfVerificationPage,
+  subscribeCfChallenge,
+} from '../../../../shared/services/http';
+import {
+  applyPostsMarkedRead,
+  collectVisiblePostNumbers,
+  computeTopicReadPatch,
+  createReadTracker,
+  isTopicUnread,
+} from '../../../../shared/features/read-track';
+import { Scope } from '../../../../shared/runtime/scope';
 import { filterTopicList } from '../../../../shared/services/filters';
 import { loadReadMap, markTopicRead } from '../../../../shared/services/storage';
 import { useFeedController } from '../../../../shared/hooks/useFeedController';
@@ -19,6 +32,7 @@ import { useSiteCapabilities } from '../../../../shared/hooks/useSiteCapabilitie
 import { useToasts } from '../../../../shared/hooks/useToasts';
 import { useTopicPrefetch } from '../../../../shared/hooks/useTopicPrefetch';
 import { useTopicReader } from '../../../../shared/hooks/useTopicReader';
+import { useAutoReader } from '../../../../shared/hooks/useAutoReader';
 import { useFeatureHost } from '../../../../shared/features/host';
 import { enhanceDiscourseProse } from '../../../../shared/utils/rich-render';
 import {
@@ -81,9 +95,9 @@ export function useHostForum({
   const relayHydratedRef = useRef(false);
   const relayTimerRef = useRef<number | null>(null);
 
-  const { settings, update: updateSettings, reset: resetSettings } = useSettings();
+  const { settings, update: updateSettings, reset: resetSettings, settingsRef } = useSettings();
   const { toasts, pushToast } = useToasts();
-  const { capabilities, user } = useSiteCapabilities();
+  const { capabilities, user, refresh: refreshSession } = useSiteCapabilities();
   const userRef = useRef(user);
   userRef.current = user;
 
@@ -173,7 +187,9 @@ export function useHostForum({
     onError: handleApiError,
     onLoaded: (detail: LdTopicDetail) => {
       setSessionError(null);
-      setReadMap(markTopicRead(detail.id, detail.posts_count));
+      if (!userRef.current) {
+        setReadMap(markTopicRead(detail.id, detail.posts_count));
+      }
     },
   });
 
@@ -181,20 +197,66 @@ export function useHostForum({
   activeTopicRef.current = activeTopic;
   const feedStateRef = useRef(feed.state);
   feedStateRef.current = feed.state;
+  const topicsRef = useRef(feed.topics);
+  topicsRef.current = feed.topics;
   const readerRef = useRef(reader);
   readerRef.current = reader;
+
+  const markPostsConfirmedRead = useCallback(
+    (tid: number, postNums: readonly number[]) => {
+      if (!tid || postNums.length === 0) return;
+      if (activeTopicRef.current?.id === tid) {
+        readerRef.current.setPosts((prev) => applyPostsMarkedRead(prev, postNums));
+      }
+      const curTopic = topicsRef.current.find((t) => t.id === tid);
+      const patch = computeTopicReadPatch(curTopic, postNums, {
+        atEnd: readerRef.current.atEnd,
+        maxLoadedPostNumber: readerRef.current.lastLoadedFloor,
+      });
+      if (patch) {
+        feed.patchTopic(tid, patch);
+      }
+      const maxNum = postNums.reduce((m, n) => (n > m ? n : m), 0);
+      setReadMap(markTopicRead(tid, Math.max(curTopic?.posts_count || 0, maxNum)));
+    },
+    [feed]
+  );
+  const markPostsConfirmedReadRef = useRef(markPostsConfirmedRead);
+  markPostsConfirmedReadRef.current = markPostsConfirmedRead;
+
+  // Real Discourse screen-track timings in workplace hosts (marks posts read ONLY on HTTP 2xx OK)
+  useEffect(() => {
+    const scope = new Scope();
+    createReadTracker({
+      scope,
+      getTopicId: () => activeTopicRef.current?.id ?? null,
+      isEnabled: () => Boolean(settingsRef.current.syncReadTimings && userRef.current),
+      scrollTarget: windowScroll ? window : scrollRef.current || window,
+      getVisiblePostNumbers: () => collectVisiblePostNumbers(rootRef.current),
+      onMarkedRead: (tid, postNums) => markPostsConfirmedReadRef.current(tid, postNums),
+      onSyncFailed: ({ cfBlocked }) => {
+        if (cfBlocked) pushToast('已读状态同步被 Cloudflare 拦截，过盾后将自动补报', 'warning');
+      },
+    });
+    return () => scope.dispose();
+  }, [rootRef, scrollRef, settingsRef, windowScroll]);
 
   // Auto-resume smoothly when user finishes verifying on a real linux.do tab
   useEffect(() => {
     const onCleared = () => {
       setCfPaused(false);
       setSessionError(null);
-      if (activeTopicRef.current) readerRef.current.reload();
+      refreshSession();
+      const curReader = readerRef.current;
+      if (activeTopicRef.current) {
+        if (curReader.error && curReader.posts.length === 0) curReader.reload();
+        else if (curReader.autoLoadPaused) void curReader.loadMore({ manual: true });
+      }
       else feed.reload();
     };
-    window.addEventListener('ld-ext-cf-cleared', onCleared);
-    return () => window.removeEventListener('ld-ext-cf-cleared', onCleared);
-  }, [feed]);
+    window.addEventListener('ld:ext-cf-cleared', onCleared);
+    return () => window.removeEventListener('ld:ext-cf-cleared', onCleared);
+  }, [feed, refreshSession]);
 
   const getCurrentScrollTop = useCallback((): number => {
     if (windowScroll) return Math.max(0, Math.round(window.scrollY || 0));
@@ -402,6 +464,9 @@ export function useHostForum({
     if (reader.posts.length > 0) {
       enhanceDiscourseProse(root, {
         autoFoldLongCode: settings.autoFoldLongCode,
+        origin: apiOrigin,
+        isWorkplaceHost: true,
+        hideRawPolls: settings.pollsEnabled,
         onToast: pushToast,
       });
     }
@@ -441,26 +506,102 @@ export function useHostForum({
     onToast: pushToast,
   });
 
-  // Intercept internal Discourse topic links so user stays inside the real work site
+  // Intercept internal Discourse links (topics, same-topic floors, categories, tags,
+  // footnotes & lightboxes) so user ALWAYS stays inside the real work site
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
     const onClick = (e: MouseEvent) => {
-      const a = (e.target as Element | null)?.closest?.('a[href]');
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+      const a = (e.target as Element | null)?.closest?.<HTMLAnchorElement>('a[href]');
       if (!a) return;
       const href = a.getAttribute('href') || '';
-      const m = href.match(/^(?:https?:\/\/(?:www\.)?(?:linux\.do|idcflare\.com))?\/t\/(?:[^/]+\/)?(\d+)(?:\/(\d+))?/i);
-      if (m) {
+
+      // Footnote anchor jumps inside scrollable reader pane
+      if (href.startsWith('#fn') || a.classList.contains('footnote-ref') || a.classList.contains('footnote-backref')) {
+        const id = href.replace(/^#/, '');
+        if (id) {
+          const target = root.querySelector(`[id="${CSS.escape(id)}"]`);
+          if (target) {
+            e.preventDefault();
+            e.stopPropagation();
+            target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        }
+        return;
+      }
+
+      // Prevent `a.lightbox` from navigating workplace tab to linux.do/uploads/...
+      if (a.classList.contains('lightbox')) {
+        e.preventDefault();
+        return;
+      }
+
+      const topicMatch = href.match(
+        /^(?:https?:\/\/(?:www\.)?(?:linux\.do|idcflare\.com))?\/t\/(?:[^/]+\/)?(\d+)(?:\/(\d+))?/i
+      );
+      if (topicMatch) {
         e.preventDefault();
         e.stopPropagation();
-        const tid = Number(m[1]);
-        const pnum = m[2] ? Number(m[2]) : undefined;
-        if (tid > 0) setActiveTopic({ id: tid, postNumber: pnum });
+        const tid = Number(topicMatch[1]);
+        const pnum = topicMatch[2] ? Number(topicMatch[2]) : undefined;
+        if (tid > 0) {
+          if (activeTopicRef.current?.id === tid && pnum) {
+            void readerRef.current.jumpToFloor(pnum).then(() => {
+              requestAnimationFrame(() => {
+                const el = root.querySelector(
+                  `[data-post-number="${pnum}"], [data-ld-post-number="${pnum}"]`
+                );
+                el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              });
+            });
+          } else {
+            setActiveTopic({ id: tid, postNumber: pnum });
+          }
+        }
+        return;
+      }
+
+      const catMatch = href.match(
+        /^(?:https?:\/\/(?:www\.)?(?:linux\.do|idcflare\.com))?\/c\/.+?\/(\d+)(?:\/|$|[?#])/i
+      );
+      if (catMatch) {
+        const cid = Number(catMatch[1]);
+        if (cid > 0) {
+          e.preventDefault();
+          e.stopPropagation();
+          setActiveTopic(null);
+          feed.applyRoute({
+            feedKind: 'category',
+            activeCategoryId: cid,
+            activeTagSlug: undefined,
+            topPeriod: feed.state.topPeriod,
+          });
+        }
+        return;
+      }
+
+      const tagMatch = href.match(
+        /^(?:https?:\/\/(?:www\.)?(?:linux\.do|idcflare\.com))?\/tag\/([^/?#]+)/i
+      );
+      if (tagMatch) {
+        const slug = decodeURIComponent(tagMatch[1]);
+        if (slug) {
+          e.preventDefault();
+          e.stopPropagation();
+          setActiveTopic(null);
+          feed.applyRoute({
+            feedKind: 'tag',
+            activeCategoryId: null,
+            activeTagSlug: slug,
+            topPeriod: feed.state.topPeriod,
+          });
+        }
       }
     };
     root.addEventListener('click', onClick);
     return () => root.removeEventListener('click', onClick);
-  }, [rootRef]);
+  }, [rootRef, feed]);
 
   const navigateFeed = useCallback(
     (kind: LdFeedKind, categoryId: number | null = null) => {
@@ -477,10 +618,17 @@ export function useHostForum({
 
   const openTopic = useCallback(
     (topic: Pick<LdTopicListItem, 'id' | 'slug'> | { id: number; slug?: string; postNumber?: number }) => {
+      const explicitPostNumber = 'postNumber' in topic ? topic.postNumber : undefined;
+      const listItem =
+        explicitPostNumber === undefined ? topicsRef.current.find((t) => t.id === topic.id) : undefined;
+      const unreadFloor =
+        listItem && listItem.last_read_post_number && listItem.last_read_post_number > 0 && isTopicUnread(listItem)
+          ? listItem.last_read_post_number
+          : undefined;
       setActiveTopic({
         id: topic.id,
         slug: topic.slug,
-        postNumber: 'postNumber' in topic ? topic.postNumber : undefined,
+        postNumber: explicitPostNumber ?? unreadFloor,
       });
       if (scrollRef.current) scrollRef.current.scrollTop = 0;
     },
@@ -543,12 +691,33 @@ export function useHostForum({
     [pushToast]
   );
 
+  const openCfVerify = useCallback(() => {
+    openCfVerificationPage(apiOrigin);
+    pushToast('已打开原站过盾验证页，完成勾选后将自动恢复');
+  }, [apiOrigin, pushToast]);
+
   const retrySession = useCallback(() => {
     setSessionError(null);
     setCfPaused(false);
+    clearCfChallenge({ clearUpstream: true, origin: apiOrigin });
+    refreshSession();
     if (activeTopic) reader.reload();
-    else feed.reload();
-  }, [activeTopic, feed, reader]);
+    else feed.reload({ force: true });
+  }, [activeTopic, apiOrigin, feed, reader, refreshSession]);
+
+  const autoReader = useAutoReader({
+    getActiveTopicId: () => activeTopicRef.current?.id ?? null,
+    getTopics: () => topicsRef.current,
+    getReader: () => readerRef.current,
+    getScrollContainer: () => (windowScroll ? null : scrollRef.current),
+    getPostRoot: () => rootRef.current,
+    openTopic,
+    onPostsMarkedRead: (tid, nums) => markPostsConfirmedReadRef.current(tid, nums),
+    apiOrigin,
+    autoOpenCfVerify: settings.autoOpenCfVerify,
+    onToggleAutoOpenCfVerify: (next) => updateSettings({ autoOpenCfVerify: next }),
+    onToast: pushToast,
+  });
 
   const opUsername = reader.posts[0]?.username || reader.detail?.posts?.[0]?.username || '';
 
@@ -592,7 +761,10 @@ export function useHostForum({
     handleSendReply,
     cfPaused,
     sessionError,
+    openCfVerify,
     retrySession,
+    markPostsConfirmedRead,
+    autoReader,
     expandedSpamIds,
     setExpandedSpamIds,
     revealedBanIds,

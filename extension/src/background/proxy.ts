@@ -7,6 +7,7 @@
      with ZERO bypass attempts.
    ========================================================================== */
 
+import { isChallengePage } from '../../../shared/services/http';
 import type {
   ProxyFetchRequest,
   ProxyFetchResponse,
@@ -54,14 +55,31 @@ export function clearOriginCooldown(origin?: string): void {
 }
 
 async function acquireSlot(kind: 'api' | 'media', origin: string): Promise<() => void> {
+  const waitWithCap = (queue: Array<() => void>) =>
+    new Promise<void>((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(guardTimer);
+        resolve();
+      };
+      const guardTimer = setTimeout(() => {
+        const idx = queue.indexOf(finish);
+        if (idx >= 0) queue.splice(idx, 1);
+        finish();
+      }, 15_000);
+      queue.push(finish);
+    });
+
   if (kind === 'api') {
     if (activeApiCount >= MAX_CONCURRENT_API) {
-      await new Promise<void>((resolve) => apiWaiters.push(resolve));
+      await waitWithCap(apiWaiters);
     }
     activeApiCount++;
   } else {
     if (activeMediaCount >= MAX_CONCURRENT_MEDIA) {
-      await new Promise<void>((resolve) => mediaWaiters.push(resolve));
+      await waitWithCap(mediaWaiters);
     }
     activeMediaCount++;
   }
@@ -89,9 +107,14 @@ async function acquireSlot(kind: 'api' | 'media', origin: string): Promise<() =>
 }
 
 function isCfChallengeResponse(status: number, headers: Headers, bodyText: string): boolean {
-  if (headers.get('cf-mitigated')?.toLowerCase().includes('challenge')) return true;
-  if (status === 403 || status === 503) {
-    return /Just a moment|cf-turnstile|challenge-platform|Attention Required/i.test(bodyText.slice(0, 4096));
+  const headerLines: string[] = [];
+  headers.forEach((value, key) => {
+    headerLines.push(`${key}: ${value}`);
+  });
+  const headerBlob = headerLines.join('\n');
+  if (/cf-mitigated\s*[:=]\s*challenge/i.test(headerBlob)) return true;
+  if (status === 403 || status === 503 || status === 429) {
+    return isChallengePage(bodyText, headerBlob);
   }
   return false;
 }
@@ -119,8 +142,10 @@ const ALLOWED_HEADER_KEYS = new Set([
   'content-type',
   'x-csrf-token',
   'x-requested-with',
+  'x-silence-logger',
   'discourse-present',
   'discourse-logged-in',
+  'discourse-background',
 ]);
 
 export function isAllowedProxyUrl(rawUrl: string): URL | null {
@@ -162,6 +187,7 @@ export async function executeProxyFetch(req: ProxyFetchRequest): Promise<ProxyFe
     return {
       ok: false,
       status: 403,
+      cfPaused: true,
       error: '等待 Cloudflare 人机验证完成（已自动暂停请求避免误触发风控）',
     };
   }
@@ -192,10 +218,11 @@ export async function executeProxyFetch(req: ProxyFetchRequest): Promise<ProxyFe
     if (isCfChallengeResponse(res.status, res.headers, text)) {
       guard.cfPausedUntil = Date.now() + CF_COOLDOWN_MS;
     } else if (res.status === 429) {
-      const retryAfter = Number(res.headers.get('retry-after') || 10);
-      guard.rateLimitedUntil = Date.now() + Math.max(5, Math.min(60, retryAfter)) * 1000;
+      const retryAfter = Number(res.headers.get('retry-after') || 6);
+      guard.rateLimitedUntil = Date.now() + Math.max(3, Math.min(20, retryAfter)) * 1000;
     } else if (res.ok) {
       guard.cfPausedUntil = 0;
+      guard.rateLimitedUntil = 0;
     }
 
     const headerLines: string[] = [];
@@ -223,8 +250,21 @@ export async function executeProxyFetch(req: ProxyFetchRequest): Promise<ProxyFe
   }
 }
 
+export function isAllowedMediaUrl(rawUrl: string): URL | null {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return null;
+    if (/(^|\.)(linux\.do|ldstatic\.com|idcflare\.com|discourse-cdn\.com)$/i.test(parsed.hostname)) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export async function executeProxyMedia(req: ProxyMediaRequest): Promise<ProxyMediaResponse> {
-  const parsed = isAllowedProxyUrl(req.url);
+  const parsed = isAllowedMediaUrl(req.url);
   if (!parsed) {
     return { ok: false, status: 403, error: `禁止代理非白名单图片地址: ${req.url}` };
   }

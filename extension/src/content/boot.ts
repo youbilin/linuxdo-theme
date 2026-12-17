@@ -1,6 +1,21 @@
-import { isCloudflareChallengeDocument } from '../../../shared/bootstrap/prepaint';
+import {
+  buildNativeShellHideCss,
+  DISCOURSE_NATIVE_SHELL_SELECTORS,
+  handleCfVerifyBypassTab,
+  installCfChallengeBridge,
+  isCfVerifyBypassTab,
+  isCloudflareChallengeDocument,
+  neutralizeNativeReaderMode,
+} from '../../../shared/bootstrap/prepaint';
+import {
+  clearCfChallenge,
+  configureCfCooldownClearer,
+  configureCfVerifyOpener,
+} from '../../../shared/services/http';
+import { configureBgSleep } from '../../../shared/utils/bg-timer';
 import { isExcludedPath, isSupportedThemeRoute } from '../../../shared/router/routes';
 import { mountFeatureHost, type FeatureHostHandle } from '../../../shared/features/host';
+import { mountNativeAutoReader } from '../../../shared/features/native-autoread';
 import { NATIVE_DOM_ADAPTER } from '../../../shared/runtime/dom-adapter';
 import {
   configureStorageBackend,
@@ -53,18 +68,25 @@ function readThemeHint(): { theme: string; color: string } {
   }
 }
 
+let prepaintCfObserver: MutationObserver | null = null;
+
 function removePrepaintShield(): void {
+  if (prepaintCfObserver) {
+    prepaintCfObserver.disconnect();
+    prepaintCfObserver = null;
+  }
   document.getElementById(PREPAINT_STYLE_ID)?.remove();
 }
 
 /**
  * Synchronous 0ms Zero-FOUC Prepaint Shield at `document_start`.
  * Prevents the native LINUX DO UI from flashing visibly before the disguise
- * theme chunk finishes loading. Automatically releases on Cloudflare challenge
- * pages or after a safe failsafe timeout so auth/verification is never blocked.
+ * theme chunk finishes loading. Automatically releases within 0ms on Cloudflare
+ * challenge pages or `?ld_cf_verify=1` tabs so verification is never blocked.
  */
 function applySyncPrepaintShield(): void {
   if (window.top !== window.self) return;
+  if (isCfVerifyBypassTab() || isCloudflareChallengeDocument()) return;
   if (isExcludedPath(location.pathname) || !isSupportedThemeRoute(location.pathname)) return;
   const hint = readThemeHint();
   if (!hint.theme || hint.theme === 'native') return;
@@ -81,8 +103,18 @@ function applySyncPrepaintShield(): void {
     style.id = PREPAINT_STYLE_ID;
     style.textContent =
       `html,body{background:${bg}!important}` +
-      'body>section#main,body>#d-splash,body>.d-modal,body>#discourse-modal{visibility:hidden!important;opacity:0!important}';
+      `${DISCOURSE_NATIVE_SHELL_SELECTORS.join(',')}{visibility:hidden!important;opacity:0!important}`;
     (document.head || document.documentElement).appendChild(style);
+  }
+
+  // Release immediately the microsecond Cloudflare challenge markers parse
+  if (!prepaintCfObserver && document.documentElement) {
+    prepaintCfObserver = new MutationObserver(() => {
+      if (isCloudflareChallengeDocument()) {
+        removePrepaintShield();
+      }
+    });
+    prepaintCfObserver.observe(document.documentElement, { childList: true, subtree: true });
   }
 
   // Failsafe: if Cloudflare challenge appears or boot stalls, always release shield
@@ -141,6 +173,7 @@ function handleBossTrigger(forceShow = false): void {
 let activeThemeId: ExtensionThemeId = 'native';
 let unmountThemeFn: (() => void) | null = null;
 let nativeFeatureHost: FeatureHostHandle | null = null;
+let unmountNativeAutoRead: (() => void) | null = null;
 const memoryMirror = new Map<string, unknown>();
 
 function installStorageBridge(): void {
@@ -183,11 +216,11 @@ function setNativeShellHidden(hidden: boolean): void {
     existing?.remove();
     return;
   }
+  neutralizeNativeReaderMode();
   if (existing) return;
   const style = document.createElement('style');
   style.id = HIDE_STYLE_ID;
-  style.textContent =
-    'body>section#main,body>#d-splash,body>.d-modal,body>#discourse-modal{display:none!important}';
+  style.textContent = buildNativeShellHideCss();
   (document.head || document.documentElement).appendChild(style);
 }
 
@@ -205,6 +238,10 @@ function teardownCurrent(): void {
   if (nativeFeatureHost) {
     nativeFeatureHost.dispose();
     nativeFeatureHost = null;
+  }
+  if (unmountNativeAutoRead) {
+    unmountNativeAutoRead();
+    unmountNativeAutoRead = null;
   }
 }
 
@@ -259,6 +296,7 @@ async function mountActiveTheme(themeId: ExtensionThemeId): Promise<void> {
         },
       },
     });
+    unmountNativeAutoRead = mountNativeAutoReader();
     return;
   }
 
@@ -295,8 +333,130 @@ async function mountActiveTheme(themeId: ExtensionThemeId): Promise<void> {
 
 async function boot(): Promise<void> {
   if (window.top !== window.self) return;
+
+  // Register first-party tab fetch relay BEFORE early-returning on `?ld_cf_verify=1`
+  // so both active forum tabs and newly verified tabs can answer `LD_CHECK_SESSION`
+  // or SW CF-fallback requests with native browser cookies & TLS fingerprint.
+  chrome.runtime.onMessage.addListener((msg: ExtensionMessage, _sender, sendResponse) => {
+    if (!msg || msg.type !== 'LD_TAB_FETCH') return false;
+    if (isCloudflareChallengeDocument()) {
+      sendResponse({ ok: false, status: 403, cfPaused: true, error: '当前标签页仍在 Cloudflare 验证中' });
+      return false;
+    }
+    const ctrl = new AbortController();
+    const timeoutMs = Math.max(2_000, Math.min(30_000, Number(msg.timeoutMs) || 12_000));
+    const timer = window.setTimeout(() => ctrl.abort(), timeoutMs);
+    void fetch(msg.path, {
+      method: msg.method || 'GET',
+      credentials: 'same-origin',
+      headers: msg.headers,
+      body: msg.method && msg.method !== 'GET' ? msg.body : undefined,
+      signal: ctrl.signal,
+    })
+      .then(async (res) => {
+        const text = res.status === 204 ? '' : await res.text();
+        const headerLines: string[] = [];
+        res.headers.forEach((v, k) => headerLines.push(`${k}: ${v}`));
+        sendResponse({
+          ok: true,
+          status: res.status,
+          text,
+          headers: headerLines.join('\n'),
+          finalUrl: res.url,
+        });
+      })
+      .catch((err) => {
+        sendResponse({
+          ok: false,
+          status: 0,
+          error: err instanceof Error ? err.message : '标签页请求失败',
+        });
+      })
+      .finally(() => window.clearTimeout(timer));
+    return true;
+  });
+
+  // Dedicated native Cloudflare verification tab (`?ld_cf_verify=1`): never mount
+  // custom theme UI or prepaint hiding; once genuine Discourse loads, notify the
+  // MV3 Service Worker + opener tab to resume immediately.
+  if (isCfVerifyBypassTab()) {
+    removePrepaintShield();
+    const autoClose = (() => {
+      try {
+        return new URLSearchParams(location.search).get('ld_auto_close') === '1';
+      } catch {
+        return false;
+      }
+    })();
+    const runVerifyDone = () => {
+      handleCfVerifyBypassTab({
+        onVerified: () => {
+          void chrome.runtime
+            .sendMessage({
+              type: 'LD_CF_VERIFIED',
+              origin: location.origin,
+              autoClose,
+            } satisfies ExtensionMessage)
+            .catch(() => {});
+        },
+      });
+    };
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', runVerifyDone, { once: true });
+    } else {
+      runVerifyDone();
+    }
+    return;
+  }
+
   if (isExcludedPath(location.pathname)) return;
   installStorageBridge();
+
+  configureBgSleep(async (ms) => {
+    await chrome.runtime.sendMessage({ type: 'LD_BG_SLEEP', ms } satisfies ExtensionMessage);
+  });
+
+  configureCfVerifyOpener((verifyUrl, origin, opts) => {
+    void chrome.runtime
+      .sendMessage({
+        type: 'LD_OPEN_CF_VERIFY',
+        origin: origin || location.origin,
+        url: verifyUrl,
+        active: opts?.active,
+        autoClose: opts?.autoClose,
+      } satisfies ExtensionMessage)
+      .catch(() => {});
+  });
+  configureCfCooldownClearer((origin) => {
+    void chrome.runtime
+      .sendMessage({
+        type: 'LD_CLEAR_CF_COOLDOWN',
+        origin: origin || location.origin,
+      } satisfies ExtensionMessage)
+      .catch(() => {});
+  });
+  installCfChallengeBridge({
+    modalId: 'ld-ext-cf-modal',
+    onOpenVerify: (verifyUrl) => {
+      void chrome.runtime
+        .sendMessage({
+          type: 'LD_OPEN_CF_VERIFY',
+          origin: location.origin,
+          url: verifyUrl,
+        } satisfies ExtensionMessage)
+        .catch(() => {});
+    },
+  });
+  window.addEventListener('ld:cf-blocked', (ev) => {
+    const sourceUrl = (ev as CustomEvent<{ sourceUrl?: string }>).detail?.sourceUrl;
+    void chrome.runtime
+      .sendMessage({
+        type: 'LD_CF_BLOCKED_HINT',
+        origin: location.origin,
+        sourceUrl,
+      } satisfies ExtensionMessage)
+      .catch(() => {});
+  });
 
   try {
     const data = await chrome.storage.local.get(EXTENSION_CONFIG_KEY);
@@ -336,17 +496,45 @@ async function boot(): Promise<void> {
     true
   );
 
+  // Safety net on `document` capture phase (runs AFTER theme `window` capture listeners
+  // and BEFORE Discourse's `document` bubble listener): prevents hidden Ember
+  // `discourse/reader-mode` from toggling `body.reader-mode` while a custom theme is active.
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      if (activeThemeId === 'native' || e.defaultPrevented) return;
+      if (e.ctrlKey && e.altKey && (e.code === 'KeyR' || e.key.toLowerCase() === 'r' || e.key === '®')) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        neutralizeNativeReaderMode();
+      }
+    },
+    true
+  );
+
   window.addEventListener('blur', () => {
     if (currentConfig.hostFusion?.hideOnBlur && !bossMaskActive) {
       handleBossTrigger(true);
     }
   });
 
-  chrome.runtime.onMessage.addListener((msg: ExtensionMessage) => {
-    if (!msg) return;
+  chrome.runtime.onMessage.addListener((msg: ExtensionMessage, _sender, sendResponse) => {
+    if (!msg) return false;
+    if (msg.type === 'LD_TOGGLE_AUTOREAD') {
+      window.dispatchEvent(
+        new CustomEvent('ld:toggle-autoread', { detail: { open: msg.open, mode: msg.mode } })
+      );
+      sendResponse({ ok: true });
+      return false;
+    }
     if (msg.type === 'LD_BOSS_TRIGGER') {
       handleBossTrigger(true);
-      return;
+      return false;
+    }
+    if (msg.type === 'LD_CF_CLEARED') {
+      clearCfChallenge({ forceNotify: true });
+      window.dispatchEvent(new CustomEvent('ld:ext-cf-cleared', { detail: { origin: msg.origin } }));
+      return false;
     }
     if (msg.type === 'LD_CONFIG_UPDATED' && msg.config) {
       void applyConfig({
@@ -354,6 +542,7 @@ async function boot(): Promise<void> {
         hostFusion: { ...DEFAULT_HOST_FUSION, ...(msg.config.hostFusion || {}) },
       });
     }
+    return false;
   });
 }
 

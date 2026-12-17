@@ -369,6 +369,7 @@ export function App({ onDisableOverride }: TerminalAppProps = {}) {
       ref={rootRef}
       id="ld-term-root"
       data-ld-theme-root=""
+      data-theme="dark"
       data-ld-topic-id={activeTopic?.id || ''}
       data-variant={variant}
       class="ld-term-root"

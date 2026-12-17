@@ -26,6 +26,84 @@
   animation: ldPopIn 200ms var(--ld-ease-spring);
 }
 .ld-apple-modal-card.is-wide { max-width: min(880px, calc(100vw - 32px)); }
+.ld-apple-modal-card.is-settings-fixed {
+  width: min(820px, calc(100vw - 32px));
+  max-width: min(820px, calc(100vw - 32px));
+  height: min(600px, calc(100vh - 64px));
+  max-height: calc(100vh - 64px);
+}
+.ld-apple-settings-shell {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+.ld-apple-settings-sidebar {
+  width: 176px;
+  flex-shrink: 0;
+  padding: 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow-y: auto;
+  border-right: 0.5px solid var(--ld-border-hairline);
+  background: color-mix(in srgb, var(--ld-bg-elevated) 55%, transparent);
+}
+.ld-apple-settings-nav-btn {
+  width: 100%;
+  height: 34px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ld-text-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: background 120ms ease, color 120ms ease;
+}
+.ld-apple-settings-nav-btn:hover:not(.is-active) {
+  background: var(--ld-bg-hover);
+  color: var(--ld-text-primary);
+}
+.ld-apple-settings-nav-btn.is-active {
+  background: var(--ld-accent-soft);
+  color: var(--ld-accent);
+  font-weight: 600;
+}
+.ld-apple-settings-pane-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ld-apple-settings-pane-head h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ld-text-primary);
+}
+.ld-apple-settings-pane-head p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ld-text-tertiary);
+}
+@media (max-width: 680px) {
+  .ld-apple-settings-shell { flex-direction: column; }
+  .ld-apple-settings-sidebar {
+    width: 100%;
+    flex-direction: row;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 0.5px solid var(--ld-border-hairline);
+    padding: 8px 10px;
+  }
+  .ld-apple-settings-nav-btn { width: auto; flex-shrink: 0; height: 30px; }
+}
 .ld-apple-modal-card.is-composer {
   width: min(1080px, calc(100vw - 24px));
   max-width: min(1080px, calc(100vw - 24px));
@@ -165,11 +243,14 @@
 
 /* Settings & Form Controls */
 .ld-apple-settings-body {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
   overflow-y: auto;
   padding: 16px 20px 24px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
 }
 .ld-apple-settings-title {
   font-size: 12.5px;

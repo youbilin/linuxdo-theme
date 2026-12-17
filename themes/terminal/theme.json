@@ -10,7 +10,7 @@
   "dist": "dist/linuxdo-terminal.user.js",
   "build": {
     "budget": {
-      "raw": 389120,
+      "raw": 399360,
       "gzip": 122880
     }
   },

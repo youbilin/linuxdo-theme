@@ -567,7 +567,7 @@
   color: var(--tt-text);
 }
 
-.ld-term-modal-head {
+.ld-term-modal .ld-term-modal-head {
   display: flex;
   align-items: center;
   justify-content: space-between;

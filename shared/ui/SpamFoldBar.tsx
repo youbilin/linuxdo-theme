@@ -10,6 +10,7 @@ export function SpamFoldBar({ username, postNumber, reason, preview, onExpand }:
   return (
     <div
       data-ld-spam-bar="1"
+      data-post-number={postNumber}
       role="button"
       tabIndex={0}
       onClick={onExpand}

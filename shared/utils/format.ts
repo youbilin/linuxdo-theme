@@ -271,3 +271,38 @@ export function formatNotificationDesc(type: number, data: Record<string, unknow
       return '发来新通知';
   }
 }
+
+const SMALL_ACTION_MAP: Record<string, string> = {
+  'closed.enabled': '关闭了这个话题',
+  'closed.disabled': '重新打开了这个话题',
+  'autoclosed.enabled': '自动关闭了这个话题',
+  'autoclosed.disabled': '自动重新打开了这个话题',
+  'archived.enabled': '归档了这个话题',
+  'archived.disabled': '取消归档了这个话题',
+  'pinned.enabled': '置顶了这个话题',
+  'pinned.disabled': '取消置顶了这个话题',
+  'pinned_globally.enabled': '全局置顶了这个话题',
+  'pinned_globally.disabled': '取消全局置顶了这个话题',
+  'banner.enabled': '将此话题设为横幅',
+  'banner.disabled': '取消了此话题的横幅',
+  'visible.disabled': '隐藏了这个话题（未列出）',
+  'visible.enabled': '恢复公开了这个话题',
+  category_changed: '更改了话题所属版块',
+  tags_changed: '更新了话题标签',
+  split_topic: '拆分了部分回复到新话题',
+  merged_topic: '合并了话题',
+  public_topic: '将此私信转为公开话题',
+  private_topic: '将此话题转为私信',
+  invited_user: '邀请了成员加入对话',
+  removed_user: '移出了对话成员',
+  user_left: '退出了对话',
+  'slow_mode.enabled': '开启了慢速模式',
+  'slow_mode.disabled': '关闭了慢速模式',
+};
+
+/** Formats Discourse `post_type === 3` small-action system events into readable Chinese labels. */
+export function formatSmallActionText(actionCode?: string | null, who?: string | null): string {
+  const code = (actionCode || '').trim();
+  const base = SMALL_ACTION_MAP[code] || (code ? `执行了系统操作 (${code})` : '系统动态');
+  return who ? `${base} · @${who}` : base;
+}

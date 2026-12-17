@@ -75,8 +75,25 @@ export const quoteJumpFeature: FeatureModule = {
     let returnBtn: HTMLButtonElement | null = null;
 
     const getScroller = (): HTMLElement | null =>
-      ctx.root.querySelector<HTMLElement>('[data-ld-part="sheet-scroll"]') ||
-      document.scrollingElement as HTMLElement | null;
+      ctx.root.querySelector<HTMLElement>('[data-ld-part="sheet-scroll"], [data-ld-scroller]') ||
+      (document.scrollingElement as HTMLElement | null);
+
+    const resolveCurrentTopicId = (): number => {
+      const attr =
+        ctx.root.getAttribute('data-ld-topic-id') ||
+        ctx.root.querySelector('[data-ld-topic-id]')?.getAttribute('data-ld-topic-id');
+      if (attr) {
+        const n = Number(attr);
+        if (Number.isFinite(n) && n > 0) return n;
+      }
+      try {
+        const m = /^\/t\/(?:[^/]+\/)?(\d+)/i.exec(location.pathname);
+        if (m) return Number(m[1]) || 0;
+      } catch {
+        /* ignore */
+      }
+      return 0;
+    };
 
     const flashPost = (el: Element) => {
       el.setAttribute('data-ld-quote-flash', '1');
@@ -121,6 +138,16 @@ export const quoteJumpFeature: FeatureModule = {
       if (target?.closest('a[href]')) return;
       const targetPost = Number(quote.getAttribute('data-post') || 0);
       if (!targetPost) return;
+
+      // Guard cross-topic quotes: never jump to `#N` of the CURRENT topic if
+      // the quoted block explicitly references a DIFFERENT Discourse topic.
+      const quoteTopicId = Number(quote.getAttribute('data-topic') || 0);
+      const currentTopicId = resolveCurrentTopicId();
+      if (quoteTopicId > 0 && currentTopicId > 0 && quoteTopicId !== currentTopicId) {
+        const backLink = quote.querySelector<HTMLAnchorElement>('.title a[href], a.back[href]');
+        if (backLink) backLink.click();
+        return;
+      }
 
       const sourcePostEl = quote.closest(adapter.postSelector);
       const sourcePostNum = sourcePostEl ? adapter.getPostNumber(sourcePostEl) : 0;

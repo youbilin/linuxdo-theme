@@ -56,9 +56,9 @@ export const PREACT_DOM_ADAPTER: DomAdapter = {
   sidebarSelector: '[data-ld-part="sidebar"]',
   topicMapSelector: '[data-ld-part="topic-map"]',
   emojiSelector:
-    '[data-ld-part="post-body"] img.emoji, [data-ld-part="prose"] img.emoji, [data-ld-part="topic-row"] img.emoji',
+    '[data-ld-part="post-body"] img.emoji, [data-ld-part="prose"] img.emoji, [data-ld-part="prose"] img.emoji-only, [data-ld-part="topic-row"] img.emoji',
   postImageSelector:
-    '[data-ld-part="post-body"] img:not(.emoji):not(.avatar):not([data-ld-avatar]), [data-ld-part="prose"] img:not(.emoji):not(.avatar):not([data-ld-avatar])',
+    '[data-ld-part="post-body"] img:not(.emoji):not(.emoji-only):not(.avatar):not(.site-icon):not(.onebox-avatar):not([data-ld-avatar]):not([class*="-reaction-img"]), [data-ld-part="prose"] img:not(.emoji):not(.emoji-only):not(.avatar):not(.site-icon):not(.onebox-avatar):not([data-ld-avatar]):not([class*="-reaction-img"])',
   getAuthorUsername(el: Element): string {
     return (
       el.getAttribute('data-ld-author') ||
@@ -108,8 +108,8 @@ export const NATIVE_DOM_ADAPTER: DomAdapter = {
   userTitleSelector: '.user-title, .user-status-message, .avatar-flair',
   sidebarSelector: '.sidebar-wrapper, .d-header .hamburger-dropdown',
   topicMapSelector: '.topic-map',
-  emojiSelector: '.cooked img.emoji, .topic-list img.emoji',
-  postImageSelector: '.cooked img:not(.emoji):not(.avatar)',
+  emojiSelector: '.cooked img.emoji, .cooked img.emoji-only, .topic-list img.emoji',
+  postImageSelector: '.cooked img:not(.emoji):not(.emoji-only):not(.avatar):not(.site-icon):not(.onebox-avatar):not(.thumbnail)',
   getAuthorUsername(el: Element): string {
     const card =
       el.querySelector('[data-user-card]')?.getAttribute('data-user-card') ||

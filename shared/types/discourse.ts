@@ -290,6 +290,8 @@ export interface LdPostItem {
   topic_id: number;
   post_number: number;
   post_type: number;
+  action_code?: string | null;
+  action_code_who?: string | null;
   username: string;
   name?: string;
   display_username?: string;
@@ -322,6 +324,7 @@ export interface LdPostItem {
   can_boost: boolean;
   bookmarked: boolean;
   bookmark_id?: number | null;
+  read?: boolean;
   reads?: number;
   accepted_answer?: boolean;
   can_accept_answer?: boolean;
@@ -674,6 +677,7 @@ export interface LdSettings {
   watermarkOpacity: number;
   dynamicShortcutsEnabled: boolean;
   shortcuts: Record<string, string>;
+  autoOpenCfVerify: boolean;
 
   // ── Per-theme declarative preferences ─────────────────────────────────
   themePrefs: Record<string, Record<string, string | number | boolean>>;

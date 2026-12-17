@@ -36,6 +36,22 @@ export function useThemeMode(settings: LdSettings): 'light' | 'dark' {
     document.documentElement.classList.toggle('ld-low-memory', Boolean(settings.lowMemoryMode));
   }, [settings.lowMemoryMode]);
 
+  // Guard against hidden native Discourse `discourse/reader-mode` mutating `body.classList`
+  // while a custom theme owns the viewport.
+  useEffect(() => {
+    const body = document.body;
+    if (!body) return;
+    const strip = () => {
+      if (body.classList.contains('reader-mode') || body.classList.contains('reader-mode-transitioning')) {
+        body.classList.remove('reader-mode', 'reader-mode-transitioning');
+      }
+    };
+    strip();
+    const obs = new MutationObserver(strip);
+    obs.observe(body, { attributes: true, attributeFilter: ['class'] });
+    return () => obs.disconnect();
+  }, []);
+
   useEffect(() => {
     const root = themeRootElement();
     if (!root) return;

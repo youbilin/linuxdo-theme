@@ -48,6 +48,9 @@ import {
   apiFetchServerDraft,
   apiSaveServerDraft,
   apiSendTimings,
+  apiSendTimingsDetailed,
+  apiSendTimingsMap,
+  apiSendTimingsMapDetailed,
   apiToggleReaction,
   apiUnacceptSolution,
   apiUploadImage,
@@ -55,6 +58,7 @@ import {
   type LdCreateReplyResult,
   type LdPostReactionPatch,
   type LdTopicSummaryResult,
+  type TimingsSyncResult,
 } from './discourse-posts-api';
 import {
   apiMarkNotificationsRead,
@@ -89,6 +93,9 @@ export {
   apiEditPost,
   apiUploadImage,
   apiSendTimings,
+  apiSendTimingsDetailed,
+  apiSendTimingsMap,
+  apiSendTimingsMapDetailed,
   fetchTopicSummary,
   apiFetchServerDraft,
   apiSaveServerDraft,

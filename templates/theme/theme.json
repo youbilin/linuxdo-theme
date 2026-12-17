@@ -10,7 +10,7 @@
   "dist": "dist/linuxdo-{{THEME_ID}}.user.js",
   "build": {
     "budget": {
-      "raw": 368640,
+      "raw": 378880,
       "gzip": 114688
     }
   },

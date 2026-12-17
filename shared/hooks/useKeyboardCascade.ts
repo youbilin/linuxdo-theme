@@ -20,6 +20,7 @@ export interface KeyboardCommandHandlers {
   onNextTopic: () => void;
   onPrevTopic: () => void;
   onToggleExpand: () => void;
+  onToggleReaderMode?: () => void;
   onMoveSelection: (delta: 1 | -1) => void;
   /** Opens the currently highlighted feed row; return `true` when handled. */
   onOpenSelection: () => boolean | void;
@@ -67,6 +68,15 @@ export function useKeyboardCascade(handlers: KeyboardCommandHandlers): void {
       if (e.altKey && e.shiftKey && key === 'o') {
         e.preventDefault();
         h.onDisableTheme();
+        return;
+      }
+
+      // Ctrl+Alt+R — override Discourse's hidden `discourse/reader-mode` hotkey so it
+      // never toggles `body.reader-mode` behind a custom theme.
+      if (e.ctrlKey && e.altKey && (e.code === 'KeyR' || key === 'r' || e.key === '®')) {
+        e.preventDefault();
+        e.stopPropagation();
+        h.onToggleReaderMode?.();
         return;
       }
 

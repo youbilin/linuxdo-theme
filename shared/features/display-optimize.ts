@@ -20,12 +20,23 @@ export function buildDisplayOptimizeCss(settings: LdSettings, adapter: DomAdapte
 
   if (settings.hideAvatars) {
     rules.push(`${adapter.avatarSelector} { display: none !important; }`);
+    if (adapter.surface === 'native') {
+      rules.push(
+        `body.reader-mode .topic-post .topic-avatar { width: 0 !important; padding: 0 !important; border: 0 !important; }`
+      );
+    }
   }
   if (settings.hideUserTitles) {
     rules.push(`${adapter.userTitleSelector} { display: none !important; }`);
   }
   if (settings.hideSidebar) {
     rules.push(`${adapter.sidebarSelector} { display: none !important; }`);
+    if (adapter.surface === 'native') {
+      rules.push(
+        `:root { --d-sidebar-width: 0px !important; }` +
+          `#main-outlet-wrapper { grid-template-columns: 0 minmax(0, 1fr) !important; }`
+      );
+    }
   }
   if (settings.hideTopicMap) {
     rules.push(`${adapter.topicMapSelector} { display: none !important; }`);
@@ -37,10 +48,18 @@ export function buildDisplayOptimizeCss(settings: LdSettings, adapter: DomAdapte
     );
   }
   if (settings.wideMode) {
-    rules.push(
-      `${root} { --ld-wide-max-width: 100%; }` +
-        `${root} #main-outlet, ${root} .wrap { max-width: 100% !important; }`
-    );
+    if (adapter.surface === 'native') {
+      rules.push(
+        `${root} { --ld-wide-max-width: 100%; }` +
+          `body:not(.reader-mode) #main-outlet, body:not(.reader-mode) .wrap { max-width: 100% !important; }` +
+          `body.reader-mode { --reader-mode-topic-body-width: min(1160px, calc(100vw - 96px)); }`
+      );
+    } else {
+      rules.push(
+        `${root} { --ld-wide-max-width: 100%; }` +
+          `${root} #main-outlet, ${root} .wrap { max-width: 100% !important; }`
+      );
+    }
   }
   if (settings.fontSizeOffset !== 0) {
     const px = Number(settings.fontSizeOffset) || 0;
@@ -48,6 +67,11 @@ export function buildDisplayOptimizeCss(settings: LdSettings, adapter: DomAdapte
       `${root} { --ld-font-offset: ${px}px; }` +
         `${adapter.postBodySelector} { font-size: calc(15px + ${px}px) !important; }`
     );
+    if (adapter.surface === 'native') {
+      rules.push(
+        `body.reader-mode { --reader-mode-font-size: calc(1em + ${px}px); }`
+      );
+    }
   }
   if (settings.imageMaxWidth > 0) {
     const maxW = Math.round(settings.imageMaxWidth);

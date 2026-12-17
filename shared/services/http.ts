@@ -71,7 +71,9 @@ export function configureHttpTransport(
     if (customApiOrigin) g[GLOBAL_ORIGIN_KEY] = customApiOrigin;
     else delete g[GLOBAL_ORIGIN_KEY];
   }
-  cachedCsrf = '';
+  const csrf = getCsrfState();
+  csrf.token = '';
+  csrf.stale = false;
 }
 
 function getActiveTransport(): HttpTransport | null {
@@ -185,22 +187,47 @@ function linkTimeout(signal: AbortSignal | undefined, timeoutMs: number): Linked
   };
 }
 
-// ── CSRF ─────────────────────────────────────────────────────────────────────
-let cachedCsrf = '';
+// ── CSRF (shared across content script + lazy theme/host chunks via globalThis) ──
+const GLOBAL_CSRF_STATE_KEY = '__LD_CSRF_STATE__';
+
+interface GlobalCsrfState {
+  token: string;
+  stale: boolean;
+}
+
+function getCsrfState(): GlobalCsrfState {
+  const g = globalThis as Record<string, unknown>;
+  let state = g[GLOBAL_CSRF_STATE_KEY] as GlobalCsrfState | undefined;
+  if (!state) {
+    state = { token: '', stale: false };
+    g[GLOBAL_CSRF_STATE_KEY] = state;
+  }
+  return state;
+}
+
+export function invalidateCsrfToken(): void {
+  const csrf = getCsrfState();
+  csrf.token = '';
+  csrf.stale = true;
+}
 
 export async function getCsrfToken(forceRefresh = false): Promise<string> {
+  const csrf = getCsrfState();
   const transport = getActiveTransport();
-  if (!forceRefresh) {
-    if (cachedCsrf) return cachedCsrf;
+  if (!forceRefresh && !csrf.stale) {
+    if (csrf.token) return csrf.token;
     if (!transport && typeof document !== 'undefined') {
       const meta = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content')?.trim();
       if (meta && meta !== 'undefined' && meta !== 'null') {
-        cachedCsrf = meta;
+        csrf.token = meta;
         return meta;
       }
     }
   }
-  const linked = linkTimeout(undefined, 5_000);
+  if (forceRefresh) {
+    csrf.token = '';
+  }
+  const linked = linkTimeout(undefined, 6_000);
   try {
     const reqHeaders = {
       Accept: 'application/json',
@@ -208,27 +235,42 @@ export async function getCsrfToken(forceRefresh = false): Promise<string> {
       'Discourse-Present': 'true',
     };
     let ok = false;
+    let text = '';
+    let headerBlob = '';
     let data: { csrf?: string } = {};
     if (transport) {
       const res = await transport({
         url: resolveTransportUrl('/session/csrf.json'),
         method: 'GET',
         headers: reqHeaders,
-        timeoutMs: 5_000,
+        timeoutMs: 6_000,
       });
       ok = res.status >= 200 && res.status < 300;
-      data = parseJsonText(res.text) as { csrf?: string };
+      text = res.text || '';
+      headerBlob = res.headers || '';
+      data = parseJsonText(text) as { csrf?: string };
     } else {
       const res = await fetch('/session/csrf.json', {
         credentials: 'same-origin',
+        cache: 'no-store',
         signal: linked.signal,
         headers: reqHeaders,
       });
       ok = res.ok;
-      if (ok) data = (await res.json()) as { csrf?: string };
+      if (res.status !== 204) {
+        text = await res.text();
+        headerBlob = Array.from(res.headers.entries())
+          .map(([key, value]) => `${key}: ${value}`)
+          .join('\n');
+      }
+      if (ok && text) data = parseJsonText(text) as { csrf?: string };
+    }
+    if (isChallengePage(text, headerBlob)) {
+      notifyCfChallenge('/session/csrf.json', false);
     }
     if (ok && data.csrf) {
-      cachedCsrf = data.csrf;
+      csrf.token = data.csrf;
+      csrf.stale = false;
       if (!transport && typeof document !== 'undefined') {
         const metaEl = document.querySelector('meta[name="csrf-token"]');
         if (metaEl) metaEl.setAttribute('content', data.csrf);
@@ -240,7 +282,7 @@ export async function getCsrfToken(forceRefresh = false): Promise<string> {
   } finally {
     linked.cleanup();
   }
-  return cachedCsrf;
+  return csrf.token;
 }
 
 function baseHeaders(): Record<string, string> {
@@ -258,7 +300,7 @@ function baseHeaders(): Record<string, string> {
 // ── JSON requests ────────────────────────────────────────────────────────────
 export interface JsonRequestOptions {
   method?: HttpMethod;
-  body?: Record<string, unknown> | FormData;
+  body?: Record<string, unknown> | FormData | URLSearchParams;
   headers?: Record<string, string>;
   signal?: AbortSignal;
   timeoutMs?: number;
@@ -293,22 +335,148 @@ function looksLikeHtml(text: string): boolean {
 }
 
 // ── Cloudflare Challenge Coordination ───────────────────────────────────────
+// Stored on `globalThis` so MV3 content scripts (`boot.ts` / `host-boot.ts`)
+// and dynamically imported lazy theme/host chunks share ONE single CF state,
+// listener set, and verification-tab opener.
 // When an in-app API request hits Cloudflare's Managed Challenge HTML page,
-// pause background polling/prefetch and surface a native verification bridge
-// so the user can pass Turnstile cleanly without disabling the theme.
-let cfChallengeUntil = 0;
-let cfModalVisible = false;
-const cfListeners = new Set<(active: boolean, sourceUrl?: string) => void>();
+// pause background polling/prefetch and surface a visible native verification
+// tab so the user can complete Turnstile directly (ZERO bypass attempts).
+const GLOBAL_CF_STATE_KEY = '__LD_CF_STATE__';
+
+export interface CfVerifyOpenOptions {
+  active?: boolean;
+  autoClose?: boolean;
+}
+
+export type CfChallengeListener = (active: boolean, sourceUrl?: string) => void;
+export type CfVerifyOpener = (
+  verifyUrl: string,
+  origin: string,
+  opts?: CfVerifyOpenOptions
+) => void | Promise<void>;
+export type CfCooldownClearer = (origin?: string) => void | Promise<void>;
+
+interface GlobalCfState {
+  until: number;
+  modalVisible: boolean;
+  listeners: Set<CfChallengeListener>;
+  opener: CfVerifyOpener | null;
+  clearCooldown: CfCooldownClearer | null;
+}
+
+function getCfState(): GlobalCfState {
+  const g = globalThis as Record<string, unknown>;
+  let state = g[GLOBAL_CF_STATE_KEY] as GlobalCfState | undefined;
+  if (!state) {
+    state = {
+      until: 0,
+      modalVisible: false,
+      listeners: new Set(),
+      opener: null,
+      clearCooldown: null,
+    };
+    g[GLOBAL_CF_STATE_KEY] = state;
+  }
+  return state;
+}
+
+export function resolveApiOrigin(explicitOrigin?: string): string {
+  if (explicitOrigin && /^https?:\/\//i.test(explicitOrigin)) {
+    return explicitOrigin.replace(/\/+$/, '');
+  }
+  const g = globalThis as Record<string, unknown>;
+  const configured =
+    customApiOrigin ||
+    (typeof g[GLOBAL_ORIGIN_KEY] === 'string' ? (g[GLOBAL_ORIGIN_KEY] as string) : '');
+  if (configured) return configured.replace(/\/+$/, '');
+  try {
+    if (typeof location !== 'undefined' && /^https?:$/i.test(location.protocol)) {
+      return location.origin.replace(/\/+$/, '');
+    }
+  } catch {
+    /* non-browser test environment */
+  }
+  return 'https://linux.do';
+}
+
+export function buildCfVerifyPageUrl(origin?: string, opts?: { autoClose?: boolean }): string {
+  const base = resolveApiOrigin(origin);
+  try {
+    const url = new URL('/latest', base);
+    url.searchParams.set('ld_cf_verify', '1');
+    if (opts?.autoClose) url.searchParams.set('ld_auto_close', '1');
+    return url.toString();
+  } catch {
+    return `${base}/latest?ld_cf_verify=1${opts?.autoClose ? '&ld_auto_close=1' : ''}`;
+  }
+}
+
+export function configureCfVerifyOpener(opener: CfVerifyOpener | null): void {
+  getCfState().opener = opener;
+}
+
+export function configureCfCooldownClearer(clearer: CfCooldownClearer | null): void {
+  getCfState().clearCooldown = clearer;
+}
+
+/**
+ * Opens a clean native Cloudflare verification tab (`?ld_cf_verify=1`) so the
+ * human user can complete Turnstile directly without theme UI interference.
+ */
+export function openCfVerificationPage(origin?: string, opts?: CfVerifyOpenOptions): string {
+  const resolvedOrigin = resolveApiOrigin(origin);
+  const verifyUrl = buildCfVerifyPageUrl(resolvedOrigin, { autoClose: opts?.autoClose });
+  const state = getCfState();
+  if (state.opener) {
+    try {
+      void state.opener(verifyUrl, resolvedOrigin, opts);
+      return verifyUrl;
+    } catch {
+      /* fall through to browser link open */
+    }
+  }
+  if (typeof window !== 'undefined') {
+    let opened: Window | null = null;
+    try {
+      opened = window.open(verifyUrl, '_blank', 'noopener');
+    } catch {
+      opened = null;
+    }
+    if (!opened && typeof document !== 'undefined' && document.body) {
+      const a = document.createElement('a');
+      a.href = verifyUrl;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+  }
+  return verifyUrl;
+}
 
 export function isCfChallengeActive(): boolean {
-  return cfChallengeUntil > Date.now();
+  return getCfState().until > Date.now();
 }
 
 export function notifyCfChallenge(sourceUrl?: string, surface = true): void {
-  cfChallengeUntil = Date.now() + 90_000;
-  if (!surface || cfModalVisible) return;
-  cfModalVisible = true;
-  for (const fn of cfListeners) {
+  const state = getCfState();
+  state.until = Date.now() + 20_000;
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    try {
+      const ev =
+        typeof CustomEvent === 'function'
+          ? new CustomEvent('ld:cf-blocked', { detail: { sourceUrl } })
+          : new Event('ld:cf-blocked');
+      window.dispatchEvent(ev);
+    } catch {
+      /* ignore event dispatch failure */
+    }
+  }
+  if (!surface || state.modalVisible) return;
+  state.modalVisible = true;
+  for (const fn of state.listeners) {
     try {
       fn(true, sourceUrl);
     } catch {
@@ -317,12 +485,25 @@ export function notifyCfChallenge(sourceUrl?: string, surface = true): void {
   }
 }
 
-export function clearCfChallenge(): void {
-  const wasVisible = cfModalVisible;
-  cfChallengeUntil = 0;
-  cfModalVisible = false;
-  if (wasVisible) {
-    for (const fn of cfListeners) {
+export function clearCfChallenge(opts?: {
+  clearUpstream?: boolean;
+  origin?: string;
+  forceNotify?: boolean;
+}): void {
+  const state = getCfState();
+  const wasActive = state.modalVisible || state.until > Date.now();
+  state.until = 0;
+  state.modalVisible = false;
+  invalidateCsrfToken();
+  if (opts?.clearUpstream && state.clearCooldown) {
+    try {
+      void state.clearCooldown(opts.origin);
+    } catch {
+      /* ignore */
+    }
+  }
+  if (wasActive || opts?.forceNotify) {
+    for (const fn of state.listeners) {
       try {
         fn(false);
       } catch {
@@ -332,13 +513,78 @@ export function clearCfChallenge(): void {
   }
 }
 
-export function subscribeCfChallenge(
-  listener: (active: boolean, sourceUrl?: string) => void
-): () => void {
-  cfListeners.add(listener);
+export function subscribeCfChallenge(listener: CfChallengeListener): () => void {
+  const state = getCfState();
+  state.listeners.add(listener);
   return () => {
-    cfListeners.delete(listener);
+    state.listeners.delete(listener);
   };
+}
+
+export interface CfSessionCheckResult {
+  ok: boolean;
+  loggedIn: boolean;
+  username?: string;
+  cfBlocked: boolean;
+  error?: string;
+}
+
+/**
+ * Honest preflight check against `/session/current.json` to confirm Cloudflare
+ * verification & Discourse session status before starting actions like Auto-Read.
+ */
+export async function verifyCfSession(opts?: {
+  surfaceChallenge?: boolean;
+  clearCooldown?: boolean;
+}): Promise<CfSessionCheckResult> {
+  if (opts?.clearCooldown) {
+    const state = getCfState();
+    state.until = 0;
+    if (state.clearCooldown) {
+      try {
+        await state.clearCooldown(resolveApiOrigin());
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+  try {
+    const data = await requestJson<{ current_user?: { username?: string } }>(
+      '/session/current.json',
+      {
+        dedupe: false,
+        timeoutMs: 10_000,
+        surfaceChallenge: opts?.surfaceChallenge ?? true,
+      }
+    );
+    clearCfChallenge();
+    const username = data?.current_user?.username;
+    return {
+      ok: true,
+      loggedIn: Boolean(username),
+      username,
+      cfBlocked: false,
+    };
+  } catch (err) {
+    if (err instanceof HttpError && (err.status === 404 || err.status === 401)) {
+      // Discourse responds 404/401 on /session/current.json for logged-out guests,
+      // which confirms Cloudflare did NOT intercept the request.
+      clearCfChallenge();
+      return {
+        ok: true,
+        loggedIn: false,
+        cfBlocked: false,
+      };
+    }
+    const msg = err instanceof Error ? err.message : '会话检测失败';
+    const cfBlocked = isCfChallengeActive() || /cloudflare|人机验证/i.test(msg);
+    return {
+      ok: false,
+      loggedIn: false,
+      cfBlocked,
+      error: msg,
+    };
+  }
 }
 
 /**
@@ -381,8 +627,13 @@ async function performJson<T>(url: string, opts: JsonRequestOptions): Promise<T>
   try {
     const headers: Record<string, string> = { ...baseHeaders(), ...(opts.headers || {}) };
     if (csrf) headers['X-CSRF-Token'] = csrf;
-    const isForm = opts.body instanceof FormData;
-    if (!isForm && opts.body !== undefined) headers['Content-Type'] = 'application/json';
+    const isForm = typeof FormData !== 'undefined' && opts.body instanceof FormData;
+    const isUrlParams = typeof URLSearchParams !== 'undefined' && opts.body instanceof URLSearchParams;
+    if (isUrlParams) {
+      headers['Content-Type'] = 'application/x-www-form-urlencoded; charset=UTF-8';
+    } else if (!isForm && opts.body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+    }
 
     const transport = getActiveTransport();
     let status = 0;
@@ -394,11 +645,16 @@ async function performJson<T>(url: string, opts: JsonRequestOptions): Promise<T>
       if (isForm) {
         throw new DiscourseApiError('跨站融合模式暂不支持文件上传，请在原站上传', 0);
       }
+      const serializedBody = isUrlParams
+        ? (opts.body as URLSearchParams).toString()
+        : opts.body !== undefined
+          ? JSON.stringify(opts.body)
+          : undefined;
       const res = await transport({
         url: resolveTransportUrl(url),
         method,
         headers,
-        body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+        body: serializedBody,
         timeoutMs,
       });
       status = res.status;
@@ -406,12 +662,19 @@ async function performJson<T>(url: string, opts: JsonRequestOptions): Promise<T>
       text = res.text || '';
       headerBlob = res.headers || '';
     } else {
+      const serializedBody = isForm
+        ? (opts.body as FormData)
+        : isUrlParams
+          ? (opts.body as URLSearchParams).toString()
+          : opts.body !== undefined
+            ? JSON.stringify(opts.body)
+            : undefined;
       const res = await fetch(url, {
         method,
         credentials: 'same-origin',
         signal: linked.signal,
         headers,
-        body: isForm ? (opts.body as FormData) : opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+        body: serializedBody,
       });
       status = res.status;
       ok = res.ok;
@@ -423,7 +686,10 @@ async function performJson<T>(url: string, opts: JsonRequestOptions): Promise<T>
       }
     }
 
-    if (status === 204) return {} as T;
+    if (status === 204) {
+      if (isCfChallengeActive()) clearCfChallenge();
+      return {} as T;
+    }
 
     const parsed = parseJsonText(text);
 
@@ -448,12 +714,10 @@ async function performJson<T>(url: string, opts: JsonRequestOptions): Promise<T>
         throw new DiscourseApiError('被 Cloudflare 人机验证拦截，请在弹窗中完成验证后重试', 0);
       }
 
-      if (
-        needsCsrf &&
-        (opts.retryCsrf ?? true) &&
-        status === 403 &&
-        (/csrf|authenticity/i.test(errText) || !errText.trim())
-      ) {
+      // Always retry once with a freshly fetched CSRF token on any non-challenge
+      // 403/422 mutation response: post-CF session rotation can invalidate the old
+      // `<meta name="csrf-token">` and Discourse may return localized or empty 403 bodies.
+      if (needsCsrf && (opts.retryCsrf ?? true) && (status === 403 || status === 422)) {
         throw new CsrfRetryError();
       }
       if (status === 429) {
@@ -472,7 +736,10 @@ async function performJson<T>(url: string, opts: JsonRequestOptions): Promise<T>
     }
 
     // Discourse returns the HTML login page with 200 when the session expires.
-    if (!text.trim()) return {} as T;
+    if (!text.trim()) {
+      if (isCfChallengeActive()) clearCfChallenge();
+      return {} as T;
+    }
     if (looksLikeHtml(text) && Object.keys(parsed).length === 0) {
       // A challenge served with 200 is not an expired session; saying so sends
       // the user to /login for no reason.
@@ -508,7 +775,7 @@ export async function requestJson<T>(url: string, opts: JsonRequestOptions = {})
     if (err instanceof CsrfRetryError && (opts.retryCsrf ?? true)) {
       // The pool slot has already been released by performJson's finally.
       // Force a server round-trip: `<meta>` may still hold the rejected token.
-      cachedCsrf = '';
+      invalidateCsrfToken();
       return requestJson<T>(url, { ...opts, retryCsrf: false, forceCsrf: true });
     }
     throw err;
@@ -518,13 +785,14 @@ export async function requestJson<T>(url: string, opts: JsonRequestOptions = {})
 export async function requestMutation<T>(
   url: string,
   method: 'POST' | 'PUT' | 'DELETE',
-  body?: Record<string, unknown> | FormData,
-  opts?: { timeoutMs?: number }
+  body?: Record<string, unknown> | FormData | URLSearchParams,
+  opts?: { timeoutMs?: number; headers?: Record<string, string> }
 ): Promise<T> {
   const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
   return requestJson<T>(url, {
     method,
     body,
+    headers: opts?.headers,
     csrf: true,
     retryCsrf: true,
     dedupe: false,

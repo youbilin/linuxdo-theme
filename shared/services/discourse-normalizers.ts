@@ -7,7 +7,8 @@ import type {
   LdTopicListItem,
   LdUserBrief,
 } from '../types/discourse';
-import { normalizeTags } from '../utils/format';
+import { formatSmallActionText, normalizeTags } from '../utils/format';
+import { escapeHtml } from '../utils/html';
 
 export function normalizeTopicList(raw: Record<string, unknown>): {
   topics: LdTopicListItem[];
@@ -147,18 +148,30 @@ export function normalizePost(p: Record<string, unknown>, caps: LdSiteCapabiliti
 
   const replyToUserRaw = p.reply_to_user as Record<string, unknown> | null | undefined;
 
+  const postType = Number(p.post_type || 1);
+  const actionCode = typeof p.action_code === 'string' && p.action_code ? p.action_code : null;
+  const actionCodeWho =
+    typeof p.action_code_who === 'string' && p.action_code_who ? p.action_code_who : null;
+  const rawCooked = String(p.cooked || '');
+  const cooked =
+    !rawCooked.trim() && (postType === 3 || actionCode)
+      ? `<div data-ld-small-action="1">${escapeHtml(formatSmallActionText(actionCode, actionCodeWho))}</div>`
+      : rawCooked;
+
   return {
     id: Number(p.id),
     topic_id: Number(p.topic_id),
     post_number: Number(p.post_number || 1),
-    post_type: Number(p.post_type || 1),
+    post_type: postType,
+    action_code: actionCode,
+    action_code_who: actionCodeWho,
     username: String(p.username || ''),
     name: typeof p.name === 'string' ? p.name : undefined,
     display_username: typeof p.display_username === 'string' ? p.display_username : undefined,
     avatar_template: String(p.avatar_template || ''),
     created_at: String(p.created_at || ''),
     updated_at: typeof p.updated_at === 'string' ? p.updated_at : undefined,
-    cooked: String(p.cooked || ''),
+    cooked,
     raw: typeof p.raw === 'string' ? p.raw : undefined,
     reply_count: Number(p.reply_count || 0),
     reply_to_post_number:
@@ -196,6 +209,7 @@ export function normalizePost(p: Record<string, unknown>, caps: LdSiteCapabiliti
         : caps.boostsEnabled && !yours,
     bookmarked: Boolean(p.bookmarked),
     bookmark_id: typeof p.bookmark_id === 'number' ? p.bookmark_id : null,
+    read: typeof p.read === 'boolean' ? p.read : undefined,
     reads: typeof p.reads === 'number' ? p.reads : undefined,
     accepted_answer: Boolean(p.accepted_answer),
     can_accept_answer: Boolean(p.can_accept_answer),

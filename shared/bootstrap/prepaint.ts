@@ -17,7 +17,12 @@ import {
   isActiveCreditChallenge,
   type CreditBridgePayload,
 } from '../services/credit-session';
-import { clearCfChallenge, subscribeCfChallenge } from '../services/http';
+import {
+  buildCfVerifyPageUrl,
+  clearCfChallenge,
+  subscribeCfChallenge,
+  verifyCfSession,
+} from '../services/http';
 import { getThemeRuntime } from '../theme/runtime';
 
 export interface LdThemeBootstrapOptions {
@@ -33,20 +38,77 @@ export interface LdThemeBootstrapOptions {
   flushStorage?: () => void;
 }
 
-const CF_VERIFY_PARAM = 'ld_cf_verify';
-const CF_VERIFIED_STORAGE_KEY = 'ld_cf_verified_at';
-const CF_TITLE_RE =
-  /just a moment|attention required|checking your browser|one more step|verify you are human|请稍候|稍等片刻/i;
+export const CF_VERIFY_PARAM = 'ld_cf_verify';
+export const CF_VERIFIED_STORAGE_KEY = 'ld_cf_verified_at';
+export const CF_TITLE_RE =
+  /just a moment|attention required|checking your browser|one more step|verify you are human|security check|请稍候|稍等片刻|正在检查您的浏览器|安全检查/i;
 const CF_DOM_SELECTOR = [
   '#challenge-running',
   '#challenge-form',
   '#challenge-stage',
   '#cf-wrapper',
+  '#turnstile-wrapper',
   '.cf-browser-verification',
+  'iframe[src*="challenges.cloudflare.com"]',
   'meta[http-equiv="refresh"][content*="__cf_chl"]',
 ].join(',');
 
-function hasDiscourseMarkers(): boolean {
+export function isCfChallengeTitle(title?: string | null): boolean {
+  return Boolean(title && CF_TITLE_RE.test(title));
+}
+
+/**
+ * Strict selector list for Discourse 3.5+ native shell & FloatKit portal nodes.
+ * Scoped EXCLUSIVELY to known Discourse containers so Cloudflare Managed
+ * Challenge / Turnstile widgets and `[data-ld-*]` theme roots are NEVER hidden.
+ */
+export const DISCOURSE_NATIVE_SHELL_SELECTORS = [
+  'body>section#main',
+  'body>#d-splash',
+  'body>.d-modal',
+  'body>#discourse-modal',
+  'body>.d-modal-container',
+  'body>.modal-container',
+  'body>.dialog-holder',
+  'body>.dialog-overlay',
+  'body>#d-menu-portals',
+  'body>#d-tooltip-portals',
+  'body>#d-toasts',
+  'body>.fk-d-menu-portal-outlet',
+  'body>.fk-d-tooltip-portal-outlet',
+  'body>.fk-d-menu',
+  'body>.fk-d-menu-modal',
+  'body>.fk-d-tooltip',
+  'body>.chat-drawer-outlet-container',
+  'body>#discourse-chat-drawer',
+  'body>.reader-mode-options',
+  'body>.reader-mode-options-content',
+] as const;
+
+export function buildNativeShellHideCss(scopePrefix = ''): string {
+  const joined = DISCOURSE_NATIVE_SHELL_SELECTORS.map((s) =>
+    scopePrefix ? `${scopePrefix} ${s}` : s
+  ).join(',');
+  return (
+    `${joined}{display:none!important}` +
+    `${scopePrefix ? `${scopePrefix} ` : ''}body.reader-mode .topic-area#topic::before{display:none!important}`
+  );
+}
+
+/**
+ * Strips active Discourse `reader-mode` classes from `document.body` while a
+ * custom theme owns the viewport, preventing native `discourse/reader-mode`
+ * `!important` font/backdrop rules from leaking onto themed surfaces.
+ */
+export function neutralizeNativeReaderMode(): void {
+  try {
+    document.body?.classList.remove('reader-mode', 'reader-mode-transitioning');
+  } catch {
+    /* ignore */
+  }
+}
+
+export function hasDiscourseMarkers(): boolean {
   if (typeof document === 'undefined') return false;
   return Boolean(
     document.querySelector('meta[name="generator"][content*="Discourse"]') ||
@@ -148,7 +210,7 @@ function installCreditPageBridge(): void {
   }
 }
 
-function isCfVerifyBypassTab(): boolean {
+export function isCfVerifyBypassTab(): boolean {
   try {
     return new URLSearchParams(location.search).get(CF_VERIFY_PARAM) === '1';
   } catch {
@@ -160,21 +222,252 @@ function isCfVerifyBypassTab(): boolean {
 export function describeCfRequest(sourceUrl?: string): string {
   const path = sourceUrl || '当前页面上的一次请求';
   let kind = '一次前台操作';
-  if (/\/session\/current/i.test(path)) kind = '后台未读数轮询';
+  if (/\/session\/current/i.test(path)) kind = '会话 / 过盾状态检测';
+  else if (/\/topics\/timings/i.test(path)) kind = '已读状态同步';
   else if (/\/chat\//i.test(path)) kind = '后台聊天未读轮询';
   else if (/\/posts\/preview/i.test(path)) kind = '发帖预览';
-  else if (/\/t\/\d+/i.test(path)) kind = '话题预取';
-  return `${kind}（${path}）碰到了 Cloudflare 验证页，后台轮询已暂停，避免继续触发。这不代表你没登录。打开验证窗口通过后会自动恢复；如果页面本身还能用，直接点「已完成，继续」。`;
+  else if (/\/t\/\d+/i.test(path)) kind = '话题加载';
+  return `${kind}（${path}）触发了 Cloudflare 人机验证，后台轮询与已读标记已暂停，避免误触风控。请点击「打开原站验证页」在新标签页完成勾选，通过后将自动恢复。`;
 }
 
-function buildCfVerifyUrl(): string {
-  try {
-    const url = new URL('/latest', location.origin);
-    url.searchParams.set(CF_VERIFY_PARAM, '1');
-    return url.toString();
-  } catch {
-    return `/latest?${CF_VERIFY_PARAM}=1`;
+/**
+ * Dedicated hands-off handler for `?ld_cf_verify=1` verification tabs.
+ * Never mounts any theme UI or hides Cloudflare widgets; once genuine Discourse
+ * loads (confirming Turnstile passed), notifies opener / other tabs cleanly.
+ */
+export function handleCfVerifyBypassTab(opts?: { onVerified?: () => void }): boolean {
+  if (!isCfVerifyBypassTab()) return false;
+  if (isCloudflareChallengeDocument() || !hasDiscourseMarkers()) {
+    return true;
   }
+  try {
+    localStorage.setItem(CF_VERIFIED_STORAGE_KEY, String(Date.now()));
+  } catch {
+    /* ignore */
+  }
+  try {
+    opts?.onVerified?.();
+  } catch {
+    /* ignore */
+  }
+  if (
+    typeof document !== 'undefined' &&
+    document.body &&
+    !document.querySelector('[data-ld-cf-verified="1"]')
+  ) {
+    const done = document.createElement('div');
+    done.setAttribute('data-ld-cf-verified', '1');
+    done.style.cssText =
+      'position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:2147483646;padding:10px 18px;border-radius:999px;background:#1a7d33;color:#fff;font:600 13px/1.3 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,0.22);';
+    const isAutoClose = (() => {
+      try {
+        return new URLSearchParams(location.search).get('ld_auto_close') === '1';
+      } catch {
+        return false;
+      }
+    })();
+    done.textContent = isAutoClose
+      ? '✓ Cloudflare 验证已通过，正在通知原标签页恢复并自动关闭…'
+      : '✓ Cloudflare 验证已通过，已通知原标签页恢复（可关闭此标签页）';
+    document.body.appendChild(done);
+  }
+  try {
+    if (window.opener) {
+      window.setTimeout(() => {
+        try {
+          window.close();
+        } catch {
+          /* ignore */
+        }
+      }, 650);
+    }
+  } catch {
+    /* ignore */
+  }
+  return true;
+}
+
+const CF_BRIDGE_INSTALLED_KEY = '__LD_CF_BRIDGE_INSTALLED__';
+
+/**
+ * Surfaces a clean, visible verification modal whenever an in-app API request
+ * gets intercepted by Cloudflare Managed Challenge. Works identically across
+ * standalone userscripts AND MV3 extension content scripts.
+ */
+export function installCfChallengeBridge(opts?: {
+  modalId?: string;
+  onOpenVerify?: (verifyUrl: string) => void;
+  onCleared?: () => void;
+}): () => void {
+  const g = globalThis as Record<string, unknown>;
+  if (g[CF_BRIDGE_INSTALLED_KEY]) return () => {};
+  g[CF_BRIDGE_INSTALLED_KEY] = true;
+
+  const modalId = opts?.modalId || `${getThemeRuntime().classPrefix}-cf-modal`;
+
+  const removeModal = () => {
+    document.getElementById(modalId)?.remove();
+  };
+
+  const notifyResumed = () => {
+    clearCfChallenge({ clearUpstream: true, forceNotify: true });
+    removeModal();
+    try {
+      opts?.onCleared?.();
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const showModal = (sourceUrl?: string) => {
+    if (document.getElementById(modalId) || !document.body) return;
+    const isDark =
+      document.documentElement.getAttribute('data-ld-theme') === 'dark' ||
+      document.documentElement.getAttribute('data-theme') === 'dark';
+    const verifyUrl = buildCfVerifyPageUrl();
+
+    const layer = document.createElement('div');
+    layer.id = modalId;
+    layer.setAttribute('data-ld-cf-modal', '');
+    layer.setAttribute('role', 'dialog');
+    layer.setAttribute('aria-modal', 'true');
+    layer.setAttribute('aria-label', 'Cloudflare 人机验证');
+    layer.style.cssText = [
+      'position:fixed',
+      'inset:0',
+      'z-index:2147483645',
+      'display:flex',
+      'align-items:center',
+      'justify-content:center',
+      'padding:20px',
+      'background:rgba(0,0,0,0.46)',
+      'backdrop-filter:blur(8px)',
+      'font:400 14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif',
+    ].join(';');
+
+    const card = document.createElement('div');
+    card.style.cssText = [
+      'width:min(440px,100%)',
+      'padding:22px 22px 18px',
+      'border-radius:18px',
+      `background:${isDark ? '#1c1c1e' : '#ffffff'}`,
+      `color:${isDark ? '#f5f5f7' : '#1d1d1f'}`,
+      `border:0.5px solid ${isDark ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.1)'}`,
+      'box-shadow:0 24px 64px rgba(0,0,0,0.34)',
+    ].join(';');
+
+    const title = document.createElement('div');
+    title.textContent = '🛡️ 需要完成 Cloudflare 人机验证';
+    title.style.cssText = 'font-size:16px;font-weight:700;margin-bottom:8px;';
+
+    const desc = document.createElement('p');
+    desc.textContent = describeCfRequest(sourceUrl);
+    desc.style.cssText = `margin:0 0 12px;font-size:13px;color:${isDark ? '#a1a1a6' : '#5c5c61'};`;
+
+    const statusLine = document.createElement('div');
+    statusLine.style.cssText = `min-height:18px;margin:0 0 14px;font-size:12px;color:${isDark ? '#64d2ff' : '#0066cc'};`;
+
+    const actions = document.createElement('div');
+    actions.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;align-items:center;';
+
+    const makeBtn = (label: string, primary: boolean, onClick: () => void) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.style.cssText = [
+        'height:34px',
+        'padding:0 14px',
+        'border-radius:999px',
+        'font:600 13px/1 inherit',
+        'cursor:pointer',
+        primary
+          ? `border:none;background:${isDark ? '#0a6ed1' : '#0066cc'};color:#ffffff;`
+          : `border:0.5px solid ${isDark ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.14)'};background:transparent;color:inherit;`,
+      ].join(';');
+      b.addEventListener('click', onClick);
+      return b;
+    };
+
+    const dismissBtn = makeBtn('暂不验证', false, () => {
+      clearCfChallenge();
+      removeModal();
+    });
+
+    const checkBtn = makeBtn('我已过盾，检测恢复', false, () => {
+      checkBtn.disabled = true;
+      statusLine.textContent = '正在检测验证状态…';
+      void verifyCfSession({ clearCooldown: true, surfaceChallenge: false })
+        .then((res) => {
+          if (res.ok && !res.cfBlocked) {
+            notifyResumed();
+          } else {
+            statusLine.textContent = res.cfBlocked
+              ? '仍需完成 Cloudflare 勾选验证，请点击「打开原站验证页」'
+              : res.error || '检测未通过，请稍后重试';
+          }
+        })
+        .finally(() => {
+          checkBtn.disabled = false;
+        });
+    });
+
+    const reloadBtn = makeBtn('本页刷新', false, () => {
+      clearCfChallenge({ clearUpstream: true });
+      removeModal();
+      window.location.reload();
+    });
+
+    const verifyAction = opts?.onOpenVerify
+      ? makeBtn('打开原站验证页', true, () => {
+          statusLine.textContent = '已打开原站验证标签页，完成勾选后将自动恢复…';
+          opts.onOpenVerify?.(verifyUrl);
+        })
+      : (() => {
+          const a = document.createElement('a');
+          a.href = verifyUrl;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          a.textContent = '打开原站验证页';
+          a.style.cssText = [
+            'height:34px',
+            'padding:0 14px',
+            'border-radius:999px',
+            'font:600 13px/1 inherit',
+            'display:inline-flex',
+            'align-items:center',
+            'text-decoration:none',
+            `background:${isDark ? '#0a6ed1' : '#0066cc'}`,
+            'color:#ffffff',
+          ].join(';');
+          a.addEventListener('click', () => {
+            statusLine.textContent = '已在新标签页打开验证页，完成勾选后将自动恢复…';
+          });
+          return a;
+        })();
+
+    actions.append(dismissBtn, reloadBtn, checkBtn, verifyAction);
+    card.append(title, desc, statusLine, actions);
+    layer.append(card);
+    document.body.appendChild(layer);
+  };
+
+  const unsub = subscribeCfChallenge((active, sourceUrl) => {
+    if (active) showModal(sourceUrl);
+    else removeModal();
+  });
+
+  const onStorage = (e: StorageEvent) => {
+    if (e.key !== CF_VERIFIED_STORAGE_KEY || !e.newValue) return;
+    notifyResumed();
+  };
+  window.addEventListener('storage', onStorage);
+
+  return () => {
+    unsub();
+    window.removeEventListener('storage', onStorage);
+    removeModal();
+    g[CF_BRIDGE_INSTALLED_KEY] = false;
+  };
 }
 
 export function bootstrapLinuxDoTheme(options: LdThemeBootstrapOptions): void {
@@ -238,11 +531,14 @@ export function bootstrapLinuxDoTheme(options: LdThemeBootstrapOptions): void {
     if (document.getElementById(prepaintStyleId)) return;
     const style = document.createElement('style');
     style.id = prepaintStyleId;
+    const prepaintSelectors = DISCOURSE_NATIVE_SHELL_SELECTORS.map(
+      (s) => `html.${prepaintClass} ${s}`
+    ).join(',');
     style.textContent =
-      `html.${prepaintClass} body>section#main,html.${prepaintClass} body>#d-splash,html.${prepaintClass} body>.d-modal,html.${prepaintClass} body>#discourse-modal{opacity:0!important;visibility:hidden!important}` +
+      `${prepaintSelectors}{opacity:0!important;visibility:hidden!important}` +
       `html.${activeClass},html.${activeClass} body{background:${lightBg}!important;background-image:none!important}` +
       `html.${activeClass}[data-ld-theme="dark"],html.${activeClass}[data-ld-theme="dark"] body{background:${darkBg}!important;background-image:none!important}` +
-      `html.${activeClass} body>section#main,html.${activeClass} body>.d-modal,html.${activeClass} body>#d-splash{display:none!important}`;
+      buildNativeShellHideCss(`html.${activeClass}`);
     (document.head || document.documentElement).appendChild(style);
   };
 
@@ -394,133 +690,6 @@ export function bootstrapLinuxDoTheme(options: LdThemeBootstrapOptions): void {
     };
   };
 
-  /**
-   * Surfaces a clean verification modal whenever an in-app API request gets
-   * intercepted by Cloudflare Managed Challenge. Opens a hands-off native
-   * verification window (`?ld_cf_verify=1`) that notifies this tab and closes
-   * automatically once `cf_clearance` is granted.
-   */
-  let cfBridgeInstalled = false;
-  const installCfChallengeBridge = (): void => {
-    if (cfBridgeInstalled) return;
-    cfBridgeInstalled = true;
-    const modalId = `${classPrefix}-cf-modal`;
-    let verifyWin: Window | null = null;
-
-    const removeModal = () => {
-      document.getElementById(modalId)?.remove();
-    };
-
-    const showModal = (sourceUrl?: string) => {
-      if (document.getElementById(modalId) || !document.body) return;
-      const isDark = document.documentElement.getAttribute('data-ld-theme') === 'dark';
-      const layer = document.createElement('div');
-      layer.id = modalId;
-      layer.setAttribute('data-ld-cf-modal', '');
-      layer.setAttribute('role', 'dialog');
-      layer.setAttribute('aria-modal', 'true');
-      layer.setAttribute('aria-label', 'Cloudflare 人机验证');
-      layer.style.cssText = [
-        'position:fixed',
-        'inset:0',
-        'z-index:99999',
-        'display:flex',
-        'align-items:center',
-        'justify-content:center',
-        'padding:20px',
-        'background:rgba(0,0,0,0.42)',
-        'backdrop-filter:blur(8px)',
-        'font:400 14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif',
-      ].join(';');
-
-      const card = document.createElement('div');
-      card.style.cssText = [
-        'width:min(420px,100%)',
-        'padding:22px 22px 18px',
-        'border-radius:18px',
-        `background:${isDark ? '#1c1c1e' : '#ffffff'}`,
-        `color:${isDark ? '#f5f5f7' : '#1d1d1f'}`,
-        `border:0.5px solid ${isDark ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.1)'}`,
-        'box-shadow:0 24px 64px rgba(0,0,0,0.34)',
-      ].join(';');
-
-      const title = document.createElement('div');
-      title.textContent = '🛡️ 需要完成 Cloudflare 人机验证';
-      title.style.cssText = 'font-size:16px;font-weight:700;margin-bottom:8px;';
-
-      const desc = document.createElement('p');
-      desc.textContent = describeCfRequest(sourceUrl);
-      desc.style.cssText = `margin:0 0 16px;font-size:13px;color:${isDark ? '#a1a1a6' : '#5c5c61'};`;
-
-      const actions = document.createElement('div');
-      actions.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;';
-
-      const makeBtn = (label: string, primary: boolean, onClick: () => void) => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.textContent = label;
-        b.style.cssText = [
-          'height:34px',
-          'padding:0 14px',
-          'border-radius:999px',
-          'font:600 13px/1 inherit',
-          'cursor:pointer',
-          primary
-            ? `border:none;background:${isDark ? '#0a6ed1' : '#0066cc'};color:#ffffff;`
-            : `border:0.5px solid ${isDark ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.14)'};background:transparent;color:inherit;`,
-        ].join(';');
-        b.addEventListener('click', onClick);
-        return b;
-      };
-
-      const dismissBtn = makeBtn('已完成，继续', false, () => {
-        clearCfChallenge();
-        removeModal();
-      });
-
-      const reloadBtn = makeBtn('本页刷新验证', false, () => {
-        clearCfChallenge();
-        removeModal();
-        window.location.reload();
-      });
-
-      const verifyBtn = makeBtn('打开验证窗口', true, () => {
-        const url = buildCfVerifyUrl();
-        try {
-          verifyWin = window.open(url, 'ld_cf_verify', 'width=520,height=680');
-        } catch {
-          verifyWin = null;
-        }
-        if (!verifyWin) {
-          window.open(url, '_blank');
-        }
-      });
-
-      actions.append(dismissBtn, reloadBtn, verifyBtn);
-      card.append(title, desc, actions);
-      layer.append(card);
-      document.body.appendChild(layer);
-    };
-
-    subscribeCfChallenge((active, sourceUrl) => {
-      if (active) showModal(sourceUrl);
-      else removeModal();
-    });
-
-    // Auto-resume when the helper `?ld_cf_verify=1` window completes Turnstile.
-    window.addEventListener('storage', (e) => {
-      if (e.key !== CF_VERIFIED_STORAGE_KEY || !e.newValue) return;
-      clearCfChallenge();
-      removeModal();
-      try {
-        verifyWin?.close();
-      } catch {
-        /* ignore */
-      }
-      verifyWin = null;
-    });
-  };
-
   const isDiscourseDocument = (): boolean => {
     if (window.top !== window.self) return false;
     if (location.protocol !== 'https:' && location.protocol !== 'http:') return false;
@@ -553,25 +722,7 @@ export function bootstrapLinuxDoTheme(options: LdThemeBootstrapOptions): void {
     // and close automatically.
     if (isCfVerifyBypassTab()) {
       clearPrePaint(true);
-      if (isDiscourseDocument()) {
-        try {
-          localStorage.setItem(CF_VERIFIED_STORAGE_KEY, String(Date.now()));
-        } catch {
-          /* ignore */
-        }
-        try {
-          if (window.opener) window.close();
-        } catch {
-          /* ignore */
-        }
-        if (document.body) {
-          const done = document.createElement('div');
-          done.style.cssText =
-            'position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:99999;padding:10px 18px;border-radius:999px;background:#1a7d33;color:#fff;font:600 13px/1.3 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,0.22);';
-          done.textContent = '✓ Cloudflare 验证已通过，可关闭此窗口返回原标签页';
-          document.body.appendChild(done);
-        }
-      }
+      handleCfVerifyBypassTab();
       return;
     }
 
@@ -603,6 +754,7 @@ export function bootstrapLinuxDoTheme(options: LdThemeBootstrapOptions): void {
     // Only activate full-screen canvas hide + CDN preconnect once we've
     // confirmed this document is genuine Discourse (never a CF challenge page).
     document.documentElement.classList.add(activeClass);
+    neutralizeNativeReaderMode();
     ensurePrepaintStyle();
     ensureCdnPreconnect();
 
@@ -617,7 +769,7 @@ export function bootstrapLinuxDoTheme(options: LdThemeBootstrapOptions): void {
       host.remove();
       return;
     }
-    installCfChallengeBridge();
+    installCfChallengeBridge({ modalId: `${classPrefix}-cf-modal` });
     requestAnimationFrame(() => clearPrePaint(false));
   };
 

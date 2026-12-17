@@ -7,6 +7,8 @@ import {
   invalidateSiteCapabilities,
 } from '../services/discourse-api';
 import { readPreloadedCurrentUser, resetPreloadedCaches, whenPreloadedReady } from '../services/preloaded';
+import { subscribeCfChallenge } from '../services/http';
+import { CF_VERIFIED_STORAGE_KEY } from '../bootstrap/prepaint';
 
 /** Preloaded `currentUser` is a near-complete session payload; fill the gaps. */
 function userFromPreloaded(): LdCurrentUser | null {
@@ -90,6 +92,26 @@ function loadSession(force = false): void {
 function ensureInitialized(): void {
   if (initialized) return;
   initialized = true;
+
+  const refreshIfAnonymous = () => {
+    if (!getSnapshot().user) {
+      invalidateSessionCache();
+      loadSession(true);
+    }
+  };
+
+  subscribeCfChallenge((active) => {
+    if (!active) refreshIfAnonymous();
+  });
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('ld:ext-cf-cleared', refreshIfAnonymous);
+    window.addEventListener('storage', (e: StorageEvent) => {
+      if (e.key === CF_VERIFIED_STORAGE_KEY && e.newValue) {
+        refreshIfAnonymous();
+      }
+    });
+  }
+
   void whenPreloadedReady().then((payloads) => {
     if (payloads.ready) {
       invalidateSiteCapabilities();

@@ -246,3 +246,16 @@ export const IconRocket = (p: IconProps) => (
     <path d="M9 12H4s.6-3 2-4c1.6-1.1 5-1 5-1M12 15v5s3-.6 4-2c1.1-1.6 1-5 1-5" />
   </Svg>
 );
+
+export const IconBookOpen = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H11v16H4.5A2.5 2.5 0 0 0 2 21.5V5.5Z" />
+    <path d="M22 5.5A2.5 2.5 0 0 0 19.5 3H13v16h6.5a2.5 2.5 0 0 1 2.5 2.5V5.5Z" />
+  </Svg>
+);
+
+export const IconPlay = (p: IconProps) => (
+  <Svg {...p}>
+    <polygon points="6 4 20 12 6 20 6 4" />
+  </Svg>
+);

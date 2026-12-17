@@ -69,6 +69,14 @@ const LIGHTBOX_STYLE = `
 `;
 
 export function resolveFullImageSrc(img: HTMLImageElement): string {
+  // On workplace hosts where images are proxied via MV3 SW into local data URLs,
+  // NEVER bypass the proxy with raw `a.lightbox[href="https://linux.do/..."]`,
+  // which would fail host CSP img-src and leak the workplace Referer.
+  if (img.hasAttribute('data-ld-proxy-src') || img.dataset.ldProxyLoaded === '1') {
+    const src = img.currentSrc || img.src || '';
+    if (src.startsWith('data:') || src.startsWith('blob:')) return src;
+    return '';
+  }
   const link = img.closest<HTMLAnchorElement>('a.lightbox, a[href]');
   if (link?.href && /\.(png|jpe?g|gif|webp|avif|svg)(?:\?|$)/i.test(link.href)) {
     return link.href;
@@ -250,6 +258,16 @@ export const imageLightboxFeature: FeatureModule = {
         const target = e.target as Element | null;
         const img = target?.closest?.<HTMLImageElement>(adapter.postImageSelector);
         if (!img) return;
+        if (
+          img.classList.contains('emoji') ||
+          img.classList.contains('emoji-only') ||
+          img.classList.contains('avatar') ||
+          img.classList.contains('site-icon') ||
+          img.classList.contains('onebox-avatar') ||
+          img.hasAttribute('data-ld-avatar')
+        ) {
+          return;
+        }
         const src = resolveFullImageSrc(img);
         if (!src) return;
         e.preventDefault();

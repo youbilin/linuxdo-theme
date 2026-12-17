@@ -1,23 +1,76 @@
 import { getThemeRuntime } from '../theme/runtime';
 
+export interface EnhanceProseOptions {
+  autoFoldLongCode: boolean;
+  /** Origin for resolving relative video/upload URLs (defaults to runtime.siteOrigin). */
+  origin?: string;
+  /** When true (workplace host), never auto-load cross-origin video streams. */
+  isWorkplaceHost?: boolean;
+  /** When true, hides raw Discourse `.poll` markup because `<PollCard>` renders it interactively. */
+  hideRawPolls?: boolean;
+  onToast?: (msg: string, tone?: 'default' | 'success' | 'error' | 'warning') => void;
+}
+
+const LANG_CLASS_RE = /\blang(?:uage)?-([a-z0-9_+#.-]+)\b/i;
+const IGNORED_LANGS = new Set(['auto', 'nohighlight', 'plaintext', 'text', 'none']);
+
+function extractCodeLanguage(pre: HTMLPreElement): string {
+  const code = pre.querySelector('code');
+  const cls = `${code?.className || ''} ${pre.className || ''}`;
+  const m = LANG_CLASS_RE.exec(cls);
+  if (!m) return '';
+  const lang = m[1].toLowerCase();
+  return IGNORED_LANGS.has(lang) ? '' : lang;
+}
+
+function resolveMediaUrl(raw: string, origin: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith('//')) return `https:${trimmed}`;
+  if (trimmed.startsWith('/')) return `${origin.replace(/\/+$/, '')}${trimmed}`;
+  return trimmed;
+}
+
+function formatDiscourseLocalDate(el: HTMLElement): string | null {
+  const dateAttr = el.getAttribute('data-date');
+  if (!dateAttr) return null;
+  const timeAttr = el.getAttribute('data-time');
+  const tzAttr = el.getAttribute('data-timezone');
+  const rawIso = timeAttr ? `${dateAttr}T${timeAttr}` : `${dateAttr}T00:00:00`;
+  const textContent = (el.textContent || '').trim();
+  const parsed = new Date(
+    /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(textContent)
+      ? textContent
+      : tzAttr === 'UTC' || tzAttr === 'Etc/UTC'
+        ? `${rawIso}Z`
+        : rawIso
+  );
+  if (Number.isNaN(parsed.getTime())) return null;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const y = parsed.getFullYear();
+  const mo = pad(parsed.getMonth() + 1);
+  const d = pad(parsed.getDate());
+  if (!timeAttr) return `${y}-${mo}-${d}`;
+  return `${y}-${mo}-${d} ${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
+}
+
 /**
  * Polishes Discourse `cooked` HTML inside any theme's reading canvas:
- * - Adds Copy & Fold buttons to long code blocks
- * - Normalizes lazy images & marks lightbox-clickable images (skipping emojis/avatars)
- * - Enables click-to-reveal on Discourse `.spoiled` / `.spoiler` elements
- * - Strips Discourse lightbox meta overlays that duplicate filenames
+ * - Adds Copy, Language Badge & Fold buttons to code blocks (and strips dead native buttons)
+ * - Normalizes lazy images & marks lightbox-clickable images (skipping emojis/avatars/onebox icons)
+ * - Enables click-to-reveal & keyboard support on Discourse `.spoiled` / `.spoiler` / `.spoiler-blurred`
+ * - Converts dead `.video-placeholder-container` & `.lazyYT` embeds into playable/clickable media
+ * - Formats `.discourse-local-date` timestamps cleanly in local time
+ * - Strips Discourse lightbox meta overlays & hides duplicated raw `.poll` markup when PollCard is active
  *
  * All generated classes use the active theme's `classPrefix`, so multiple themes
  * stay isolated and CSS rules match `.${prefix}-prose` / `.${prefix}-code-toolbar`.
  */
-export function enhanceDiscourseProse(
-  root: HTMLElement,
-  opts: {
-    autoFoldLongCode: boolean;
-    onToast?: (msg: string, tone?: 'default' | 'success' | 'error' | 'warning') => void;
-  }
-): void {
-  const prefix = getThemeRuntime().classPrefix;
+export function enhanceDiscourseProse(root: HTMLElement, opts: EnhanceProseOptions): void {
+  const runtime = getThemeRuntime();
+  const prefix = runtime.classPrefix;
+  const siteOrigin = (opts.origin || runtime.siteOrigin || 'https://linux.do').replace(/\/+$/, '');
   const proseSelector = `.${prefix}-prose, [data-ld-part="prose"]`;
 
   // Incremental fast-path: when called on an article container after `loadMore`,
@@ -26,13 +79,23 @@ export function enhanceDiscourseProse(
   const targets: HTMLElement[] = isProseSelf
     ? [root]
     : Array.from(root.querySelectorAll<HTMLElement>(proseSelector));
-  const foldTag = opts.autoFoldLongCode ? '1' : '0';
+  const foldTag = `${opts.autoFoldLongCode ? '1' : '0'}:${opts.hideRawPolls ? '1' : '0'}`;
 
   for (const container of targets) {
     if (container.dataset.ldProseDone === foldTag) continue;
     container.dataset.ldProseDone = foldTag;
 
-    // 1. Code blocks: copy + fold for long snippets
+    // 0. Hide duplicated raw Discourse `.poll` HTML when interactive `<PollCard>` is mounted
+    const shouldHidePolls =
+      Boolean(opts.hideRawPolls) || container.getAttribute('data-ld-has-polls') === '1';
+    container.querySelectorAll<HTMLElement>('div.poll').forEach((pollEl) => {
+      if (shouldHidePolls) pollEl.setAttribute('data-ld-raw-poll-hidden', '1');
+      else pollEl.removeAttribute('data-ld-raw-poll-hidden');
+    });
+
+    // 1. Code blocks: strip dead native copy wrapper, add language pill + copy + fold
+    container.querySelectorAll<HTMLElement>('.codeblock-button-wrapper').forEach((el) => el.remove());
+
     container.querySelectorAll<HTMLPreElement>('pre').forEach((pre) => {
       if (pre.dataset.ldEnhanced === '1') {
         // Live-update folding state when user toggles `autoFoldLongCode` while reading.
@@ -55,6 +118,14 @@ export function enhanceDiscourseProse(
       const toolbar = document.createElement('div');
       toolbar.className = `${prefix}-code-toolbar`;
       toolbar.setAttribute('data-ld-code-toolbar', '1');
+
+      const lang = extractCodeLanguage(pre);
+      if (lang) {
+        const badge = document.createElement('span');
+        badge.setAttribute('data-ld-code-lang', '1');
+        badge.textContent = lang;
+        toolbar.appendChild(badge);
+      }
 
       const copyBtn = document.createElement('button');
       copyBtn.type = 'button';
@@ -98,16 +169,95 @@ export function enhanceDiscourseProse(
       pre.insertAdjacentElement('afterend', toolbar);
     });
 
-    // 2. Spoilers
-    container.querySelectorAll<HTMLElement>('.spoiler, .spoiled').forEach((sp) => {
-      if (sp.dataset.ldSpoiler === '1') return;
-      sp.dataset.ldSpoiler = '1';
-      sp.classList.add(`${prefix}-spoiler-blur`);
-      sp.title = '点击显示隐藏内容';
-      sp.onclick = () => sp.classList.toggle('is-revealed');
+    // 2. Spoilers (universal blur + click/keyboard reveal across all themes & workplace hosts)
+    container
+      .querySelectorAll<HTMLElement>(
+        '.spoiler, .spoiled, .spoiler-blurred, [data-spoiler-state="blurred"]'
+      )
+      .forEach((sp) => {
+        if (sp.dataset.ldSpoiler === '1') return;
+        sp.dataset.ldSpoiler = '1';
+        sp.classList.add(`${prefix}-spoiler-blur`);
+        sp.setAttribute('data-ld-spoiler-blur', '1');
+        sp.setAttribute('role', 'button');
+        sp.setAttribute('tabindex', '0');
+        sp.title = '点击显示隐藏内容';
+        const toggle = (ev?: Event) => {
+          if (ev && (ev.target as Element | null)?.closest?.('a[href]') && sp.classList.contains('is-revealed')) {
+            return;
+          }
+          sp.classList.toggle('is-revealed');
+        };
+        sp.onclick = (ev) => toggle(ev);
+        sp.onkeydown = (ev) => {
+          if (ev.key === 'Enter' || ev.key === ' ') {
+            ev.preventDefault();
+            toggle(ev);
+          }
+        };
+      });
+
+    // 3. Discourse video placeholders -> playable <video> (or CSP-safe link card on workplace hosts)
+    container
+      .querySelectorAll<HTMLElement>('.video-placeholder-container[data-video-src]')
+      .forEach((holder) => {
+        if (holder.dataset.ldVideoDone === '1') return;
+        holder.dataset.ldVideoDone = '1';
+        const videoSrc = resolveMediaUrl(holder.getAttribute('data-video-src') || '', siteOrigin);
+        if (!videoSrc) return;
+        const thumbSrc = resolveMediaUrl(holder.getAttribute('data-thumbnail-src') || '', siteOrigin);
+
+        holder.innerHTML = '';
+        if (opts.isWorkplaceHost) {
+          const link = document.createElement('a');
+          link.href = videoSrc;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.setAttribute('data-ld-video-card', '1');
+          link.textContent = '▶ 视频附件 · 点击在新标签页播放';
+          holder.appendChild(link);
+        } else {
+          const video = document.createElement('video');
+          video.controls = true;
+          video.preload = 'metadata';
+          video.playsInline = true;
+          video.src = videoSrc;
+          if (thumbSrc) video.poster = thumbSrc;
+          video.setAttribute('data-ld-video-player', '1');
+          holder.appendChild(video);
+        }
+      });
+
+    // 4. Discourse lazy YouTube placeholders -> clean clickable media card
+    container.querySelectorAll<HTMLElement>('.lazyYT[data-youtube-id]').forEach((yt) => {
+      if (yt.dataset.ldYtDone === '1') return;
+      yt.dataset.ldYtDone = '1';
+      const ytId = (yt.getAttribute('data-youtube-id') || '').trim();
+      if (!/^[a-zA-Z0-9_-]{6,20}$/.test(ytId)) return;
+      const ytTitle = (yt.getAttribute('data-youtube-title') || `YouTube (${ytId})`).trim();
+      const link = document.createElement('a');
+      link.href = `https://www.youtube.com/watch?v=${encodeURIComponent(ytId)}`;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.setAttribute('data-ld-yt-card', '1');
+      link.textContent = `▶ YouTube · ${ytTitle}`;
+      yt.innerHTML = '';
+      yt.appendChild(link);
     });
 
-    // 3. Optimize images & remove Discourse lightbox meta footer clutter
+    // 5. Discourse local dates -> viewer's local formatted time pill
+    container.querySelectorAll<HTMLElement>('.discourse-local-date').forEach((dateEl) => {
+      if (dateEl.dataset.ldDateDone === '1') return;
+      dateEl.dataset.ldDateDone = '1';
+      const formatted = formatDiscourseLocalDate(dateEl);
+      if (formatted) {
+        const orig = (dateEl.textContent || '').trim();
+        if (orig && !dateEl.title) dateEl.title = orig;
+        dateEl.textContent = formatted;
+      }
+    });
+
+    // 6. Optimize images & remove Discourse lightbox meta footer clutter
     container.querySelectorAll<HTMLElement>('.lightbox-wrapper .meta').forEach((el) => {
       el.remove();
     });
@@ -123,15 +273,23 @@ export function enhanceDiscourseProse(
       if (eager) img.loading = 'eager';
       else if (!img.loading) img.loading = 'lazy';
       img.decoding = 'async';
+
+      const srcAttr = img.getAttribute('data-ld-proxy-src') || img.src || '';
       const isEmoji =
         img.classList.contains('emoji') ||
+        img.classList.contains('emoji-only') ||
+        srcAttr.includes('/images/emoji/') ||
+        srcAttr.includes('/emoji/');
+      const isInlineDecor =
+        isEmoji ||
         img.classList.contains('avatar') ||
         img.classList.contains('site-icon') ||
-        img.src.includes('/images/emoji/') ||
-        img.src.includes('/emoji/');
+        img.classList.contains('onebox-avatar') ||
+        (img.classList.contains('thumbnail') && Boolean(img.closest('aside.onebox')));
+
       if (isEmoji) {
         img.classList.add(`${prefix}-emoji`);
-      } else {
+      } else if (!isInlineDecor) {
         img.classList.add(`${prefix}-content-img`);
         // Reserve intrinsic aspect ratio from Discourse's cooked width/height
         // attributes to prevent scroll jump (CLS) while lazy images decode.

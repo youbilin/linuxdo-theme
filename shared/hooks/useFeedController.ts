@@ -99,6 +99,8 @@ export function useFeedController(options: FeedControllerOptions): FeedControlle
   const categorySlugRef = useRef(initialCategorySlug);
   const moreUrlRef = useRef<string | null>(initialSeed?.value.moreUrl ?? null);
   const loadingMoreRef = useRef(false);
+  const errorRef = useRef<string | null>(error);
+  errorRef.current = error;
   const abortRef = useRef<AbortController | null>(null);
   const loadMoreAbortRef = useRef<AbortController | null>(null);
   const routeEpochRef = useRef(0);
@@ -220,6 +222,17 @@ export function useFeedController(options: FeedControllerOptions): FeedControlle
     },
     []
   );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onCfCleared = () => {
+      if (errorRef.current) {
+        void reload({ force: true });
+      }
+    };
+    window.addEventListener('ld:ext-cf-cleared', onCfCleared);
+    return () => window.removeEventListener('ld:ext-cf-cleared', onCfCleared);
+  }, [reload]);
 
   const loadMore = useCallback(async () => {
     const nextUrl = moreUrlRef.current;

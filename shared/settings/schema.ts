@@ -345,6 +345,13 @@ export const SETTING_FIELDS: SettingField[] = [
     group: 'reading',
   },
   {
+    key: 'autoOpenCfVerify',
+    label: '触发盾时自动新开页过盾',
+    hint: '自动浏览触发 Cloudflare 时打开原站后台标签页验证，通过后自动关闭并续跑',
+    kind: 'boolean',
+    group: 'reading',
+  },
+  {
     key: 'defaultMdExportMode',
     label: 'Markdown 导出范围',
     kind: 'select',

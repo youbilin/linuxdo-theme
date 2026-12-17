@@ -33,6 +33,7 @@ export interface PostActionBarProps {
   capabilities?: LdSiteCapabilities;
   canInteract?: boolean;
   subtle?: boolean;
+  rewriteHtml?: (html: string) => string;
   onPatch: (postId: number, patch: Partial<LdPostItem>) => void;
   onReply: (post: LdPostItem) => void;
   onToast?: (text: string, tone?: 'default' | 'success' | 'error' | 'warning') => void;
@@ -43,6 +44,7 @@ export function PostActionBar({
   capabilities,
   canInteract = true,
   subtle = false,
+  rewriteHtml,
   onPatch,
   onReply,
   onToast,
@@ -248,7 +250,7 @@ export function PostActionBar({
           {post.boosts.map((b) => (
             <div key={String(b.id)} data-ld-boost-item="1">
               <strong>@{b.user.username}</strong>
-              <span dangerouslySetInnerHTML={{ __html: b.cooked }} />
+              <span dangerouslySetInnerHTML={{ __html: rewriteHtml ? rewriteHtml(b.cooked) : b.cooked }} />
               {b.can_delete && (
                 <button
                   type="button"

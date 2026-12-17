@@ -353,17 +353,42 @@ export function buildTopicUrl(
   return `/t/${safeSlug}/${topicId}${floor}`;
 }
 
+/**
+ * Updates the browser URL floor silently via `history.replaceState` while reading
+ * a topic, so reloading the page (including Cloudflare `本页刷新`) lands on the
+ * current floor instead of resetting back to post #1.
+ */
+export function syncTopicFloorUrl(
+  slug: string | undefined | null,
+  topicId: number,
+  floor?: number
+): void {
+  if (!topicId || topicId <= 0 || typeof location === 'undefined' || typeof history === 'undefined') return;
+  try {
+    const match = /^\/t\/(?:[^/]+\/)?(\d+)(?:\/(\d+))?/i.exec(location.pathname);
+    if (!match || Number(match[1]) !== topicId) return;
+    const target = buildTopicUrl(slug, topicId, floor && floor > 1 ? Math.floor(floor) : undefined);
+    if (location.pathname + location.search !== target) {
+      history.replaceState(history.state, '', target);
+    }
+  } catch {
+    /* ignore history restriction */
+  }
+}
+
 export function buildChatChannelUrl(slug: string | undefined | null, channelId: number): string {
   return slug ? `/chat/c/${encodeURIComponent(slug)}/${channelId}` : `/chat/c/-/${channelId}`;
 }
 
 export type SameSiteLinkTarget =
   | { kind: 'topic'; topicId: number; postNumber?: number }
-  | { kind: 'user'; username: string };
+  | { kind: 'user'; username: string }
+  | { kind: 'category'; categoryId: number }
+  | { kind: 'tag'; tagSlug: string };
 
 /**
- * Resolves a link href to an in-app Discourse topic or user target only when it
- * points to the current origin or the configured `siteOrigin`.
+ * Resolves a link href to an in-app Discourse topic, user, category, or tag target
+ * only when it points to the current origin or the configured `siteOrigin`.
  */
 export function parseSameSiteLink(href: string, siteOrigin?: string): SameSiteLinkTarget | null {
   if (!href) return null;
@@ -388,6 +413,14 @@ export function parseSameSiteLink(href: string, siteOrigin?: string): SameSiteLi
   const userMatch = /^(?:https?:\/\/[^/]+)?\/u\/([^/?#]+)$/i.exec(href);
   if (userMatch) {
     return { kind: 'user', username: decodeURIComponent(userMatch[1]) };
+  }
+  const catMatch = /^(?:https?:\/\/[^/]+)?\/c\/.+?\/(\d+)(?:\/|$|[?#])/i.exec(href);
+  if (catMatch) {
+    return { kind: 'category', categoryId: parseInt(catMatch[1], 10) };
+  }
+  const tagMatch = /^(?:https?:\/\/[^/]+)?\/tag\/([^/?#]+)/i.exec(href);
+  if (tagMatch) {
+    return { kind: 'tag', tagSlug: decodeURIComponent(tagMatch[1]) };
   }
   return null;
 }

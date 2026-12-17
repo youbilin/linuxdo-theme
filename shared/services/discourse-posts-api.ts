@@ -7,7 +7,7 @@ import { escapeHtml } from '../utils/html';
 import { getThemeRuntime, siteUrl } from '../theme/runtime';
 import { invalidateCache } from './cache';
 import { normalizeBoost, normalizePost as normalizePostWithCaps } from './discourse-normalizers';
-import { DiscourseApiError, isAbortError, requestJson, requestMutation } from './http';
+import { DiscourseApiError, isAbortError, isCfChallengeActive, requestJson, requestMutation } from './http';
 import { getSiteCapabilities } from './site-capabilities';
 
 export type LdPostReactionPatch = Pick<
@@ -349,23 +349,104 @@ export async function apiUploadImage(file: File): Promise<{
   return { id, url, short_url: shortUrl, markdown: `![${alt}${dims}](${shortUrl})` };
 }
 
+export interface TimingsSyncResult {
+  ok: boolean;
+  status: number;
+  cfBlocked: boolean;
+  rateLimited: boolean;
+  authError: boolean;
+  error?: string;
+}
+
+export async function apiSendTimingsMapDetailed(
+  topicId: number,
+  timings: Record<number, number>,
+  topicTime?: number
+): Promise<TimingsSyncResult> {
+  if (!topicId || topicId <= 0) {
+    return { ok: false, status: 0, cfBlocked: false, rateLimited: false, authError: false, error: '无效话题 ID' };
+  }
+  const entries = Object.entries(timings)
+    .map(([k, v]) => [Math.floor(Number(k)), Math.max(1000, Math.round(Number(v)))] as const)
+    .filter(([pn, ms]) => Number.isFinite(pn) && pn > 0 && Number.isFinite(ms) && ms > 0);
+  if (entries.length === 0) {
+    return { ok: true, status: 200, cfBlocked: false, rateLimited: false, authError: false };
+  }
+
+  try {
+    for (let i = 0; i < entries.length; i += 20) {
+      const batch = entries.slice(i, i + 20);
+      const params = new URLSearchParams();
+      let batchSum = 0;
+      for (const [pn, ms] of batch) {
+        params.append(`timings[${pn}]`, String(ms));
+        batchSum += ms;
+      }
+      const effectiveTopicTime = Math.max(
+        1000,
+        Math.round(topicTime && topicTime > 0 ? topicTime : Math.max(batchSum, batch.length * 400))
+      );
+      params.append('topic_time', String(effectiveTopicTime));
+      params.append('topic_id', String(topicId));
+
+      await requestMutation('/topics/timings', 'POST', params, {
+        headers: {
+          Accept: '*/*',
+          'X-SILENCE-LOGGER': 'true',
+          'Discourse-Background': 'true',
+          'Discourse-Logged-In': 'true',
+        },
+      });
+    }
+    invalidateCache(`topic:${topicId}:`);
+    invalidateCache('feed:');
+    return { ok: true, status: 200, cfBlocked: false, rateLimited: false, authError: false };
+  } catch (err) {
+    if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+      console.warn('[ld-timings] /topics/timings failed', err);
+    }
+    const status = err && typeof err === 'object' && 'status' in err ? Number((err as { status?: number }).status) || 0 : 0;
+    const message = err instanceof Error ? err.message : '已读同步失败';
+    const cfBlocked = isCfChallengeActive() || /cloudflare|人机验证/i.test(message);
+    const rateLimited = !cfBlocked && (status === 429 || /频控|过于频繁|429/i.test(message));
+    const authError = !cfBlocked && status === 401;
+    return { ok: false, status, cfBlocked, rateLimited, authError, error: message };
+  }
+}
+
+export async function apiSendTimingsMap(
+  topicId: number,
+  timings: Record<number, number>,
+  topicTime?: number
+): Promise<boolean> {
+  const res = await apiSendTimingsMapDetailed(topicId, timings, topicTime);
+  return res.ok;
+}
+
+export async function apiSendTimingsDetailed(
+  topicId: number,
+  postNumbers: number[],
+  ms = 2500
+): Promise<TimingsSyncResult> {
+  const unique = Array.from(
+    new Set(postNumbers.filter((n) => Number.isFinite(n) && n > 0).map((n) => Math.floor(n)))
+  );
+  if (unique.length === 0) {
+    return { ok: true, status: 200, cfBlocked: false, rateLimited: false, authError: false };
+  }
+  const duration = Math.max(1000, Math.round(ms));
+  const timings: Record<number, number> = {};
+  for (const pn of unique) timings[pn] = duration;
+  return apiSendTimingsMapDetailed(topicId, timings, Math.max(duration, unique.length * 400));
+}
+
 export async function apiSendTimings(
   topicId: number,
   postNumbers: number[],
   ms = 2500
-): Promise<void> {
-  if (postNumbers.length === 0) return;
-  const timings: Record<string, number> = {};
-  for (const pn of postNumbers.slice(0, 12)) timings[String(pn)] = ms;
-  try {
-    await requestMutation('/topics/timings', 'POST', {
-      topic_id: topicId,
-      topic_time: ms,
-      timings,
-    });
-  } catch {
-    /* non-critical telemetry */
-  }
+): Promise<boolean> {
+  const res = await apiSendTimingsDetailed(topicId, postNumbers, ms);
+  return res.ok;
 }
 
 export async function fetchTopicSummary(

@@ -6,10 +6,11 @@ export interface PollCardProps {
   postId: number;
   poll: LdPoll;
   initialVotes?: string[];
+  rewriteHtml?: (html: string) => string;
   onToast?: (msg: string, tone?: 'default' | 'success' | 'error' | 'warning') => void;
 }
 
-export function PollCard({ postId, poll: initialPoll, initialVotes = [], onToast }: PollCardProps) {
+export function PollCard({ postId, poll: initialPoll, initialVotes = [], rewriteHtml, onToast }: PollCardProps) {
   const [poll, setPoll] = useState<LdPoll>(initialPoll);
   const [selected, setSelected] = useState<string[]>(initialVotes);
   const [voted, setVoted] = useState<string[]>(initialVotes);
@@ -108,7 +109,7 @@ export function PollCard({ postId, poll: initialPoll, initialVotes = [], onToast
               <span data-ld-poll-bar="1" style={{ width: `${pct}%` }} />
               <span data-ld-poll-label="1">
                 <span>{isPicked ? (isMultiple ? '☑ ' : '● ') : isMultiple ? '☐ ' : '○ '}</span>
-                <span dangerouslySetInnerHTML={{ __html: opt.html }} />
+                <span dangerouslySetInnerHTML={{ __html: rewriteHtml ? rewriteHtml(opt.html) : opt.html }} />
               </span>
               <span data-ld-poll-stat="1">
                 {opt.votes || 0} ({pct}%)

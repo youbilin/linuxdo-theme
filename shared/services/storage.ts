@@ -253,6 +253,7 @@ export const DEFAULT_SETTINGS: LdSettings = {
   watermarkOpacity: 0.08,
   dynamicShortcutsEnabled: true,
   shortcuts: { ...DEFAULT_SHORTCUTS },
+  autoOpenCfVerify: false,
   themePrefs: {},
 };
 
@@ -527,6 +528,7 @@ export function normalizeSettingsObject(saved: Partial<LdSettings>): LdSettings 
       typeof saved.watermarkText === 'string' ? saved.watermarkText.slice(0, 80) : defaults.watermarkText,
     watermarkGap: clampNum(saved.watermarkGap, defaults.watermarkGap, 120, 480),
     watermarkOpacity: clampNum(saved.watermarkOpacity, defaults.watermarkOpacity, 0.02, 0.35),
+    autoOpenCfVerify: Boolean(saved.autoOpenCfVerify),
     shortcuts,
     themePrefs: normalizeThemePrefs(saved.themePrefs, defaults.themePrefs),
   };

@@ -1,10 +1,7 @@
 /* ==========================================================================
-   Terminal AI TUI — Authentic Claude Code CLI & OpenAI Codex CLI Disguise
-   - Zero rounded web-app cards; pure flat monospace terminal aesthetic.
-   - Claude Code: warm obsidian (#131312), terracotta (#d97757), cream ink (#e8e6dc),
-     two-column welcome box, `❯` prompt, `●` tool turns, `⎿` tree connectors.
-   - Codex CLI: deep slate (#0c0e12), emerald (#3fb950) & cyan (#58a6ff),
-     box-drawn header, `user`/`codex` ANSI tags, `│` guide rails.
+   Terminal AI TUI — Core Chrome, Palettes & Window Shell
+   - Pure flat monospace developer aesthetic (Claude Code / Codex / Neovim).
+   - Code-embedded buffer, explorer tree & reader styles live in code-embed.css.
    ========================================================================== */
 
 .ld-term-root {
@@ -17,13 +14,23 @@
   --tt-border-strong: #3e3d38;
   --tt-text: #e8e6dc;
   --tt-text-sec: #a6a39a;
-  --tt-text-dim: #706d65;
+  --tt-text-dim: #6f6c64;
   --tt-accent: #d97757;
   --tt-accent-soft: rgba(217, 119, 87, 0.14);
   --tt-cyan: #7aa2f7;
   --tt-green: #69c77a;
   --tt-yellow: #e0af68;
   --tt-red: #f7768e;
+  --tt-syn-kw: #d97757;
+  --tt-syn-type: #7dcfff;
+  --tt-syn-fn: #7aa2f7;
+  --tt-syn-str: #9ece6a;
+  --tt-syn-num: #e0af68;
+  --tt-syn-cmt: #6f6c64;
+  --tt-syn-op: #a6a39a;
+  --tt-syn-ident: #c7c4b8;
+  --tt-diff-add-bg: rgba(105, 199, 122, 0.085);
+  --tt-diff-del-bg: rgba(247, 118, 142, 0.09);
   --tt-font: 'JetBrains Mono', 'Cascadia Code', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
 
   position: fixed;
@@ -35,7 +42,7 @@
   color: var(--tt-text);
   font-family: var(--tt-font);
   font-size: 13px;
-  line-height: 1.62;
+  line-height: 1.58;
   color-scheme: dark;
   -webkit-font-smoothing: antialiased;
 }
@@ -50,19 +57,51 @@
   --tt-border-strong: #343d4f;
   --tt-text: #e2e8f0;
   --tt-text-sec: #94a3b8;
-  --tt-text-dim: #64748b;
+  --tt-text-dim: #5c687c;
   --tt-accent: #3fb950;
   --tt-accent-soft: rgba(63, 185, 80, 0.13);
   --tt-cyan: #58a6ff;
   --tt-green: #3fb950;
   --tt-yellow: #d29922;
+  --tt-syn-kw: #ff7b72;
+  --tt-syn-type: #79c0ff;
+  --tt-syn-fn: #d2a8ff;
+  --tt-syn-str: #a5d6ff;
+  --tt-syn-num: #ffa657;
+  --tt-syn-cmt: #5c687c;
+  --tt-syn-ident: #c9d1d9;
+}
+
+.ld-term-root[data-variant='nvim'] {
+  --tt-bg: #11131a;
+  --tt-bg-raised: #181b25;
+  --tt-bg-prompt: #1c202c;
+  --tt-bg-inset: #0c0d12;
+  --tt-border: #262b3b;
+  --tt-border-soft: #1d212e;
+  --tt-border-strong: #384057;
+  --tt-text: #dde2f0;
+  --tt-text-sec: #9aa5ce;
+  --tt-text-dim: #565f89;
+  --tt-accent: #7aa2f7;
+  --tt-accent-soft: rgba(122, 162, 247, 0.15);
+  --tt-cyan: #7dcfff;
+  --tt-green: #73daca;
+  --tt-yellow: #e0af68;
+  --tt-syn-kw: #bb9af7;
+  --tt-syn-type: #2ac3de;
+  --tt-syn-fn: #7aa2f7;
+  --tt-syn-str: #9ece6a;
+  --tt-syn-num: #ff9e64;
+  --tt-syn-cmt: #565f89;
+  --tt-syn-ident: #c0caf5;
 }
 
 .ld-term-root * {
   box-sizing: border-box;
 }
 
-/* ── Native Terminal Tab Bar (32px, Ghostty / iTerm2 style) ────────────── */
+/* ── Native Terminal Tab Bar ───────────────────────────────────────────── */
 .ld-term-winbar {
   height: 32px;
   flex-shrink: 0;
@@ -79,7 +118,7 @@
 .ld-term-dots {
   display: inline-flex;
   gap: 6px;
-  margin-right: 6px;
+  margin-right: 4px;
 }
 
 .ld-term-dot {
@@ -100,7 +139,7 @@
 
 .ld-term-tab {
   height: 100%;
-  padding: 0 12px;
+  padding: 0 11px;
   border: 0;
   border-right: 1px solid var(--tt-border-soft);
   border-bottom: 2px solid transparent;
@@ -111,7 +150,7 @@
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   transition: color 0.12s, background 0.12s;
 }
 
@@ -135,7 +174,7 @@
 .ld-term-crumb {
   color: var(--tt-text-dim);
   font-size: 11.5px;
-  margin-left: 6px;
+  margin-left: 4px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -145,12 +184,12 @@
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
 }
 
 .ld-term-cmd-btn {
   height: 22px;
-  padding: 0 7px;
+  padding: 0 6px;
   border: 1px solid transparent;
   border-radius: 2px;
   background: transparent;
@@ -175,31 +214,55 @@
 }
 
 /* ── Main Terminal Viewport ────────────────────────────────────────────── */
+.ld-term-workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
 .ld-term-viewport {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 18px 24px 28px;
+  padding: 14px 22px 26px;
   scrollbar-width: thin;
   scrollbar-color: var(--tt-border-strong) transparent;
 }
 
 .ld-term-inner {
-  max-width: 960px;
+  max-width: 1040px;
   margin: 0 auto;
 }
 
-/* ── Claude Code Two-Column Welcome Box ────────────────────────────────── */
+/* ── Authentic Shell Invocation Line ───────────────────────────────────── */
+.ld-term-shell-cmd {
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: var(--tt-text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.ld-term-shell-host { color: var(--tt-green); font-weight: 600; }
+.ld-term-shell-dir { color: var(--tt-cyan); }
+.ld-term-shell-git { color: var(--tt-yellow); }
+.ld-term-shell-sep { color: var(--tt-text-dim); }
+.ld-term-shell-bin { color: var(--tt-text-sec); }
+
+/* ── Splash Banners (Claude Code / Codex CLI / Neovim Buffer Header) ───── */
 .ld-term-splash {
-  margin-bottom: 18px;
+  margin-bottom: 12px;
   border: 1px solid var(--tt-border-strong);
   position: relative;
-  padding: 14px 18px 12px;
+  padding: 12px 16px 10px;
   background: transparent;
 }
 
 .ld-term-root[data-variant='claude'] .ld-term-splash {
-  border-color: rgba(217, 119, 87, 0.55);
+  border-color: rgba(217, 119, 87, 0.5);
 }
 
 .ld-term-splash-title {
@@ -209,14 +272,14 @@
   padding: 0 8px;
   background: var(--tt-bg);
   color: var(--tt-accent);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
 }
 
 .ld-term-splash-grid {
   display: grid;
-  grid-template-columns: minmax(260px, 1.15fr) minmax(240px, 1fr);
-  gap: 18px;
+  grid-template-columns: minmax(220px, 0.95fr) minmax(240px, 1.25fr);
+  gap: 16px;
   align-items: center;
 }
 
@@ -231,8 +294,8 @@
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 6px;
-  padding-right: 16px;
+  gap: 4px;
+  padding-right: 14px;
   border-right: 1px solid var(--tt-border);
 }
 
@@ -241,21 +304,21 @@
     border-right: 0;
     padding-right: 0;
     border-bottom: 1px solid var(--tt-border);
-    padding-bottom: 12px;
+    padding-bottom: 10px;
   }
 }
 
 .ld-term-welcome-line {
   font-weight: 700;
   color: var(--tt-text);
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 .ld-term-mascot {
-  margin: 2px 0;
+  margin: 1px 0;
   font-family: inherit;
-  font-size: 13px;
-  line-height: 1.15;
+  font-size: 12px;
+  line-height: 1.12;
   color: var(--tt-accent);
   white-space: pre;
   user-select: none;
@@ -269,7 +332,7 @@
 .ld-term-splash-right {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   font-size: 12px;
 }
 
@@ -281,7 +344,7 @@
 
 .ld-term-tip-row {
   color: var(--tt-text-sec);
-  font-size: 12px;
+  font-size: 11.5px;
 }
 
 .ld-term-tip-row code {
@@ -289,11 +352,8 @@
   font-family: inherit;
 }
 
-/* ── Codex Box Header ──────────────────────────────────────────────────── */
 .ld-term-codex-box {
-  margin-bottom: 18px;
-  border: 1px solid var(--tt-border-strong);
-  padding: 12px 16px;
+  padding: 10px 14px;
   background: var(--tt-bg-raised);
   display: flex;
   flex-direction: column;
@@ -312,8 +372,8 @@
 .ld-term-codex-kv {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 20px;
-  font-size: 12px;
+  gap: 4px 18px;
+  font-size: 11.5px;
   color: var(--tt-text-dim);
 }
 
@@ -322,13 +382,44 @@
   font-weight: 500;
 }
 
+.ld-term-nvim-bar {
+  padding: 0;
+  display: flex;
+  align-items: center;
+  background: var(--tt-bg-inset);
+  border-color: var(--tt-border);
+  font-size: 11.5px;
+  overflow: hidden;
+}
+
+.ld-term-nvim-buf {
+  padding: 5px 12px;
+  border-right: 1px solid var(--tt-border);
+  color: var(--tt-text-dim);
+  white-space: nowrap;
+}
+
+.ld-term-nvim-buf.is-active {
+  background: var(--tt-bg);
+  color: var(--tt-accent);
+  font-weight: 600;
+}
+
+.ld-term-nvim-meta {
+  margin-left: auto;
+  padding: 0 12px;
+  color: var(--tt-text-dim);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
 /* ── CLI Command Bar (Feed Mode Selector) ──────────────────────────────── */
 .ld-term-feedbar {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px 14px;
-  padding: 6px 0 10px;
+  gap: 6px 12px;
+  padding: 5px 0 8px;
   margin-bottom: 6px;
   border-bottom: 1px dashed var(--tt-border);
   font-size: 12px;
@@ -365,289 +456,16 @@
   font-size: 11px;
 }
 
-/* ── Interactive CLI Session Picker (Topic List) ───────────────────────── */
-.ld-term-list {
-  display: flex;
-  flex-direction: column;
-}
-
-.ld-term-row {
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 8px;
-  padding: 6px 8px;
-  border-left: 2px solid transparent;
-  cursor: pointer;
-  transition: background 0.08s;
-}
-
-.ld-term-row:hover {
-  background: var(--tt-bg-raised);
-}
-
-.ld-term-row.is-selected {
-  background: var(--tt-bg-prompt);
-  border-left-color: var(--tt-accent);
-}
-
-.ld-term-row.is-read .ld-term-row-title {
-  color: var(--tt-text-sec);
-  font-weight: 400;
-}
-
-.ld-term-cursor {
-  color: var(--tt-accent);
-  font-weight: 700;
-  user-select: none;
-}
-
-.ld-term-row-main {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.ld-term-row-top {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
-}
-
-.ld-term-row-title {
-  color: var(--tt-text);
-  font-weight: 600;
-  text-decoration: none;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ld-term-row-title:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.ld-term-tag {
-  color: var(--tt-cyan);
-  font-size: 11px;
-  flex-shrink: 0;
-}
-
-.ld-term-row-sub {
-  font-size: 11.5px;
-  color: var(--tt-text-dim);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.ld-term-row-right {
-  font-size: 11.5px;
-  color: var(--tt-text-dim);
-  white-space: nowrap;
-  display: flex;
-  gap: 10px;
-}
-
-/* ── Topic Reader (Claude Code & Codex Conversation Stream) ────────────── */
-.ld-term-thread-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding-bottom: 10px;
-  margin-bottom: 14px;
-  border-bottom: 1px solid var(--tt-border);
-  font-size: 12px;
-}
-
-.ld-term-user-prompt {
-  margin-bottom: 18px;
-  padding: 10px 14px;
-  background: var(--tt-bg-prompt);
-  border-left: 3px solid var(--tt-accent);
-}
-
-.ld-term-user-h1 {
-  margin: 0 0 8px;
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--tt-text);
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.ld-term-turn {
-  margin-bottom: 16px;
-}
-
-.ld-term-turn-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12.5px;
-  margin-bottom: 4px;
-}
-
-.ld-term-bullet {
-  color: var(--tt-accent);
-  font-weight: 700;
-}
-
-.ld-term-pill {
-  padding: 0 6px;
-  font-size: 11px;
-  font-weight: 700;
-  background: var(--tt-accent-soft);
-  color: var(--tt-accent);
-}
-
-.ld-term-pill-user {
-  background: rgba(88, 166, 255, 0.14);
-  color: var(--tt-cyan);
-}
-
-.ld-term-turn-tool {
-  color: var(--tt-text);
-  font-weight: 600;
-}
-
-.ld-term-turn-meta {
-  color: var(--tt-text-dim);
-  font-size: 11.5px;
-  margin-left: auto;
-}
-
-.ld-term-turn-body {
-  display: flex;
-  gap: 8px;
-  padding-left: 6px;
-}
-
-.ld-term-tree {
-  color: var(--tt-border-strong);
-  user-select: none;
-  flex-shrink: 0;
-}
-
-.ld-term-root[data-variant='codex'] .ld-term-turn-body {
-  padding-left: 12px;
-  border-left: 2px solid var(--tt-border);
-  margin-left: 4px;
-}
-
-.ld-term-prose {
-  flex: 1;
-  min-width: 0;
-  color: var(--tt-text);
-  word-break: break-word;
-}
-
-.ld-term-prose p {
-  margin: 0 0 8px;
-}
-
-.ld-term-prose p:last-child {
-  margin-bottom: 0;
-}
-
-.ld-term-prose a {
-  color: var(--tt-cyan);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.ld-term-prose pre {
-  margin: 8px 0;
-  padding: 10px 12px;
-  background: var(--tt-bg-inset);
-  border: 1px solid var(--tt-border);
-  overflow-x: auto;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.ld-term-prose code {
-  font-family: inherit;
-  font-size: 12px;
-  background: var(--tt-bg-raised);
-  padding: 1px 4px;
-}
-
-.ld-term-prose pre code {
-  background: transparent;
-  padding: 0;
-}
-
-.ld-term-prose blockquote,
-.ld-term-prose aside.quote {
-  margin: 8px 0;
-  padding: 4px 10px;
-  border-left: 2px solid var(--tt-border-strong);
-  color: var(--tt-text-sec);
-  background: rgba(255, 255, 255, 0.02);
-}
-
-.ld-term-prose img.emoji {
-  width: 16px;
-  height: 16px;
-  vertical-align: -3px;
-}
-
-.ld-term-img-token {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 1px 7px;
-  margin: 2px 4px 2px 0;
-  border: 1px dashed var(--tt-border-strong);
-  background: var(--tt-bg-inset);
-  color: var(--tt-cyan);
-  font: inherit;
-  font-size: 11.5px;
-  cursor: pointer;
-}
-
-.ld-term-img-token:hover {
-  border-color: var(--tt-accent);
-  color: var(--tt-accent);
-}
-
-.ld-term-img-hidden {
-  display: none !important;
-}
-
-.ld-term-thinking {
-  margin: 4px 0 8px 18px;
-  font-size: 11.5px;
-  color: var(--tt-text-dim);
-  font-style: italic;
-}
-
-.ld-term-actions {
-  margin-top: 6px;
-  padding-left: 22px;
-  opacity: 0.72;
-  transition: opacity 0.12s;
-}
-
-.ld-term-turn:hover .ld-term-actions {
-  opacity: 1;
-}
-
-/* ── Bottom Prompt Input Box & CLI Status Bar ──────────────────────────── */
+/* ── Bottom Prompt Input Box & Status Bar ──────────────────────────────── */
 .ld-term-bottom {
   flex-shrink: 0;
-  background: var(--tt-bg);
-  padding: 0 24px 8px;
+  background: var(--tt-bg-inset);
+  border-top: 1px solid var(--tt-border);
+  padding: 6px 18px 6px;
 }
 
 .ld-term-bottom-inner {
-  max-width: 960px;
+  max-width: 1180px;
   margin: 0 auto;
 }
 
@@ -655,14 +473,9 @@
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 8px 10px;
-  border-top: 1px solid var(--tt-border-strong);
-  border-bottom: 1px solid var(--tt-border-strong);
-  background: var(--tt-bg-prompt);
-}
-
-.ld-term-root[data-variant='codex'] .ld-term-prompt-box {
+  padding: 6px 10px;
   border: 1px solid var(--tt-border-strong);
+  background: var(--tt-bg-prompt);
 }
 
 .ld-term-prompt-glyph {
@@ -674,21 +487,19 @@
 
 .ld-term-input {
   flex: 1;
-  min-height: 22px;
-  max-height: 110px;
+  min-height: 21px;
+  max-height: 100px;
   border: 0;
   background: transparent;
   color: var(--tt-text);
   font: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1.5;
   resize: none;
   outline: none;
 }
 
-.ld-term-input::placeholder {
-  color: var(--tt-text-dim);
-}
+.ld-term-input::placeholder { color: var(--tt-text-dim); }
 
 .ld-term-send-btn {
   padding: 2px 9px;
@@ -701,31 +512,41 @@
   cursor: pointer;
 }
 
-.ld-term-send-btn:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
+.ld-term-send-btn:disabled { opacity: 0.4; cursor: default; }
 
 .ld-term-statusbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-top: 6px;
-  font-size: 11.5px;
+  padding-top: 5px;
+  font-size: 11px;
   color: var(--tt-text-dim);
   user-select: none;
 }
 
-.ld-term-status-accent {
-  color: var(--tt-accent);
+.ld-term-status-left,
+.ld-term-status-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.ld-term-status-green {
-  color: var(--tt-green);
+.ld-term-vim-mode {
+  padding: 0 6px;
+  background: var(--tt-accent);
+  color: #0c0d12;
+  font-weight: 700;
+  font-size: 10.5px;
 }
 
-/* ── Category Picker / Help Overlay ────────────────────────────────────── */
+.ld-term-status-accent { color: var(--tt-accent); }
+.ld-term-status-green { color: var(--tt-green); }
+
+/* ── Category / Help Modals & Toasts ───────────────────────────────────── */
 .ld-term-overlay {
   position: fixed;
   inset: 0;
@@ -783,7 +604,7 @@
 .ld-term-toast-stack {
   position: fixed;
   right: 18px;
-  bottom: 46px;
+  bottom: 80px;
   z-index: 120;
   display: flex;
   flex-direction: column;
@@ -796,4 +617,13 @@
   border: 1px solid var(--tt-accent);
   color: var(--tt-text);
   font-size: 12px;
+}
+
+.ld-term-root[data-reader-focus='1'] .ld-term-inner {
+  max-width: 820px;
+  margin-inline: auto;
+}
+
+.ld-term-root[data-reader-focus='1'] .ld-term-statusbar {
+  opacity: 0.45;
 }

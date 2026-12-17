@@ -34,13 +34,38 @@
     "themeSettings": [
       {
         "key": "variant",
-        "label": "终端配色方案",
+        "label": "终端伪装模式",
         "kind": "select",
         "default": "claude",
         "options": [
-          { "value": "claude", "label": "Claude Code (薰衣草紫 / 螃蟹橙)" },
-          { "value": "codex", "label": "Codex CLI (天空蓝 / 琥珀金)" }
+          { "value": "claude", "label": "Claude Code CLI (暖黑 / 陶土橙)" },
+          { "value": "codex", "label": "OpenAI Codex CLI (深石板 / 翡翠绿)" },
+          { "value": "nvim", "label": "Neovim 代码缓冲 (Tokyo Night)" }
         ]
+      },
+      {
+        "key": "codeLang",
+        "label": "嵌入代码语法语言",
+        "kind": "select",
+        "default": "ts",
+        "options": [
+          { "value": "ts", "label": "TypeScript (.ts)" },
+          { "value": "rs", "label": "Rust (.rs)" },
+          { "value": "py", "label": "Python (.py)" },
+          { "value": "go", "label": "Go (.go)" }
+        ]
+      },
+      {
+        "key": "codeEmbed",
+        "label": "代码中嵌入帖子（行号 / 导入 / 注释伪装）",
+        "kind": "boolean",
+        "default": true
+      },
+      {
+        "key": "showWorkspaceTree",
+        "label": "显示左侧工程目录树（Explorer）",
+        "kind": "boolean",
+        "default": true
       },
       {
         "key": "showThinkingBlocks",

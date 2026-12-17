@@ -6,7 +6,10 @@ import { configureThemeRuntime } from '@ld-shared/theme/runtime';
 import { injectThemeStyles } from '@ld-shared/theme/styles';
 import sharedUiCss from '@ld-shared/ui/ui.css?inline';
 import themeCss from './styles/theme.css?inline';
+import codeEmbedCss from './styles/code-embed.css?inline';
 import { App } from './App';
+
+const FULL_CSS = `${sharedUiCss}\n${themeCss}\n${codeEmbedCss}`;
 
 export function mountTheme(host: HTMLElement, opts?: { onDisable?: () => void }): () => void {
   const runtime = configureThemeRuntime({
@@ -16,7 +19,7 @@ export function mountTheme(host: HTMLElement, opts?: { onDisable?: () => void })
     ...manifest.runtime,
   });
   configureStorageNamespace(runtime.storagePrefix);
-  const styleHandle = injectThemeStyles(`${sharedUiCss}\n${themeCss}`);
+  const styleHandle = injectThemeStyles(FULL_CSS);
   document.documentElement.classList.add(`${runtime.classPrefix}-active`);
   render(<App onDisableOverride={opts?.onDisable} />, host);
   return () => {
@@ -34,7 +37,7 @@ if (!(globalThis as { __LD_EXTENSION_MODE__?: boolean }).__LD_EXTENSION_MODE__) 
     ...manifest.runtime,
   });
   configureStorageNamespace(runtime.storagePrefix);
-  injectThemeStyles(`${sharedUiCss}\n${themeCss}`);
+  injectThemeStyles(FULL_CSS);
 
   bootstrapLinuxDoTheme({
     loadSettings,

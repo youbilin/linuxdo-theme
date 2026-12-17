@@ -1,0 +1,630 @@
+/* ==========================================================================
+   Terminal AI TUI — Workspace Explorer, Syntax Tokens & Code-Embedded Buffer
+   ========================================================================== */
+
+/* ── Left Workspace Explorer Tree ──────────────────────────────────────── */
+.ld-term-explorer {
+  width: 214px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--tt-bg-inset);
+  border-right: 1px solid var(--tt-border);
+  font-size: 11.5px;
+  user-select: none;
+}
+
+@media (max-width: 960px) {
+  .ld-term-explorer {
+    display: none;
+  }
+}
+
+.ld-term-exp-head {
+  height: 28px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--tt-border-soft);
+  color: var(--tt-text-dim);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+.ld-term-exp-branch {
+  color: var(--tt-green);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.ld-term-exp-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 6px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--tt-border) transparent;
+}
+
+.ld-term-exp-dir {
+  padding: 2px 6px 4px;
+  color: var(--tt-text-sec);
+  font-weight: 600;
+  font-size: 11px;
+}
+
+.ld-term-exp-item {
+  width: 100%;
+  text-align: left;
+  padding: 3px 6px 3px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--tt-text-dim);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.ld-term-exp-item:hover {
+  background: var(--tt-bg-raised);
+  color: var(--tt-text);
+}
+
+.ld-term-exp-item.is-active {
+  background: var(--tt-accent-soft);
+  color: var(--tt-accent);
+  font-weight: 600;
+}
+
+.ld-term-exp-sub {
+  padding-left: 22px;
+}
+
+.ld-term-exp-glyph {
+  width: 10px;
+  text-align: center;
+  flex-shrink: 0;
+  opacity: 0.75;
+}
+
+.ld-term-exp-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ld-term-exp-tag {
+  margin-left: auto;
+  font-size: 10px;
+  color: var(--tt-text-dim);
+  opacity: 0.72;
+  max-width: 68px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ld-term-exp-foot {
+  padding: 8px 10px;
+  border-top: 1px solid var(--tt-border-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--tt-text-dim);
+}
+
+.ld-term-exp-git-head {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--tt-text-dim);
+  margin-bottom: 2px;
+}
+
+.ld-term-exp-git-row,
+.ld-term-exp-git-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--tt-text-dim);
+  background: transparent;
+  border: 0;
+  padding: 1px 0;
+  text-align: left;
+}
+
+.ld-term-exp-git-btn {
+  cursor: pointer;
+}
+
+.ld-term-exp-git-btn:hover,
+.ld-term-exp-git-btn.is-hot {
+  color: var(--tt-accent);
+}
+
+.ld-term-git-m { color: var(--tt-yellow); font-weight: 700; }
+.ld-term-git-a { color: var(--tt-green); font-weight: 700; }
+
+/* ── Syntax Highlighting & Continuous Code Buffer ──────────────────────── */
+.ld-term-syn-kw { color: var(--tt-syn-kw); }
+.ld-term-syn-type { color: var(--tt-syn-type); }
+.ld-term-syn-fn { color: var(--tt-syn-fn); }
+.ld-term-syn-str { color: var(--tt-syn-str); }
+.ld-term-syn-num { color: var(--tt-syn-num); }
+.ld-term-syn-cmt { color: var(--tt-syn-cmt); }
+.ld-term-syn-op { color: var(--tt-syn-op); }
+.ld-term-syn-ident { color: var(--tt-syn-ident); }
+
+.ld-term-tool-call {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0 6px;
+  font-size: 12px;
+}
+
+.ld-term-buffer {
+  border-top: 1px solid var(--tt-border-soft);
+  padding-top: 4px;
+}
+
+.ld-term-code-scaffold.is-dim {
+  opacity: 0.7;
+  user-select: none;
+}
+
+.ld-term-code-line {
+  display: grid;
+  grid-template-columns: 36px 14px minmax(0, 1fr);
+  align-items: baseline;
+  font-size: 12.5px;
+  line-height: 1.56;
+}
+
+.ld-term-code-line.is-diff-add { background: var(--tt-diff-add-bg); }
+.ld-term-code-line.is-diff-del { background: var(--tt-diff-del-bg); }
+
+.ld-term-gutter {
+  padding-right: 8px;
+  text-align: right;
+  color: var(--tt-text-dim);
+  opacity: 0.56;
+  font-size: 11.5px;
+  user-select: none;
+  border-right: 1px solid var(--tt-border-soft);
+}
+
+.ld-term-diff-sig {
+  text-align: center;
+  color: var(--tt-green);
+  font-size: 11.5px;
+  user-select: none;
+}
+
+.ld-term-cursor-sig {
+  color: var(--tt-accent);
+  font-weight: 700;
+}
+
+.ld-term-code-src {
+  padding-left: 6px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* ── Code-Embedded Feed Rows ───────────────────────────────────────────── */
+.ld-term-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.ld-term-code-row {
+  cursor: pointer;
+  border-left: 2px solid transparent;
+  transition: background 0.08s;
+}
+
+.ld-term-code-row:hover {
+  background: var(--tt-bg-raised);
+}
+
+.ld-term-code-row.is-selected {
+  background: var(--tt-bg-prompt);
+  border-left-color: var(--tt-accent);
+}
+
+.ld-term-code-row.is-read .ld-term-row-title {
+  color: var(--tt-text-sec);
+  font-weight: 400;
+}
+
+.ld-term-topic-cmt-body {
+  padding-left: 6px;
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+
+.ld-term-topic-src-line {
+  opacity: 0.64;
+  font-size: 12px;
+}
+
+.ld-term-code-row:hover .ld-term-topic-src-line,
+.ld-term-code-row.is-selected .ld-term-topic-src-line {
+  opacity: 0.82;
+}
+
+.ld-term-row-time {
+  margin-left: auto;
+  color: var(--tt-text-dim);
+  font-size: 11px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ── Plain CLI List Fallback (when --embed=off) ────────────────────────── */
+.ld-term-row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 8px;
+  border-left: 2px solid transparent;
+  cursor: pointer;
+}
+
+.ld-term-row:hover { background: var(--tt-bg-raised); }
+.ld-term-row.is-selected {
+  background: var(--tt-bg-prompt);
+  border-left-color: var(--tt-accent);
+}
+.ld-term-row.is-read .ld-term-row-title {
+  color: var(--tt-text-sec);
+  font-weight: 400;
+}
+
+.ld-term-cursor {
+  color: var(--tt-accent);
+  font-weight: 700;
+  user-select: none;
+}
+
+.ld-term-row-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ld-term-row-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ld-term-row-title {
+  color: var(--tt-text);
+  font-weight: 600;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ld-term-row-title:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ld-term-tag {
+  color: var(--tt-syn-type);
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.ld-term-row-sub {
+  font-size: 11.5px;
+  color: var(--tt-text-dim);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ld-term-row-right {
+  font-size: 11.5px;
+  color: var(--tt-text-dim);
+  white-space: nowrap;
+}
+
+/* ── Code-Embedded Topic Reader ────────────────────────────────────────── */
+.ld-term-thread-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--tt-border);
+  font-size: 12px;
+}
+
+.ld-term-thread-left,
+.ld-term-thread-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ld-term-file-badge {
+  color: var(--tt-syn-fn);
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ld-term-code-op {
+  margin-bottom: 4px;
+}
+
+.ld-term-code-h1 {
+  margin: 0;
+  padding-left: 6px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--tt-text);
+  line-height: 1.5;
+}
+
+.ld-term-code-meta {
+  padding-left: 6px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  font-size: 12px;
+}
+
+.ld-term-code-post-body {
+  display: grid;
+  grid-template-columns: 36px 14px 20px minmax(0, 1fr);
+  align-items: stretch;
+}
+
+.ld-term-code-reply-body {
+  grid-template-columns: 36px 14px 32px minmax(0, 1fr);
+}
+
+.ld-term-cmt-rail {
+  padding-left: 8px;
+  color: var(--tt-syn-cmt);
+  border-right: 1px dashed var(--tt-border);
+  user-select: none;
+  font-size: 12px;
+}
+
+.ld-term-cmt-rail-indent {
+  padding-left: 20px;
+}
+
+.ld-term-post-col {
+  padding: 4px 8px 6px 12px;
+  min-width: 0;
+}
+
+.ld-term-code-turn {
+  margin-top: 2px;
+}
+
+.ld-term-code-turn[data-ld-is-op='1'],
+.ld-term-code-op[data-ld-is-op='1'] {
+  border-left: 0 !important;
+  box-shadow: none !important;
+}
+
+.ld-term-code-meta .ld-term-syn-cmt {
+  white-space: pre;
+}
+
+.ld-term-reply-head.is-op {
+  background: var(--tt-accent-soft);
+}
+
+.ld-term-diff-hunk {
+  margin: 8px 0 3px 36px;
+  padding: 3px 10px;
+  background: var(--tt-bg-raised);
+  border-left: 2px solid var(--tt-accent);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+}
+
+.ld-term-code-lens {
+  margin-top: 6px;
+  opacity: 0.56;
+  transition: opacity 0.14s;
+}
+
+.ld-term-code-op:hover .ld-term-code-lens,
+.ld-term-code-turn:hover .ld-term-code-lens {
+  opacity: 1;
+}
+
+/* ── Plain Transcript Fallback Styles ──────────────────────────────────── */
+.ld-term-user-prompt {
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  background: var(--tt-bg-prompt);
+  border-left: 3px solid var(--tt-accent);
+}
+
+.ld-term-user-h1 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--tt-text);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.ld-term-turn { margin-bottom: 14px; }
+
+.ld-term-turn-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  margin-bottom: 4px;
+}
+
+.ld-term-bullet { color: var(--tt-accent); font-weight: 700; }
+
+.ld-term-pill {
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--tt-accent-soft);
+  color: var(--tt-accent);
+}
+
+.ld-term-pill-user {
+  background: rgba(88, 166, 255, 0.14);
+  color: var(--tt-cyan);
+}
+
+.ld-term-turn-tool { color: var(--tt-text); font-weight: 600; }
+
+.ld-term-turn-meta {
+  color: var(--tt-text-dim);
+  font-size: 11.5px;
+  margin-left: auto;
+}
+
+.ld-term-turn-body {
+  display: flex;
+  gap: 8px;
+  padding-left: 6px;
+}
+
+.ld-term-tree {
+  color: var(--tt-border-strong);
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.ld-term-root[data-variant='codex'] .ld-term-turn-body {
+  padding-left: 12px;
+  border-left: 2px solid var(--tt-border);
+  margin-left: 4px;
+}
+
+/* ── Prose Formatting inside Code Comments ─────────────────────────────── */
+.ld-term-prose {
+  flex: 1;
+  min-width: 0;
+  color: var(--tt-text);
+  word-break: break-word;
+  font-size: 13px;
+  line-height: 1.62;
+}
+
+.ld-term-prose p { margin: 0 0 7px; }
+.ld-term-prose p:last-child { margin-bottom: 0; }
+
+.ld-term-prose a {
+  color: var(--tt-cyan);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ld-term-prose pre {
+  margin: 7px 0;
+  padding: 9px 12px;
+  background: var(--tt-bg-inset);
+  border: 1px solid var(--tt-border);
+  overflow-x: auto;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.ld-term-prose code {
+  font-family: inherit;
+  font-size: 12px;
+  background: var(--tt-bg-raised);
+  padding: 1px 4px;
+}
+
+.ld-term-prose pre code {
+  background: transparent;
+  padding: 0;
+}
+
+.ld-term-prose blockquote,
+.ld-term-prose aside.quote {
+  margin: 7px 0;
+  padding: 4px 10px;
+  border-left: 2px solid var(--tt-border-strong);
+  color: var(--tt-text-sec);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.ld-term-prose img.emoji {
+  width: 15px;
+  height: 15px;
+  vertical-align: -3px;
+}
+
+.ld-term-img-token {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 7px;
+  margin: 2px 4px 2px 0;
+  border: 1px dashed var(--tt-border-strong);
+  background: var(--tt-bg-inset);
+  color: var(--tt-cyan);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.ld-term-img-token:hover {
+  border-color: var(--tt-accent);
+  color: var(--tt-accent);
+}
+
+.ld-term-img-hidden {
+  display: none !important;
+}
+
+.ld-term-thinking {
+  margin: 4px 0 4px 48px;
+  font-size: 11.5px;
+  color: var(--tt-text-dim);
+  font-style: italic;
+}
+
+.ld-term-actions {
+  margin-top: 6px;
+  padding-left: 22px;
+  opacity: 0.72;
+  transition: opacity 0.12s;
+}
+
+.ld-term-turn:hover .ld-term-actions { opacity: 1; }

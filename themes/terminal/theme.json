@@ -39,13 +39,13 @@
         "default": "claude",
         "options": [
           { "value": "claude", "label": "Claude Code CLI (暖黑 / 陶土橙)" },
-          { "value": "codex", "label": "OpenAI Codex CLI (深石板 / 翡翠绿)" },
-          { "value": "nvim", "label": "Neovim 代码缓冲 (Tokyo Night)" }
+          { "value": "codex", "label": "OpenAI Codex CLI (极简纯黑 / 单色终端)" },
+          { "value": "nvim", "label": "Neovim IDE (Tokyo Night + 目录树/代码嵌入)" }
         ]
       },
       {
         "key": "codeLang",
-        "label": "嵌入代码语法语言",
+        "label": "嵌入代码语法语言 (Neovim / 代码嵌入模式)",
         "kind": "select",
         "default": "ts",
         "options": [
@@ -56,16 +56,16 @@
         ]
       },
       {
-        "key": "codeEmbed",
-        "label": "代码中嵌入帖子（行号 / 导入 / 注释伪装）",
+        "key": "cliCodeEmbed",
+        "label": "在 Claude / Codex 中启用代码注释伪装（Neovim 默认开启）",
         "kind": "boolean",
-        "default": true
+        "default": false
       },
       {
-        "key": "showWorkspaceTree",
-        "label": "显示左侧工程目录树（Explorer）",
+        "key": "cliShowTree",
+        "label": "在 Claude / Codex 中显示左侧目录树（Neovim 默认开启）",
         "kind": "boolean",
-        "default": true
+        "default": false
       },
       {
         "key": "showThinkingBlocks",

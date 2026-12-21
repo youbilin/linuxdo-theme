@@ -64,6 +64,7 @@ export interface TerminalAppProps {
 export function App({ onDisableOverride }: TerminalAppProps = {}) {
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const promptRef = useRef<HTMLTextAreaElement>(null);
   const [promptText, setPromptText] = useState('');
   const [replying, setReplying] = useState(false);
   const [catOverlayOpen, setCatOverlayOpen] = useState(false);
@@ -124,13 +125,30 @@ export function App({ onDisableOverride }: TerminalAppProps = {}) {
 
   const variant = parseVariant(getThemePref<string>('variant', 'claude'));
   const lang = parseLang(getThemePref<string>('codeLang', 'ts'));
-  const codeEmbed = getThemePref<boolean>('codeEmbed', true);
-  const showTree = getThemePref<boolean>('showWorkspaceTree', true);
+  const cliCodeEmbed = getThemePref<boolean>('cliCodeEmbed', false);
+  const cliShowTree = getThemePref<boolean>('cliShowTree', false);
+  const [nvimCodeEmbed, setNvimCodeEmbed] = useState(true);
+  const [nvimShowTree, setNvimShowTree] = useState(true);
   const showThinking = getThemePref<boolean>('showThinkingBlocks', true);
   const expandImagesDefault = getThemePref<boolean>('termExpandImages', false);
   const isClaude = variant === 'claude';
   const isCodex = variant === 'codex';
   const isNvim = variant === 'nvim';
+  const codeEmbed = isNvim ? nvimCodeEmbed : cliCodeEmbed;
+  const showTree = isNvim ? nvimShowTree : cliShowTree;
+
+  const toggleCodeEmbed = () => {
+    const next = !codeEmbed;
+    if (isNvim) setNvimCodeEmbed(next);
+    else setThemePref('cliCodeEmbed', next);
+    pushToast(next ? 'code-embed -> on' : 'code-embed -> off');
+  };
+
+  const toggleShowTree = () => {
+    const next = !showTree;
+    if (isNvim) setNvimShowTree(next);
+    else setThemePref('cliShowTree', next);
+  };
 
   const activeCat = feed.state.activeCategoryId ? categoryMap.get(feed.state.activeCategoryId) || null : null;
   const activeFilePath = activeTopic
@@ -213,7 +231,7 @@ export function App({ onDisableOverride }: TerminalAppProps = {}) {
       }
       if (e.key === 'b' && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
-        setThemePref('showWorkspaceTree', !showTree);
+        toggleShowTree();
         return;
       }
       if (e.key === 'l' && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -223,8 +241,7 @@ export function App({ onDisableOverride }: TerminalAppProps = {}) {
       }
       if (e.key === 'x' && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
-        setThemePref('codeEmbed', !codeEmbed);
-        pushToast(!codeEmbed ? 'code-embed -> on' : 'code-embed -> off');
+        toggleCodeEmbed();
         return;
       }
       if (e.key === '1' && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -266,6 +283,7 @@ export function App({ onDisableOverride }: TerminalAppProps = {}) {
     closeTopic,
     codeEmbed,
     helpOpen,
+    isNvim,
     lang,
     openTopic,
     pushToast,
@@ -301,11 +319,11 @@ export function App({ onDisableOverride }: TerminalAppProps = {}) {
         pushToast(`buffer syntax -> ${langFiletype(token)}`);
         return true;
       case 'tree':
-        setThemePref('showWorkspaceTree', !showTree);
+        toggleShowTree();
         return true;
       case 'code':
       case 'embed':
-        setThemePref('codeEmbed', !codeEmbed);
+        toggleCodeEmbed();
         return true;
       case 'search':
       case 'find':
@@ -429,34 +447,55 @@ export function App({ onDisableOverride }: TerminalAppProps = {}) {
           </button>
         </div>
 
-        <span class="ld-term-crumb" title={activeFilePath}>
-          ~/workspace/core-runtime/{activeFilePath}
+        <span class="ld-term-crumb" title={isNvim ? activeFilePath : '~/workspace/core-runtime'}>
+          {isNvim ? `~/workspace/core-runtime/${activeFilePath}` : '~/workspace/core-runtime'}
         </span>
 
         <div class="ld-term-win-right">
+          {(isNvim || showTree || codeEmbed) && (
+            <>
+              <button
+                type="button"
+                class={`ld-term-cmd-btn${showTree ? ' is-active' : ''}`}
+                title="Toggle Workspace Explorer (key: b)"
+                onClick={toggleShowTree}
+              >
+                /tree
+              </button>
+              <button
+                type="button"
+                class="ld-term-cmd-btn is-active"
+                title="Switch Embedded Code Language: TS / Rust / Python / Go (key: l)"
+                onClick={cycleLang}
+              >
+                .{lang}
+              </button>
+              <button
+                type="button"
+                class={`ld-term-cmd-btn${codeEmbed ? ' is-active' : ''}`}
+                title="Toggle Code-Embedded Post Disguise (key: x)"
+                onClick={toggleCodeEmbed}
+              >
+                /code
+              </button>
+            </>
+          )}
           <button
             type="button"
-            class={`ld-term-cmd-btn${showTree ? ' is-active' : ''}`}
-            title="Toggle Workspace Explorer (key: b)"
-            onClick={() => setThemePref('showWorkspaceTree', !showTree)}
+            class="ld-term-cmd-btn"
+            data-ld-part="spotlight-trigger"
+            title="Search topics (/)"
+            onClick={() => setSearchOpen(true)}
           >
-            /tree
+            /rg
           </button>
           <button
             type="button"
-            class="ld-term-cmd-btn is-active"
-            title="Switch Embedded Code Language: TS / Rust / Python / Go (key: l)"
-            onClick={cycleLang}
+            class="ld-term-cmd-btn"
+            title="New buffer topic (key: n)"
+            onClick={() => (user ? setComposerOpen(true) : pushToast('login required before /new', 'warning'))}
           >
-            .{lang}
-          </button>
-          <button
-            type="button"
-            class={`ld-term-cmd-btn${codeEmbed ? ' is-active' : ''}`}
-            title="Toggle Code-Embedded Post Disguise (key: x)"
-            onClick={() => setThemePref('codeEmbed', !codeEmbed)}
-          >
-            /code
+            /new
           </button>
           <button
             type="button"
@@ -466,41 +505,6 @@ export function App({ onDisableOverride }: TerminalAppProps = {}) {
             onClick={() => autoReader.setPanelOpen((v) => !v)}
           >
             /watch
-          </button>
-          <button
-            type="button"
-            class="ld-term-cmd-btn"
-            title="New buffer topic (key: n)"
-            onClick={() => (user ? setComposerOpen(true) : pushToast('login required before :new', 'warning'))}
-          >
-            /new
-          </button>
-          <button
-            type="button"
-            class="ld-term-cmd-btn"
-            data-ld-part="spotlight-trigger"
-            onClick={() => setSearchOpen(true)}
-          >
-            /rg
-          </button>
-          <button type="button" class="ld-term-cmd-btn" onClick={() => setCatOverlayOpen(true)}>
-            /mods
-          </button>
-          <button
-            type="button"
-            class={`ld-term-cmd-btn${focusReader ? ' is-active' : ''}`}
-            title="Toggle Reader Mode (Ctrl+Alt+R)"
-            aria-pressed={focusReader}
-            onClick={toggleFocusReader}
-          >
-            /zen
-          </button>
-          <button
-            type="button"
-            class="ld-term-cmd-btn"
-            onClick={() => (activeTopic ? reader.reload() : feed.reload())}
-          >
-            /sync
           </button>
           <button
             type="button"
@@ -583,12 +587,15 @@ export function App({ onDisableOverride }: TerminalAppProps = {}) {
                 revealedBanIds={revealedBanIds}
                 onClose={closeTopic}
                 onUpdateSettings={updateSettings}
-                onToggleCodeEmbed={() => setThemePref('codeEmbed', !codeEmbed)}
+                onToggleCodeEmbed={toggleCodeEmbed}
                 onExpandGap={(g, edge) => void expandGap(g, edge)}
                 onJumpFirst={() => void reader.jumpToFloor(1)}
                 onLoadMore={() => void reader.loadMore({ manual: true })}
                 onPatchPost={reader.patchPost}
-                onReplyTo={(uname) => setPromptText((prev) => `${prev}@${uname} `)}
+                onReplyTo={(uname) => {
+                  setPromptText((prev) => `${prev}@${uname} `);
+                  window.requestAnimationFrame(() => promptRef.current?.focus());
+                }}
                 onExpandSpam={(pid) => setExpandedSpamIds((prev) => new Set([...prev, pid]))}
                 onRevealBan={(pid) => setRevealedBanIds((prev) => new Set([...prev, pid]))}
                 onToast={pushToast}
@@ -604,6 +611,7 @@ export function App({ onDisableOverride }: TerminalAppProps = {}) {
           <div class="ld-term-prompt-box" data-ld-part="reply-dock">
             <span class="ld-term-prompt-glyph">{promptGlyph}</span>
             <textarea
+              ref={promptRef}
               class="ld-term-input"
               rows={1}
               placeholder={
@@ -611,9 +619,13 @@ export function App({ onDisableOverride }: TerminalAppProps = {}) {
                   ? isNvim
                     ? 'Append review comment or :back / :op / :sync… (Ctrl+Enter)'
                     : isClaude
-                      ? `Reply to #${activeTopic.id} or /back /op /ts /rs /py /go… (Ctrl+Enter)`
-                      : `Ask Codex to patch #${activeTopic.id} or /back /op… (Ctrl+Enter)`
-                  : 'Run /search, /ts /rs /py /go, /tree, /claude /codex /nvim, /help…'
+                      ? `Reply to #${activeTopic.id} or /back /op /new…`
+                      : `Follow up on #${activeTopic.id} or /back /op…`
+                  : isNvim
+                    ? 'Run /search, /ts /rs /py /go, /tree, /claude /codex /nvim, /help…'
+                    : isClaude
+                      ? 'Try "/search <keyword>" or /new /codex /nvim…'
+                      : 'Summarize recent commits or /search /new…'
               }
               value={promptText}
               onInput={(e) => setPromptText((e.target as HTMLTextAreaElement).value)}
@@ -629,14 +641,16 @@ export function App({ onDisableOverride }: TerminalAppProps = {}) {
                 }
               }}
             />
-            <button
-              type="button"
-              class="ld-term-send-btn"
-              disabled={replying || !promptText.trim()}
-              onClick={() => void submitPrompt()}
-            >
-              {replying ? 'exec…' : activeTopic ? 'send ↵' : 'run ↵'}
-            </button>
+            {(isNvim || promptText.trim().length > 0) && (
+              <button
+                type="button"
+                class={`ld-term-send-btn${isNvim ? '' : ' is-quiet'}`}
+                disabled={replying || !promptText.trim()}
+                onClick={() => void submitPrompt()}
+              >
+                {replying ? '…' : isNvim ? (activeTopic ? 'send ↵' : 'run ↵') : '↵'}
+              </button>
+            )}
           </div>
 
           <div class="ld-term-statusbar">
@@ -649,21 +663,28 @@ export function App({ onDisableOverride }: TerminalAppProps = {}) {
                 </>
               ) : isClaude ? (
                 <>
-                  <span class="ld-term-status-accent">⏵⏵ bypass permissions on</span> ·{' '}
-                  <span>{activeFilePath}</span>
+                  <span class="ld-term-claude-perm">⏵⏵ bypass permissions on</span>
+                  <span class="ld-term-status-dim">(shift+tab to cycle)</span>
                 </>
               ) : (
                 <>
-                  <span class="ld-term-status-green">codex</span> · gpt-5.3-codex · full-auto ·{' '}
-                  <span>{activeFilePath}</span>
+                  <span>gpt-5.4-codex high</span>
+                  <span class="ld-term-status-dim">· 96% left · ~/workspace/core-runtime</span>
                 </>
               )}
             </span>
             <span class="ld-term-status-right">
-              <span>{langFiletype(lang)}</span> ·{' '}
-              <span>{codeEmbed ? 'embed:on' : 'embed:off'}</span> ·{' '}
-              <span>{isClaude ? '38k/200k (19%)' : isCodex ? '94% ctx' : 'utf-8[unix]'}</span> ·{' '}
-              <span>{clock}</span>
+              {isNvim ? (
+                <>
+                  <span>{langFiletype(lang)}</span> ·{' '}
+                  <span>{codeEmbed ? 'embed:on' : 'embed:off'}</span> · <span>utf-8[unix]</span> ·{' '}
+                  <span>{clock}</span>
+                </>
+              ) : isClaude ? (
+                <span>Opus 4.6 · 19% context · ? for shortcuts</span>
+              ) : (
+                <span>? for shortcuts</span>
+              )}
             </span>
           </div>
         </div>

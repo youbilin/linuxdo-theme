@@ -272,22 +272,23 @@
   flex-shrink: 0;
 }
 
-/* ── Plain CLI List Fallback (when --embed=off) ────────────────────────── */
+/* ── Plain CLI List (default for Claude & Codex) ───────────────────────── */
 .ld-term-row {
   display: grid;
   grid-template-columns: 18px minmax(0, 1fr) auto;
   align-items: baseline;
   gap: 8px;
   padding: 6px 8px;
-  border-left: 2px solid transparent;
+  border-radius: 4px;
   cursor: pointer;
+  transition: background 0.08s;
 }
 
-.ld-term-row:hover { background: var(--tt-bg-raised); }
+.ld-term-row:hover,
 .ld-term-row.is-selected {
-  background: var(--tt-bg-prompt);
-  border-left-color: var(--tt-accent);
+  background: var(--tt-bg-raised);
 }
+
 .ld-term-row.is-read .ld-term-row-title {
   color: var(--tt-text-sec);
   font-weight: 400;
@@ -328,9 +329,14 @@
 }
 
 .ld-term-tag {
+  color: var(--tt-text-dim);
+  font-size: 11.5px;
+  flex-shrink: 0;
+}
+
+.ld-term-code-row .ld-term-tag {
   color: var(--tt-syn-type);
   font-size: 11px;
-  flex-shrink: 0;
 }
 
 .ld-term-row-sub {
@@ -465,22 +471,43 @@
   opacity: 1;
 }
 
-/* ── Plain Transcript Fallback Styles ──────────────────────────────────── */
+/* ── Authentic CLI User & Assistant Turns ──────────────────────────────── */
 .ld-term-user-prompt {
-  margin-bottom: 16px;
-  padding: 10px 14px;
+  margin-bottom: 14px;
+  padding: 8px 12px;
   background: var(--tt-bg-prompt);
-  border-left: 3px solid var(--tt-accent);
+  border-radius: 4px;
 }
 
-.ld-term-user-h1 {
-  margin: 0 0 8px;
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--tt-text);
+.ld-term-user-followup {
+  margin: 12px 0 14px;
+}
+
+.ld-term-user-top {
   display: flex;
   align-items: baseline;
   gap: 8px;
+  margin-bottom: 6px;
+}
+
+.ld-term-user-glyph {
+  color: var(--tt-text-sec);
+  font-weight: 700;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.ld-term-user-h1 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--tt-text);
+  line-height: 1.45;
+  min-width: 0;
+}
+
+.ld-term-user-body {
+  padding-left: 18px;
 }
 
 .ld-term-turn { margin-bottom: 14px; }
@@ -493,7 +520,7 @@
   margin-bottom: 4px;
 }
 
-.ld-term-bullet { color: var(--tt-accent); font-weight: 700; }
+.ld-term-bullet { color: var(--tt-text); font-weight: 700; }
 
 .ld-term-pill {
   padding: 0 6px;
@@ -511,15 +538,19 @@
 .ld-term-turn-tool { color: var(--tt-text); font-weight: 600; }
 
 .ld-term-turn-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: var(--tt-text-dim);
   font-size: 11.5px;
   margin-left: auto;
+  flex-shrink: 0;
 }
 
 .ld-term-turn-body {
   display: flex;
   gap: 8px;
-  padding-left: 6px;
+  padding-left: 18px;
 }
 
 .ld-term-tree {
@@ -528,10 +559,21 @@
   flex-shrink: 0;
 }
 
-.ld-term-root[data-variant='codex'] .ld-term-turn-body {
+.ld-term-codex-trace {
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--tt-text-dim);
+}
+
+.ld-term-trace-verb {
+  color: var(--tt-text-sec);
+  font-weight: 600;
+}
+
+.ld-term-trace-sub {
   padding-left: 12px;
-  border-left: 2px solid var(--tt-border);
-  margin-left: 4px;
+  display: flex;
+  gap: 6px;
 }
 
 /* ── Prose Formatting inside Code Comments ─────────────────────────────── */
@@ -544,8 +586,16 @@
   line-height: 1.62;
 }
 
-.ld-term-prose p { margin: 0 0 7px; }
+.ld-term-prose p { margin: 0 0 5px; }
 .ld-term-prose p:last-child { margin-bottom: 0; }
+
+.ld-term-prose svg {
+  display: block;
+  max-width: 100%;
+  max-height: 155px;
+  width: auto;
+  height: auto;
+}
 
 .ld-term-prose a {
   color: var(--tt-cyan);
@@ -554,13 +604,13 @@
 }
 
 .ld-term-prose pre {
-  margin: 7px 0;
-  padding: 9px 12px;
+  margin: 6px 0;
+  padding: 7px 10px;
   background: var(--tt-bg-inset);
   border: 1px solid var(--tt-border);
   overflow-x: auto;
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 1.44;
 }
 
 .ld-term-prose code {
@@ -614,17 +664,20 @@
 }
 
 .ld-term-thinking {
-  margin: 4px 0 4px 48px;
+  margin: 2px 0 6px 0;
   font-size: 11.5px;
   color: var(--tt-text-dim);
   font-style: italic;
 }
 
 .ld-term-actions {
-  margin-top: 6px;
-  padding-left: 22px;
-  opacity: 0.72;
-  transition: opacity 0.12s;
+  margin-top: 4px;
+  padding-left: 0;
+  opacity: 0.22;
+  transition: opacity 0.14s;
 }
 
-.ld-term-turn:hover .ld-term-actions { opacity: 1; }
+.ld-term-turn:hover .ld-term-actions,
+.ld-term-turn:focus-within .ld-term-actions,
+.ld-term-user-prompt:hover .ld-term-actions,
+.ld-term-user-prompt:focus-within .ld-term-actions { opacity: 1; }

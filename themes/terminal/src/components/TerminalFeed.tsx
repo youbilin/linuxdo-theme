@@ -95,21 +95,23 @@ export function TerminalFeed({
 
   return (
     <>
-      {/* ── Authentic Shell Invocation Line ───────────────────────────── */}
-      <div class="ld-term-shell-cmd" aria-hidden="true">
-        <span class="ld-term-shell-host">{user?.username || 'dev'}@mbp</span>
-        <span class="ld-term-shell-sep">:</span>
-        <span class="ld-term-shell-dir">~/workspace/core-runtime</span>
-        <span class="ld-term-shell-git"> (main*)</span>
-        <span class="ld-term-shell-sep"> $ </span>
-        <span class="ld-term-shell-bin">
-          {isClaude
-            ? `claude --resume ${activeCat ? activeCat.slug : feedKind}`
-            : isCodex
-              ? `codex --full-auto --inspect ${filePath}`
-              : `nvim -R ${filePath}`}
-        </span>
-      </div>
+      {/* ── Authentic Shell Invocation Line (Neovim / Code-Embed only) ─── */}
+      {(isNvim || codeEmbed) && (
+        <div class="ld-term-shell-cmd" aria-hidden="true">
+          <span class="ld-term-shell-host">{user?.username || 'dev'}@mbp</span>
+          <span class="ld-term-shell-sep">:</span>
+          <span class="ld-term-shell-dir">~/workspace/core-runtime</span>
+          <span class="ld-term-shell-git"> (main*)</span>
+          <span class="ld-term-shell-sep"> $ </span>
+          <span class="ld-term-shell-bin">
+            {isClaude
+              ? `claude --resume ${activeCat ? activeCat.slug : feedKind}`
+              : isCodex
+                ? `codex --full-auto --inspect ${filePath}`
+                : `nvim -R ${filePath}`}
+          </span>
+        </div>
+      )}
 
       {/* ── Authentic CLI / Buffer Header Box (.ld-term-splash) ───────── */}
       {isClaude && (
@@ -125,47 +127,56 @@ export function TerminalFeed({
               <div class="ld-term-meta-line">~/workspace/core-runtime</div>
             </div>
             <div class="ld-term-splash-right">
-              <div class="ld-term-tip-head">Workspace buffer</div>
+              <div class="ld-term-tip-head">Tips for getting started</div>
               <div class="ld-term-tip-row">
-                <code>{filePath}</code> ({langFiletype(lang)})
-              </div>
-              <div class="ld-term-tip-row">
-                <code>j</code>/<code>k</code> move · <code>Enter</code> inspect · <code>1</code>/
-                <code>2</code>/<code>3</code> switch CLI · <code>l</code> lang
-              </div>
-              <div class="ld-term-tip-head" style={{ marginTop: '2px' }}>
-                Loaded symbols
+                Run <code>/new</code> to create a thread, <code>/search</code> to grep topics
               </div>
               <div class="ld-term-tip-row">
-                {visibleTopics.length} entries · scope: {activeCat ? activeCat.name : feedKind} ·{' '}
-                {codeEmbed ? 'code-embed' : 'plain'}
+                Press <code>j</code>/<code>k</code> + <code>Enter</code> to open, <code>1</code>/
+                <code>2</code>/<code>3</code> to switch CLI
               </div>
+              <div class="ld-term-splash-divider" aria-hidden="true" />
+              <div class="ld-term-tip-head">Recent activity</div>
+              <div class="ld-term-tip-row">
+                {visibleTopics.length} sessions · scope: {activeCat ? activeCat.name : feedKind}
+              </div>
+              {visibleTopics.slice(0, 2).map((t) => (
+                <div key={t.id} class="ld-term-tip-row ld-term-tip-recent">
+                  <span>{formatRelativeTime(t.bumped_at || t.last_posted_at)}</span>
+                  <span class="ld-term-tip-recent-title">{t.title}</span>
+                </div>
+              ))}
             </div>
           </div>
         </section>
       )}
 
       {isCodex && (
-        <section class="ld-term-splash ld-term-codex-box" aria-label="OpenAI Codex CLI Banner">
-          <div class="ld-term-codex-head">
-            <span>&gt;_ OpenAI Codex (v0.28.0)</span>
-            <span class="ld-term-status-green">● sandbox: workspace-write</span>
+        <>
+          <section class="ld-term-splash ld-term-codex-box" aria-label="OpenAI Codex CLI Banner">
+            <div class="ld-term-codex-head">
+              <span class="ld-term-codex-brand">&gt;_</span>
+              <strong>OpenAI Codex</strong>
+              <span class="ld-term-codex-ver">(v0.114.0)</span>
+            </div>
+            <div class="ld-term-codex-rows">
+              <div class="ld-term-codex-row">
+                <span class="ld-term-codex-k">model:</span>
+                <span>
+                  gpt-5.4-codex high <span class="ld-term-codex-hint"> /model to change</span>
+                </span>
+              </div>
+              <div class="ld-term-codex-row">
+                <span class="ld-term-codex-k">directory:</span>
+                <span>~/workspace/core-runtime</span>
+              </div>
+            </div>
+          </section>
+          <div class="ld-term-codex-tip">
+            Tip: Use <code>/new</code> to start a thread, <code>/search</code> to filter, or{' '}
+            <code>1</code>/<code>2</code>/<code>3</code> to switch CLI.
           </div>
-          <div class="ld-term-codex-kv">
-            <span>
-              model: <strong>gpt-5.3-codex</strong>
-            </span>
-            <span>
-              approval: <strong>full-auto</strong>
-            </span>
-            <span>
-              buffer: <strong>{filePath}</strong>
-            </span>
-            <span>
-              symbols: <strong>{visibleTopics.length}</strong>
-            </span>
-          </div>
-        </section>
+        </>
       )}
 
       {isNvim && (
@@ -183,7 +194,7 @@ export function TerminalFeed({
       {/* ── Interactive CLI Feed Selector ─────────────────────────────── */}
       <div class="ld-term-feedbar">
         <span class="ld-term-feed-prompt">
-          {isClaude ? '❯ /scope' : isCodex ? '› rg --scope' : ':e --scope'}
+          {codeEmbed ? (isNvim ? ':e --scope' : `${promptGlyph} /scope`) : isClaude ? 'Resume Session' : '› Threads'}
         </span>
         {FEED_MODES.map((m) => (
           <button
@@ -194,7 +205,7 @@ export function TerminalFeed({
             }`}
             onClick={() => onNavigateFeed(m.kind, null)}
           >
-            --{m.label}
+            {codeEmbed ? `--${m.label}` : m.label}
           </button>
         ))}
         {categoryContext.parentCategory && (
@@ -222,14 +233,16 @@ export function TerminalFeed({
                     class={`ld-term-feed-btn${activeCategoryId === sub.id ? ' is-active' : ''}`}
                     onClick={() => onNavigateFeed('category', sub.id)}
                   >
-                    --{formatSubcategoryLabel(sub, categoryContext.parentCategory)}
+                    {codeEmbed ? `--${formatSubcategoryLabel(sub, categoryContext.parentCategory)}` : formatSubcategoryLabel(sub, categoryContext.parentCategory)}
                   </button>
                 ))}
               </>
             )}
           </>
         )}
-        <span class="ld-term-feed-hint">j/k · Enter · b tree · l lang · ?</span>
+        <span class="ld-term-feed-hint">
+          {codeEmbed ? 'j/k · Enter · b tree · l lang · ?' : isClaude ? 'j/k · Enter · c modules · ?' : 'j/k · Enter · ?'}
+        </span>
       </div>
 
       {loading && visibleTopics.length === 0 && (
@@ -361,6 +374,8 @@ export function TerminalFeed({
             const cat = topic.category_id ? categoryMap.get(topic.category_id) : undefined;
             const isSelected = idx === selectedIndex;
             const isRead = readTopicIds.has(topic.id);
+            const relTime = formatRelativeTime(topic.bumped_at || topic.last_posted_at);
+            const turns = Math.max(0, topic.posts_count - 1);
             const watchHit =
               settings.watchHighlightEnabled &&
               matchesWatchKeywords(topic.title, settings.watchKeywords);
@@ -405,17 +420,17 @@ export function TerminalFeed({
                       {topic.pinned ? '[pinned] ' : ''}
                       {topic.title}
                     </a>
-                    {cat && <span class="ld-term-tag">[{cat.name}]</span>}
+                    {cat && <span class="ld-term-tag">· {cat.name}</span>}
                   </div>
                   <div class="ld-term-row-sub">
-                    <span>#{topic.id}</span>
-                    <span>@{topic.author?.username || 'anon'}</span>
-                    <span>{Math.max(0, topic.posts_count - 1)} turns</span>
-                    <span>{topic.views} reads</span>
+                    <span>{relTime}</span>
+                    <span>· {turns} messages</span>
+                    <span>· @{topic.author?.username || 'anon'}</span>
+                    <span>· #{topic.id}</span>
                   </div>
                 </div>
                 <div class="ld-term-row-right">
-                  <span>{formatRelativeTime(topic.bumped_at || topic.last_posted_at)}</span>
+                  <span>{topic.views} views</span>
                 </div>
               </div>
             );
@@ -432,7 +447,11 @@ export function TerminalFeed({
             disabled={loadingMore}
             onClick={onLoadMore}
           >
-            {loadingMore ? '✻ reading next chunk…' : `${promptGlyph} load more symbols`}
+            {loadingMore
+              ? '✻ loading older sessions…'
+              : codeEmbed
+                ? `${promptGlyph} load more symbols`
+                : `${promptGlyph} load older sessions`}
           </button>
         </div>
       )}

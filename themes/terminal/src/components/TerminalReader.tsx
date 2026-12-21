@@ -113,22 +113,32 @@ export function TerminalReader({
             style={{ borderColor: 'var(--tt-border)' }}
             onClick={onClose}
           >
-            ← Esc · back
+            ← Esc
           </button>
-          <span class="ld-term-file-badge">{filePath}</span>
+          <span class="ld-term-file-badge">
+            {codeEmbed || isNvim
+              ? filePath
+              : isClaude
+                ? `Resume #${topicId} · ${detail?.posts_count || posts.length} messages`
+                : `session #${topicId} · ${detail?.posts_count || posts.length} turns`}
+          </span>
         </div>
         <div class="ld-term-thread-right">
-          <span class="ld-term-meta-line">
-            #{topicId} · {detail?.posts_count || posts.length} turns · {detail?.views || 0} reads
-          </span>
-          <button
-            type="button"
-            class={`ld-term-cmd-btn${codeEmbed ? ' is-active' : ''}`}
-            title="Toggle Code-Embedded Disguise (key: x)"
-            onClick={onToggleCodeEmbed}
-          >
-            {codeEmbed ? '--embed=code' : '--embed=off'}
-          </button>
+          {(codeEmbed || isNvim) && (
+            <>
+              <span class="ld-term-meta-line">
+                #{topicId} · {detail?.posts_count || posts.length} turns · {detail?.views || 0} reads
+              </span>
+              <button
+                type="button"
+                class={`ld-term-cmd-btn${codeEmbed ? ' is-active' : ''}`}
+                title="Toggle Code-Embedded Disguise (key: x)"
+                onClick={onToggleCodeEmbed}
+              >
+                {codeEmbed ? '--embed=code' : '--embed=off'}
+              </button>
+            </>
+          )}
           <button
             type="button"
             class={`ld-term-cmd-btn${settings.onlyOP ? ' is-active' : ''}`}
@@ -283,44 +293,49 @@ export function TerminalReader({
                   data-post-username={post.username}
                   data-ld-is-op="1"
                 >
-                  <h1 class="ld-term-user-h1" data-ld-part="article-title">
-                    <span class="ld-term-bullet">{promptGlyph}</span>
-                    <span>{detail?.title || 'Loading session…'}</span>
-                  </h1>
-                  <div class="ld-term-turn-head" style={{ marginBottom: '8px' }}>
-                    {isCodex && <span class="ld-term-pill ld-term-pill-user">user</span>}
-                    <UserCardPopover
-                      username={post.username}
-                      displayName={post.name || post.username}
-                      avatarTemplate={post.avatar_template}
-                      settings={settings}
-                      onUpdateSettings={onUpdateSettings}
-                    />
-                    <span class="ld-term-turn-meta">
-                      #1 · {formatRelativeTime(post.created_at)}
+                  <div class="ld-term-user-top">
+                    <span class="ld-term-user-glyph" aria-hidden="true">
+                      {promptGlyph}
                     </span>
-                    <PostReadDot read={post.read} loggedIn={Boolean(user)} />
-                  </div>
-                  <div
-                    class="ld-term-prose cooked"
-                    data-ld-part="prose"
-                    dangerouslySetInnerHTML={{ __html: post.cooked }}
-                  />
-                  {post.polls && post.polls.length > 0 && (
-                    <div style={{ marginTop: '8px' }}>
-                      {post.polls.map((poll) => (
-                        <PollCard key={poll.name} postId={post.id} poll={poll} onToast={onToast} />
-                      ))}
+                    <h1 class="ld-term-user-h1" data-ld-part="article-title">
+                      {detail?.title || 'Loading session…'}
+                    </h1>
+                    <div class="ld-term-turn-meta">
+                      <UserCardPopover
+                        username={post.username}
+                        displayName={post.name || post.username}
+                        avatarTemplate={post.avatar_template}
+                        settings={settings}
+                        onUpdateSettings={onUpdateSettings}
+                      />
+                      <span>
+                        #1 · {formatRelativeTime(post.created_at)}
+                      </span>
+                      <PostReadDot read={post.read} loggedIn={Boolean(user)} />
                     </div>
-                  )}
-                  <div style={{ marginTop: '8px' }}>
-                    <PostActionBar
-                      post={post}
-                      capabilities={capabilities}
-                      onPatch={onPatchPost}
-                      onReply={() => onReplyTo(post.username)}
-                      onToast={onToast}
+                  </div>
+                  <div class="ld-term-user-body">
+                    <div
+                      class="ld-term-prose cooked"
+                      data-ld-part="prose"
+                      dangerouslySetInnerHTML={{ __html: post.cooked }}
                     />
+                    {post.polls && post.polls.length > 0 && (
+                      <div style={{ marginTop: '8px' }}>
+                        {post.polls.map((poll) => (
+                          <PollCard key={poll.name} postId={post.id} poll={poll} onToast={onToast} />
+                        ))}
+                      </div>
+                    )}
+                    <div class="ld-term-actions">
+                      <PostActionBar
+                        post={post}
+                        capabilities={capabilities}
+                        onPatch={onPatchPost}
+                        onReply={() => onReplyTo(post.username)}
+                        onToast={onToast}
+                      />
+                    </div>
                   </div>
                 </div>
               )}
@@ -461,63 +476,105 @@ export function TerminalReader({
 
                 <CodeBlockLines lines={afterLines} />
               </article>
+            ) : isOp ? (
+              <article
+                class="ld-term-user-prompt ld-term-user-followup"
+                data-ld-part="post-block"
+                data-post-number={post.post_number}
+                data-post-username={post.username}
+                data-ld-is-op="1"
+              >
+                <div class="ld-term-user-top">
+                  <span class="ld-term-user-glyph" aria-hidden="true">
+                    {promptGlyph}
+                  </span>
+                  <UserCardPopover
+                    username={post.username}
+                    displayName={post.name || post.username}
+                    avatarTemplate={post.avatar_template}
+                    settings={settings}
+                    onUpdateSettings={onUpdateSettings}
+                  />
+                  <div class="ld-term-turn-meta">
+                    <span>
+                      #{post.post_number} · {formatRelativeTime(post.created_at)}
+                    </span>
+                    <PostReadDot read={post.read} loggedIn={Boolean(user)} />
+                  </div>
+                </div>
+                <div class="ld-term-user-body">
+                  <div
+                    class="ld-term-prose cooked"
+                    data-ld-part="prose"
+                    dangerouslySetInnerHTML={{ __html: post.cooked }}
+                  />
+                  {post.polls && post.polls.length > 0 && (
+                    <div style={{ marginTop: '6px' }}>
+                      {post.polls.map((poll) => (
+                        <PollCard
+                          key={poll.name}
+                          postId={post.id}
+                          poll={poll}
+                          onToast={onToast}
+                        />
+                      ))}
+                    </div>
+                  )}
+                  <div class="ld-term-actions">
+                    <PostActionBar
+                      post={post}
+                      capabilities={capabilities}
+                      onPatch={onPatchPost}
+                      onReply={() => onReplyTo(post.username)}
+                      onToast={onToast}
+                    />
+                  </div>
+                </div>
+              </article>
             ) : (
               <article
                 class="ld-term-turn"
                 data-ld-part="post-block"
                 data-post-number={post.post_number}
                 data-post-username={post.username}
-                data-ld-is-op={isOp ? '1' : undefined}
               >
-                {showThinking && post.post_number % 4 === 0 && (
-                  <div class="ld-term-thinking">
-                    {isClaude
-                      ? `✻ Thought for ${(post.post_number % 5) + 1}s`
-                      : `• reasoning (${(post.post_number % 5) + 1}s)`}
-                  </div>
+                {showThinking && (post.post_number === 2 || post.post_number % 4 === 0) && (
+                  isClaude ? (
+                    <div class="ld-term-thinking">
+                      ✻ Brewed for {(post.post_number % 4) + 2}s
+                    </div>
+                  ) : isCodex ? (
+                    <div class="ld-term-codex-trace" aria-hidden="true">
+                      <div>
+                        <span class="ld-term-bullet">•</span>{' '}
+                        <span class="ld-term-trace-verb">Explored</span>
+                      </div>
+                      <div class="ld-term-trace-sub">
+                        <span class="ld-term-tree">└</span> Read thread/#{topicId} (@{post.username})
+                      </div>
+                    </div>
+                  ) : null
                 )}
                 <div class="ld-term-turn-head">
-                  {isClaude ? (
-                    <>
-                      <span class="ld-term-bullet">●</span>
-                      <span class="ld-term-turn-tool">
-                        {isOp ? 'Update' : 'Read'}(
-                        <UserCardPopover
-                          username={post.username}
-                          displayName={post.name || post.username}
-                          avatarTemplate={post.avatar_template}
-                          settings={settings}
-                          onUpdateSettings={onUpdateSettings}
-                        />
-                        )
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <span class={`ld-term-pill${isOp ? ' ld-term-pill-user' : ''}`}>
-                        {isOp ? 'user' : 'codex'}
-                      </span>
-                      <UserCardPopover
-                        username={post.username}
-                        displayName={post.name || post.username}
-                        avatarTemplate={post.avatar_template}
-                        settings={settings}
-                        onUpdateSettings={onUpdateSettings}
-                      />
-                    </>
-                  )}
-                  <span class="ld-term-turn-meta">
-                    #{post.post_number} · {formatRelativeTime(post.created_at)}
+                  <span class="ld-term-bullet" aria-hidden="true">
+                    {isClaude ? '●' : '•'}
                   </span>
-                  <PostReadDot read={post.read} loggedIn={Boolean(user)} />
+                  <UserCardPopover
+                    username={post.username}
+                    displayName={post.name || post.username}
+                    avatarTemplate={post.avatar_template}
+                    settings={settings}
+                    onUpdateSettings={onUpdateSettings}
+                  />
+                  <div class="ld-term-turn-meta">
+                    <span>
+                      #{post.post_number} · {formatRelativeTime(post.created_at)}
+                    </span>
+                    <PostReadDot read={post.read} loggedIn={Boolean(user)} />
+                  </div>
                 </div>
 
                 <div class="ld-term-turn-body">
-                  {isClaude && (
-                    <span class="ld-term-tree" aria-hidden="true">
-                      ⎿
-                    </span>
-                  )}
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div
                       class="ld-term-prose cooked"
@@ -536,17 +593,16 @@ export function TerminalReader({
                         ))}
                       </div>
                     )}
+                    <div class="ld-term-actions">
+                      <PostActionBar
+                        post={post}
+                        capabilities={capabilities}
+                        onPatch={onPatchPost}
+                        onReply={() => onReplyTo(post.username)}
+                        onToast={onToast}
+                      />
+                    </div>
                   </div>
-                </div>
-
-                <div class="ld-term-actions">
-                  <PostActionBar
-                    post={post}
-                    capabilities={capabilities}
-                    onPatch={onPatchPost}
-                    onReply={() => onReplyTo(post.username)}
-                    onToast={onToast}
-                  />
                 </div>
               </article>
             )}

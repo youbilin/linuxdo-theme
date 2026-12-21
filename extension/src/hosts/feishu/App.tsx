@@ -8,7 +8,7 @@ import { isUserBlocked } from '../../../../shared/features/ban-and-mark';
 import { matchesWatchKeywords } from '../../../../shared/features/keyword-highlight';
 import { QuickSearch } from '../../../../shared/ui/QuickSearch';
 import { SettingsPanel } from '../../../../shared/ui/SettingsPanel';
-import { MarkdownComposer } from '../../../../shared/ui/MarkdownComposer';
+import { CompactReplyDock } from '../../../../shared/ui/CompactReplyDock';
 import { TopicComposerModal } from '../../../../shared/ui/TopicComposerModal';
 import { PollCard } from '../../../../shared/ui/PollCard';
 import { UserCardPopover } from '../../../../shared/ui/UserCardPopover';
@@ -41,8 +41,8 @@ const FEEDS: Array<{ kind: LdFeedKind; label: string }> = [
 export function FeishuEmbeddedApp({ apiOrigin, hostFusion, initialTopic, onExit }: HostMountOptions) {
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const replyTextareaRef = useRef<HTMLTextAreaElement>(null);
   const [composerOpen, setComposerOpen] = useState(false);
+  const [replyExpandSeq, setReplyExpandSeq] = useState(0);
 
   const f = useHostForum({ rootRef, scrollRef, apiOrigin, initialTopic, onExit });
 
@@ -434,7 +434,10 @@ export function FeishuEmbeddedApp({ apiOrigin, hostFusion, initialTopic, onExit 
                             subtle
                             rewriteHtml={(h) => rewriteCookedUrls(h, apiOrigin)}
                             onPatch={f.reader.patchPost}
-                            onReply={(p) => f.setReplyText((prev) => `${prev}@${p.username} `)}
+                            onReply={(p) => {
+                              f.setReplyText((prev) => `${prev}@${p.username} `);
+                              setReplyExpandSeq((n) => n + 1);
+                            }}
                             onToast={f.pushToast}
                           />
                         </div>
@@ -452,34 +455,26 @@ export function FeishuEmbeddedApp({ apiOrigin, hostFusion, initialTopic, onExit 
               onLoadMore={() => void f.reader.loadMore({ manual: true })}
               onLoadTail={() => void f.reader.loadTail()}
             />
-
-            {f.user && f.reader.detail?.can_create_post && (
-              <div class="ld-ef-reply" data-ld-part="reply-dock">
-                <MarkdownComposer
-                  value={f.replyText}
-                  onChange={f.setReplyText}
-                  textareaRef={replyTextareaRef}
-                  topicId={f.reader.detail.id}
-                  sourceLabel="云文档批注"
-                  placeholder="添加批注…"
-                  onSubmitShortcut={() => void f.handleSendReply()}
-                  onToast={f.pushToast}
-                />
-                <div style={{ marginTop: '8px', display: 'flex', justifyContent: 'flex-end' }}>
-                  <button
-                    type="button"
-                    class="ld-ef-primary-btn"
-                    disabled={f.replying || !f.replyText.trim()}
-                    onClick={() => void f.handleSendReply()}
-                  >
-                    {f.replying ? '提交中…' : '发布批注'}
-                  </button>
-                </div>
-              </div>
-            )}
           </article>
         )}
       </div>
+
+      {f.activeTopic && f.user && f.reader.detail?.can_create_post && (
+        <CompactReplyDock
+          topicId={f.reader.detail.id}
+          value={f.replyText}
+          onChange={f.setReplyText}
+          replying={f.replying}
+          onSubmit={f.handleSendReply}
+          sourceLabel="云文档批注"
+          placeholder="添加批注…"
+          collapsedPlaceholder="添加文档批注… (随时回复，无需拉到底)"
+          submitLabel="发布批注"
+          submittingLabel="提交中…"
+          expandSignal={replyExpandSeq}
+          onToast={f.pushToast}
+        />
+      )}
 
       <NotificationPopover
         open={f.notifOpen}

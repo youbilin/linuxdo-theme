@@ -1,5 +1,5 @@
 import { Fragment } from 'preact';
-import { useRef } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import type { LdFeedKind } from '../../../../shared/types/discourse';
 import { formatRelativeTime } from '../../../../shared/utils/format';
 import { classifySpamPost } from '../../../../shared/features/spam-filter';
@@ -7,7 +7,7 @@ import { isUserBlocked } from '../../../../shared/features/ban-and-mark';
 import { matchesWatchKeywords } from '../../../../shared/features/keyword-highlight';
 import { QuickSearch } from '../../../../shared/ui/QuickSearch';
 import { SettingsPanel } from '../../../../shared/ui/SettingsPanel';
-import { MarkdownComposer } from '../../../../shared/ui/MarkdownComposer';
+import { CompactReplyDock } from '../../../../shared/ui/CompactReplyDock';
 import { PollCard } from '../../../../shared/ui/PollCard';
 import { UserCardPopover } from '../../../../shared/ui/UserCardPopover';
 import { PostActionBar } from '../../../../shared/ui/PostActionBar';
@@ -38,7 +38,7 @@ const FEEDS: Array<{ kind: LdFeedKind; label: string }> = [
 export function MailEmbeddedApp({ apiOrigin, hostFusion, initialTopic, onExit }: HostMountOptions) {
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const replyTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const [replyExpandSeq, setReplyExpandSeq] = useState(0);
 
   const f = useHostForum({ rootRef, scrollRef, apiOrigin, initialTopic, onExit });
 
@@ -333,7 +333,10 @@ export function MailEmbeddedApp({ apiOrigin, hostFusion, initialTopic, onExit }:
                             subtle
                             rewriteHtml={(h) => rewriteCookedUrls(h, apiOrigin)}
                             onPatch={f.reader.patchPost}
-                            onReply={(p) => f.setReplyText((prev) => `${prev}@${p.username} `)}
+                            onReply={(p) => {
+                              f.setReplyText((prev) => `${prev}@${p.username} `);
+                              setReplyExpandSeq((n) => n + 1);
+                            }}
                             onToast={f.pushToast}
                           />
                         </div>
@@ -351,35 +354,26 @@ export function MailEmbeddedApp({ apiOrigin, hostFusion, initialTopic, onExit }:
               onLoadMore={() => void f.reader.loadMore({ manual: true })}
               onLoadTail={() => void f.reader.loadTail()}
             />
-
-            {f.user && f.reader.detail?.can_create_post && (
-              <div class="ld-em-reply" data-ld-part="reply-dock">
-                <MarkdownComposer
-                  value={f.replyText}
-                  onChange={f.setReplyText}
-                  textareaRef={replyTextareaRef}
-                  topicId={f.reader.detail.id}
-                  sourceLabel="邮件回复"
-                  placeholder="快速回复此邮件往来…"
-                  minHeight={72}
-                  onSubmitShortcut={() => void f.handleSendReply()}
-                  onToast={f.pushToast}
-                />
-                <div style={{ marginTop: '8px', display: 'flex', justifyContent: 'flex-end' }}>
-                  <button
-                    type="button"
-                    class="ld-em-send"
-                    disabled={f.replying || !f.replyText.trim()}
-                    onClick={() => void f.handleSendReply()}
-                  >
-                    {f.replying ? '发送中…' : '回复邮件'}
-                  </button>
-                </div>
-              </div>
-            )}
           </div>
         )}
       </div>
+
+      {f.activeTopic && f.user && f.reader.detail?.can_create_post && (
+        <CompactReplyDock
+          topicId={f.reader.detail.id}
+          value={f.replyText}
+          onChange={f.setReplyText}
+          replying={f.replying}
+          onSubmit={f.handleSendReply}
+          sourceLabel="邮件回复"
+          placeholder="快速回复此邮件往来…"
+          collapsedPlaceholder="快速回复邮件往来… (点击展开 Markdown)"
+          submitLabel="回复邮件"
+          submittingLabel="发送中…"
+          expandSignal={replyExpandSeq}
+          onToast={f.pushToast}
+        />
+      )}
 
       <NotificationPopover
         open={f.notifOpen}

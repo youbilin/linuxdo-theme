@@ -292,9 +292,18 @@
 }
 
 /* ── Main Content Area ─────────────────────────────────────────────────── */
+.ld-lark-main-col {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .ld-lark-main {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   overflow-y: auto;
   background: var(--lark-bg);
 }
@@ -608,7 +617,7 @@
 .ld-lark-v2-corner {
   position: fixed;
   right: 20px;
-  bottom: 16px;
+  bottom: 58px;
   z-index: 80;
   display: flex;
   flex-direction: column;

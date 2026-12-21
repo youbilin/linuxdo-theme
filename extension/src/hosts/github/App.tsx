@@ -8,7 +8,7 @@ import { formatRelativeTime, resolveAvatarUrl } from '../../../../shared/utils/f
 import { formatSubcategoryLabel } from '../../../../shared/utils/categories';
 import { QuickSearch } from '../../../../shared/ui/QuickSearch';
 import { SettingsPanel } from '../../../../shared/ui/SettingsPanel';
-import { MarkdownComposer } from '../../../../shared/ui/MarkdownComposer';
+import { CompactReplyDock } from '../../../../shared/ui/CompactReplyDock';
 import { TopicComposerModal } from '../../../../shared/ui/TopicComposerModal';
 import { PollCard } from '../../../../shared/ui/PollCard';
 import { UserCardPopover } from '../../../../shared/ui/UserCardPopover';
@@ -78,10 +78,10 @@ export function GitHubHostApp({ apiOrigin, hostFusion, variant, initialTopic, on
   const isDashboard = variant === 'dashboard';
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const replyTextareaRef = useRef<HTMLTextAreaElement>(null);
 
   const [ghTheme, setGhTheme] = useState<'light' | 'dark'>(() => detectGitHubColorMode());
   const [composerOpen, setComposerOpen] = useState(false);
+  const [replyExpandSeq, setReplyExpandSeq] = useState(0);
 
   // Watch GitHub's color-mode attribute live
   useEffect(() => {
@@ -653,7 +653,10 @@ export function GitHubHostApp({ apiOrigin, hostFusion, variant, initialTopic, on
                               subtle
                               rewriteHtml={(h) => rewriteCookedUrls(h, apiOrigin)}
                               onPatch={reader.patchPost}
-                              onReply={(p) => setReplyText((prev) => `${prev}@${p.username} `)}
+                              onReply={(p) => {
+                                setReplyText((prev) => `${prev}@${p.username} `);
+                                setReplyExpandSeq((n) => n + 1);
+                              }}
                               onToast={pushToast}
                             />
                           </div>
@@ -674,36 +677,22 @@ export function GitHubHostApp({ apiOrigin, hostFusion, variant, initialTopic, on
             onLoadTail={() => void reader.loadTail()}
           />
 
-          {user && reader.detail?.can_create_post && (
-            <div class="ld-gh-composer" data-ld-part="reply-dock">
-              <div class="ld-gh-composer-box">
-                <div class="ld-gh-composer-head">Add a comment</div>
-                <div class="ld-gh-composer-body">
-                  <MarkdownComposer
-                    value={replyText}
-                    onChange={setReplyText}
-                    textareaRef={replyTextareaRef}
-                    topicId={reader.detail.id}
-                    sourceLabel="GitHub Note Comment"
-                    placeholder="Leave a comment…"
-                    minHeight={88}
-                    onSubmitShortcut={() => void handleSendReply()}
-                    onToast={pushToast}
-                  />
-                </div>
-                <div class="ld-gh-composer-foot">
-                  <span>Markdown supported · Ctrl+Enter to submit</span>
-                  <button
-                    type="button"
-                    class="ld-gh-btn ld-gh-btn-green"
-                    disabled={replying || !replyText.trim()}
-                    onClick={() => void handleSendReply()}
-                  >
-                    {replying ? 'Commenting…' : 'Comment'}
-                  </button>
-                </div>
-              </div>
-            </div>
+          {activeTopic && user && reader.detail?.can_create_post && (
+            <CompactReplyDock
+              topicId={reader.detail.id}
+              value={replyText}
+              onChange={setReplyText}
+              replying={replying}
+              onSubmit={handleSendReply}
+              sourceLabel="GitHub Note Comment"
+              placeholder="Leave a comment…"
+              collapsedPlaceholder="Add a comment… (Markdown & Ctrl+V supported)"
+              submitLabel="Comment"
+              submittingLabel="Commenting…"
+              expandSignal={replyExpandSeq}
+              sticky
+              onToast={pushToast}
+            />
           )}
         </section>
       )}

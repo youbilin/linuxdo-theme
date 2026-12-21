@@ -8,6 +8,7 @@ import {
 } from '../services/discourse-api';
 import { readPreloadedCurrentUser, resetPreloadedCaches, whenPreloadedReady } from '../services/preloaded';
 import { subscribeCfChallenge } from '../services/http';
+import { getThemeRuntime } from '../theme/runtime';
 import { CF_VERIFIED_STORAGE_KEY } from '../bootstrap/prepaint';
 
 /** Preloaded `currentUser` is a near-complete session payload; fill the gaps. */
@@ -110,6 +111,19 @@ function ensureInitialized(): void {
         refreshIfAnonymous();
       }
     });
+  }
+
+  const siteOrigin = getThemeRuntime().siteOrigin;
+  const isCrossOriginHost = (() => {
+    try {
+      return Boolean(siteOrigin && typeof location !== 'undefined' && new URL(siteOrigin, location.href).origin !== location.origin);
+    } catch {
+      return false;
+    }
+  })();
+
+  if (isCrossOriginHost && !getSnapshot().user) {
+    loadSession(false);
   }
 
   void whenPreloadedReady().then((payloads) => {

@@ -10,7 +10,7 @@ import { matchesWatchKeywords } from '@ld-shared/features/keyword-highlight';
 import { QuickSearch } from '@ld-shared/ui/QuickSearch';
 import { SettingsPanel } from '@ld-shared/ui/SettingsPanel';
 import { SiteLauncher } from '@ld-shared/ui/SiteLauncher';
-import { MarkdownComposer } from '@ld-shared/ui/MarkdownComposer';
+import { CompactReplyDock } from '@ld-shared/ui/CompactReplyDock';
 import { TopicComposerModal } from '@ld-shared/ui/TopicComposerModal';
 import { PollCard } from '@ld-shared/ui/PollCard';
 import { UserCardPopover } from '@ld-shared/ui/UserCardPopover';
@@ -50,11 +50,11 @@ export interface WordAppProps {
 export function App({ onDisableOverride }: WordAppProps = {}) {
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const replyTextareaRef = useRef<HTMLTextAreaElement>(null);
   const [activeTab, setActiveTab] = useState('开始');
   const [notifOpen, setNotifOpen] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [replying, setReplying] = useState(false);
+  const [replyExpandSeq, setReplyExpandSeq] = useState(0);
   const [expandedSpamIds, setExpandedSpamIds] = useState<Set<number>>(() => new Set());
   const [revealedBanIds, setRevealedBanIds] = useState<Set<number>>(() => new Set());
 
@@ -424,6 +424,7 @@ export function App({ onDisableOverride }: WordAppProps = {}) {
           </aside>
         )}
 
+        <div class="ld-word-main-col">
         <main
           ref={scrollRef}
           class="ld-word-canvas ld-main-scroll"
@@ -640,7 +641,10 @@ export function App({ onDisableOverride }: WordAppProps = {}) {
                                 canInteract={Boolean(user)}
                                 subtle
                                 onPatch={reader.patchPost}
-                                onReply={(p) => setReplyText((prev) => `${prev}@${p.username} `)}
+                                onReply={(p) => {
+                                  setReplyText((prev) => `${prev}@${p.username} `);
+                                  setReplyExpandSeq((n) => n + 1);
+                                }}
                                 onToast={pushToast}
                               />
                             </div>
@@ -658,37 +662,29 @@ export function App({ onDisableOverride }: WordAppProps = {}) {
                     onLoadMore={() => void reader.loadMore({ manual: true })}
                     onLoadTail={() => void reader.loadTail()}
                   />
-
-                  {user && reader.detail.can_create_post && (
-                    <div class="ld-word-reply-box" data-ld-part="reply-dock">
-                      <MarkdownComposer
-                        value={replyText}
-                        onChange={setReplyText}
-                        textareaRef={replyTextareaRef}
-                        topicId={reader.detail.id}
-                        sourceLabel="Word 文档批注"
-                        placeholder="在文档末尾继续撰写…"
-                        onSubmitShortcut={() => void handleSendReply()}
-                        onToast={pushToast}
-                      />
-                      <div style={{ marginTop: '10px', display: 'flex', justifyContent: 'flex-end' }}>
-                        <button
-                          type="button"
-                          class="ld-word-load-more"
-                          style={{ margin: 0 }}
-                          disabled={replying || !replyText.trim()}
-                          onClick={() => void handleSendReply()}
-                        >
-                          {replying ? '保存中…' : '提交批注'}
-                        </button>
-                      </div>
-                    </div>
-                  )}
                 </>
               )}
             </section>
           )}
         </main>
+
+        {activeTopic && user && reader.detail?.can_create_post && (
+          <CompactReplyDock
+            topicId={reader.detail.id}
+            value={replyText}
+            onChange={setReplyText}
+            replying={replying}
+            onSubmit={handleSendReply}
+            sourceLabel="Word 文档批注"
+            placeholder="在文档末尾继续撰写…"
+            collapsedPlaceholder="添加修订批注…"
+            submitLabel="提交批注"
+            submittingLabel="保存中…"
+            expandSignal={replyExpandSeq}
+            onToast={pushToast}
+          />
+        )}
+        </div>
       </div>
 
       {/* ── Authentic 24px Word Bottom Status Bar ─────────────────────── */}

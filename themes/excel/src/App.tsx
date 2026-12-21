@@ -11,7 +11,7 @@ import { matchesWatchKeywords } from '@ld-shared/features/keyword-highlight';
 import { QuickSearch } from '@ld-shared/ui/QuickSearch';
 import { SettingsPanel } from '@ld-shared/ui/SettingsPanel';
 import { SiteLauncher } from '@ld-shared/ui/SiteLauncher';
-import { MarkdownComposer } from '@ld-shared/ui/MarkdownComposer';
+import { CompactReplyDock } from '@ld-shared/ui/CompactReplyDock';
 import { TopicComposerModal } from '@ld-shared/ui/TopicComposerModal';
 import { PollCard } from '@ld-shared/ui/PollCard';
 import { UserCardPopover } from '@ld-shared/ui/UserCardPopover';
@@ -59,7 +59,6 @@ export interface ExcelAppProps {
 export function App({ onDisableOverride }: ExcelAppProps = {}) {
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const replyTextareaRef = useRef<HTMLTextAreaElement>(null);
   const [hoveredRow, setHoveredRow] = useState<{ idx: number; title: string } | null>(null);
   const [selectedCell, setSelectedCell] = useState<{ row: number; col: string }>({
     row: 1,
@@ -68,6 +67,7 @@ export function App({ onDisableOverride }: ExcelAppProps = {}) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [replying, setReplying] = useState(false);
+  const [replyExpandSeq, setReplyExpandSeq] = useState(0);
   const [expandedSpamIds, setExpandedSpamIds] = useState<Set<number>>(() => new Set());
   const [revealedBanIds, setRevealedBanIds] = useState<Set<number>>(() => new Set());
 
@@ -711,7 +711,10 @@ export function App({ onDisableOverride }: ExcelAppProps = {}) {
                               canInteract={Boolean(user)}
                               subtle
                               onPatch={reader.patchPost}
-                              onReply={(p) => setReplyText((prev) => `${prev}@${p.username} `)}
+                              onReply={(p) => {
+                                setReplyText((prev) => `${prev}@${p.username} `);
+                                setReplyExpandSeq((n) => n + 1);
+                              }}
                               onToast={pushToast}
                             />
                           </>
@@ -731,34 +734,26 @@ export function App({ onDisableOverride }: ExcelAppProps = {}) {
               onLoadMore={() => void reader.loadMore({ manual: true })}
               onLoadTail={() => void reader.loadTail()}
             />
-
-            {user && reader.detail?.can_create_post && (
-              <div class="ld-excel-reply-wrap" data-ld-part="reply-dock">
-                <MarkdownComposer
-                  value={replyText}
-                  onChange={setReplyText}
-                  textareaRef={replyTextareaRef}
-                  topicId={reader.detail.id}
-                  sourceLabel="表格追加记录"
-                  placeholder="在表格末尾追加新记录…"
-                  onSubmitShortcut={() => void handleSendReply()}
-                  onToast={pushToast}
-                />
-                <div style={{ marginTop: '8px', display: 'flex', justifyContent: 'flex-end' }}>
-                  <button
-                    type="button"
-                    class="ld-excel-tool is-active"
-                    disabled={replying || !replyText.trim()}
-                    onClick={() => void handleSendReply()}
-                  >
-                    {replying ? '写入中…' : '确认写入'}
-                  </button>
-                </div>
-              </div>
-            )}
           </section>
         )}
       </main>
+
+      {activeTopic && user && reader.detail?.can_create_post && (
+        <CompactReplyDock
+          topicId={reader.detail.id}
+          value={replyText}
+          onChange={setReplyText}
+          replying={replying}
+          onSubmit={handleSendReply}
+          sourceLabel="表格追加记录"
+          placeholder="在表格末尾追加新记录…"
+          collapsedPlaceholder="追加新行批注…"
+          submitLabel="确认写入"
+          submittingLabel="写入中…"
+          expandSignal={replyExpandSeq}
+          onToast={pushToast}
+        />
+      )}
 
       {/* ── Authentic Bottom Sheet Tabs + Floor/Zoom Slider ───────────── */}
       <footer class="ld-excel-footer">

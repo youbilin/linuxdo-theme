@@ -7,7 +7,7 @@ import { isUserBlocked } from '../../../../shared/features/ban-and-mark';
 import { matchesWatchKeywords } from '../../../../shared/features/keyword-highlight';
 import { QuickSearch } from '../../../../shared/ui/QuickSearch';
 import { SettingsPanel } from '../../../../shared/ui/SettingsPanel';
-import { MarkdownComposer } from '../../../../shared/ui/MarkdownComposer';
+import { CompactReplyDock } from '../../../../shared/ui/CompactReplyDock';
 import { PollCard } from '../../../../shared/ui/PollCard';
 import { UserCardPopover } from '../../../../shared/ui/UserCardPopover';
 import { PostActionBar } from '../../../../shared/ui/PostActionBar';
@@ -38,12 +38,12 @@ const FEEDS: Array<{ kind: LdFeedKind; label: string }> = [
 export function TencentEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopic, onExit }: HostMountOptions) {
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const replyTextareaRef = useRef<HTMLTextAreaElement>(null);
   const [hoveredRow, setHoveredRow] = useState<number>(1);
   const [selectedCell, setSelectedCell] = useState<{ row: number; col: 'A' | 'B' | 'C' | 'D' | 'E' }>({
     row: 1,
     col: 'D',
   });
+  const [replyExpandSeq, setReplyExpandSeq] = useState(0);
   const mode = variant === 'doc' ? 'doc' : 'sheet';
 
   const f = useHostForum({ rootRef, scrollRef, apiOrigin, initialTopic, onExit });
@@ -309,7 +309,10 @@ export function TencentEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopi
                               subtle
                               rewriteHtml={(h) => rewriteCookedUrls(h, apiOrigin)}
                               onPatch={f.reader.patchPost}
-                              onReply={(p) => f.setReplyText((prev) => `${prev}@${p.username} `)}
+                              onReply={(p) => {
+                                f.setReplyText((prev) => `${prev}@${p.username} `);
+                                setReplyExpandSeq((n) => n + 1);
+                              }}
                               onToast={f.pushToast}
                             />
                           </>
@@ -555,29 +558,20 @@ export function TencentEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopi
         )}
 
         {f.activeTopic && f.user && f.reader.detail?.can_create_post && (
-          <div class="ld-et-reply" data-ld-part="reply-dock">
-            <MarkdownComposer
-              value={f.replyText}
-              onChange={f.setReplyText}
-              textareaRef={replyTextareaRef}
-              topicId={f.reader.detail.id}
-              sourceLabel="表格批注"
-              placeholder="追加新行记录…"
-              minHeight={68}
-              onSubmitShortcut={() => void f.handleSendReply()}
-              onToast={f.pushToast}
-            />
-            <div style={{ marginTop: '6px', display: 'flex', justifyContent: 'flex-end' }}>
-              <button
-                type="button"
-                class="ld-et-btn is-active"
-                disabled={f.replying || !f.replyText.trim()}
-                onClick={() => void f.handleSendReply()}
-              >
-                {f.replying ? '写入中…' : '追加记录'}
-              </button>
-            </div>
-          </div>
+          <CompactReplyDock
+            topicId={f.reader.detail.id}
+            value={f.replyText}
+            onChange={f.setReplyText}
+            replying={f.replying}
+            onSubmit={f.handleSendReply}
+            sourceLabel="表格批注"
+            placeholder="追加新行记录…"
+            collapsedPlaceholder="追加新行批注…"
+            submitLabel="追加记录"
+            submittingLabel="写入中…"
+            expandSignal={replyExpandSeq}
+            onToast={f.pushToast}
+          />
         )}
       </div>
 

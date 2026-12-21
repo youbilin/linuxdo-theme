@@ -1,5 +1,5 @@
 import { Fragment } from 'preact';
-import { useRef } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import type { LdFeedKind } from '../../../../shared/types/discourse';
 import { formatRelativeTime, resolveAvatarUrl } from '../../../../shared/utils/format';
 import { classifySpamPost } from '../../../../shared/features/spam-filter';
@@ -7,7 +7,7 @@ import { isUserBlocked } from '../../../../shared/features/ban-and-mark';
 import { matchesWatchKeywords } from '../../../../shared/features/keyword-highlight';
 import { QuickSearch } from '../../../../shared/ui/QuickSearch';
 import { SettingsPanel } from '../../../../shared/ui/SettingsPanel';
-import { MarkdownComposer } from '../../../../shared/ui/MarkdownComposer';
+import { CompactReplyDock } from '../../../../shared/ui/CompactReplyDock';
 import { PollCard } from '../../../../shared/ui/PollCard';
 import { UserCardPopover } from '../../../../shared/ui/UserCardPopover';
 import { PostActionBar } from '../../../../shared/ui/PostActionBar';
@@ -38,7 +38,7 @@ const FEEDS: Array<{ kind: LdFeedKind; label: string }> = [
 export function ChatEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopic, onExit }: HostMountOptions) {
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const replyTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const [replyExpandSeq, setReplyExpandSeq] = useState(0);
   const brand = variant === 'dingtalk' ? 'dingtalk' : 'feishu';
 
   const f = useHostForum({ rootRef, scrollRef, apiOrigin, initialTopic, onExit });
@@ -349,7 +349,10 @@ export function ChatEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopic, 
                           subtle
                           rewriteHtml={(h) => rewriteCookedUrls(h, apiOrigin)}
                           onPatch={f.reader.patchPost}
-                          onReply={(p) => f.setReplyText((prev) => `${prev}@${p.username} `)}
+                          onReply={(p) => {
+                            f.setReplyText((prev) => `${prev}@${p.username} `);
+                            setReplyExpandSeq((n) => n + 1);
+                          }}
                           onToast={f.pushToast}
                         />
                       </div>
@@ -371,30 +374,20 @@ export function ChatEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopic, 
       </div>
 
       {f.activeTopic && f.user && f.reader.detail?.can_create_post && (
-        <div class="ld-ec-composer" data-ld-part="reply-dock">
-          <MarkdownComposer
-            value={f.replyText}
-            onChange={f.setReplyText}
-            textareaRef={replyTextareaRef}
-            topicId={f.reader.detail.id}
-            sourceLabel="群聊回复"
-            placeholder="输入消息…"
-            minHeight={56}
-            onSubmitShortcut={() => void f.handleSendReply()}
-            onToast={f.pushToast}
-          />
-          <div class="ld-ec-composer-foot">
-            <span>Ctrl + Enter 发送</span>
-            <button
-              type="button"
-              class="ld-ec-send"
-              disabled={f.replying || !f.replyText.trim()}
-              onClick={() => void f.handleSendReply()}
-            >
-              {f.replying ? '发送中…' : '发送'}
-            </button>
-          </div>
-        </div>
+        <CompactReplyDock
+          topicId={f.reader.detail.id}
+          value={f.replyText}
+          onChange={f.setReplyText}
+          replying={f.replying}
+          onSubmit={f.handleSendReply}
+          sourceLabel="群聊回复"
+          placeholder="输入消息…"
+          collapsedPlaceholder="输入消息快速回复… (点击展开 Markdown)"
+          submitLabel="发送"
+          submittingLabel="发送中…"
+          expandSignal={replyExpandSeq}
+          onToast={f.pushToast}
+        />
       )}
 
       <NotificationPopover

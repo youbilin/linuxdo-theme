@@ -11,7 +11,7 @@ import { matchesWatchKeywords } from '@ld-shared/features/keyword-highlight';
 import { QuickSearch } from '@ld-shared/ui/QuickSearch';
 import { SettingsPanel } from '@ld-shared/ui/SettingsPanel';
 import { SiteLauncher } from '@ld-shared/ui/SiteLauncher';
-import { MarkdownComposer } from '@ld-shared/ui/MarkdownComposer';
+import { CompactReplyDock } from '@ld-shared/ui/CompactReplyDock';
 import { TopicComposerModal } from '@ld-shared/ui/TopicComposerModal';
 import { PollCard } from '@ld-shared/ui/PollCard';
 import { UserCardPopover } from '@ld-shared/ui/UserCardPopover';
@@ -68,13 +68,13 @@ export interface WeComAppProps {
 export function App({ onDisableOverride }: WeComAppProps = {}) {
   const rootRef = useRef<HTMLDivElement>(null);
   const chatScrollRef = useRef<HTMLDivElement>(null);
-  const replyTextareaRef = useRef<HTMLTextAreaElement>(null);
   const [railWidth, setRailWidth] = useState(162);
   const [listWidth, setListWidth] = useState(304);
   const [catDrawerOpen, setCatDrawerOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [replying, setReplying] = useState(false);
+  const [replyExpandSeq, setReplyExpandSeq] = useState(0);
   const [expandedSpamIds, setExpandedSpamIds] = useState<Set<number>>(() => new Set());
   const [revealedBanIds, setRevealedBanIds] = useState<Set<number>>(() => new Set());
 
@@ -629,7 +629,10 @@ export function App({ onDisableOverride }: WeComAppProps = {}) {
                       canInteract={Boolean(user)}
                       subtle
                       onPatch={reader.patchPost}
-                      onReply={(p) => setReplyText((prev) => `${prev}@${p.username} `)}
+                      onReply={(p) => {
+                        setReplyText((prev) => `${prev}@${p.username} `);
+                        setReplyExpandSeq((n) => n + 1);
+                      }}
                       onToast={pushToast}
                     />
                   </div>
@@ -650,31 +653,21 @@ export function App({ onDisableOverride }: WeComAppProps = {}) {
           )}
         </div>
 
-        {user && reader.detail?.can_create_post && (
-          <div class="ld-wecom-composer" data-ld-part="reply-dock">
-            <MarkdownComposer
-              value={replyText}
-              onChange={setReplyText}
-              textareaRef={replyTextareaRef}
-              topicId={reader.detail.id}
-              sourceLabel="企业微信消息"
-              placeholder="输入消息…"
-              minHeight={64}
-              onSubmitShortcut={() => void handleSendReply()}
-              onToast={pushToast}
-            />
-            <div class="ld-wecom-composer-foot">
-              <span class="ld-wecom-composer-hint">Ctrl + Enter 发送</span>
-              <button
-                type="button"
-                class="ld-wecom-send-btn"
-                disabled={replying || !replyText.trim()}
-                onClick={() => void handleSendReply()}
-              >
-                {replying ? '发送中…' : '发送'}
-              </button>
-            </div>
-          </div>
+        {activeTopic && user && reader.detail?.can_create_post && (
+          <CompactReplyDock
+            topicId={reader.detail.id}
+            value={replyText}
+            onChange={setReplyText}
+            replying={replying}
+            onSubmit={handleSendReply}
+            sourceLabel="企业微信消息"
+            placeholder="输入消息…"
+            collapsedPlaceholder="输入消息快速回复… (点击展开 Markdown)"
+            submitLabel="发送"
+            submittingLabel="发送中…"
+            expandSignal={replyExpandSeq}
+            onToast={pushToast}
+          />
         )}
       </main>
 

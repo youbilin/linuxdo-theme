@@ -518,11 +518,40 @@
 /* Bottom Elastic Reply Composer */
 .ld-apple-composer-dock {
   flex-shrink: 0;
-  padding: 10px 20px 14px;
+  padding: 8px 20px 10px;
   background: var(--ld-bg-glass);
   backdrop-filter: saturate(180%) blur(20px);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   border-top: 0.5px solid var(--ld-border-hairline);
+}
+.ld-apple-composer-dock.is-collapsed {
+  padding: 7px 20px 8px;
+}
+.ld-apple-composer-pill-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ld-apple-composer-trigger {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--ld-bg-surface);
+  box-shadow: 0 0 0 0.5px var(--ld-border-subtle);
+  color: var(--ld-text-tertiary);
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: text;
+  transition: box-shadow var(--ld-dur-fast) ease, color var(--ld-dur-fast) ease;
+}
+.ld-apple-composer-trigger:hover {
+  box-shadow: 0 0 0 1px var(--ld-accent);
+  color: var(--ld-text-secondary);
 }
 .ld-apple-composer-reply-bar {
   display: flex;
@@ -580,9 +609,9 @@
 }
 .ld-apple-md-composer.is-dock:not(.is-preview) .ld-apple-edit-pane-label { display: none; }
 .ld-apple-md-composer.is-dock:not(.is-preview) .ld-apple-edit-textarea {
-  min-height: 72px;
-  max-height: 180px;
-  padding: 2px 0 6px;
+  min-height: 54px;
+  max-height: 150px;
+  padding: 2px 0 4px;
   font: inherit;
 }
 .ld-apple-md-composer.is-dock.is-preview .ld-apple-edit-split,

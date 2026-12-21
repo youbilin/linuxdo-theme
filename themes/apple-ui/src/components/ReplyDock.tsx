@@ -46,6 +46,7 @@ export const ReplyDock = memo(function ReplyDock({
   const [uploading, setUploading] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [expanded, setExpanded] = useState(() => Boolean(loadDraft(`reply:${topicId}`).trim() || replyTarget));
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const latestRef = useRef(replyText);
@@ -70,6 +71,7 @@ export const ReplyDock = memo(function ReplyDock({
     const saved = loadDraft(key);
     latestRef.current = saved;
     setReplyText(saved);
+    setExpanded(Boolean(saved.trim() || replyTarget));
     openedAtRef.current = Date.now();
     firstTypedAtRef.current = saved.trim() ? Date.now() : null;
     return () => {
@@ -116,10 +118,18 @@ export const ReplyDock = memo(function ReplyDock({
     updateReplyText(insertTextAtCursor(textareaRef.current, latestRef.current, snippet, wrapNewlines));
   };
 
-  // Focus textarea when user clicks "回复" on a floor
+  // Expand + focus textarea when user clicks "回复" on a floor or picks a target
+  useEffect(() => {
+    if (replyTarget) {
+      setExpanded(true);
+      window.requestAnimationFrame(() => textareaRef.current?.focus());
+    }
+  }, [replyTarget]);
+
   useEffect(() => {
     if (focusSeq > 0) {
-      textareaRef.current?.focus();
+      setExpanded(true);
+      window.requestAnimationFrame(() => textareaRef.current?.focus());
     }
   }, [focusSeq]);
 
@@ -127,7 +137,9 @@ export const ReplyDock = memo(function ReplyDock({
   useEffect(() => {
     if (!quoteInsert || quoteInsert.seq === appliedQuoteSeqRef.current) return;
     appliedQuoteSeqRef.current = quoteInsert.seq;
+    setExpanded(true);
     insertAtCursor(quoteInsert.markdown, true);
+    window.requestAnimationFrame(() => textareaRef.current?.focus());
   }, [quoteInsert]);
 
   const uploadImageFile = async (file: File) => {
@@ -171,6 +183,9 @@ export const ReplyDock = memo(function ReplyDock({
         firstTypedAtRef.current = null;
         openedAtRef.current = Date.now();
         onClearTarget();
+        setExpanded(false);
+        setEmojiOpen(false);
+        setPreviewOpen(false);
       }
       if (result.enqueued) {
         onToast(result.message || '回复已提交审核，通过后将自动显示', 'warning');
@@ -187,9 +202,38 @@ export const ReplyDock = memo(function ReplyDock({
 
   const trimmedLen = replyText.trim().length;
   const showShortHint = minPostLength > 1 && trimmedLen > 0 && trimmedLen < minPostLength;
+  const openDock = () => {
+    setExpanded(true);
+    window.requestAnimationFrame(() => textareaRef.current?.focus());
+  };
+
+  if (!expanded) {
+    return (
+      <div class="ld-apple-composer-dock is-collapsed" data-ld-part="reply-dock">
+        <div class="ld-apple-composer-pill-row">
+          <button type="button" class="ld-apple-composer-trigger" onClick={openDock}>
+            {replyText.trim() || '写下你的想法…（支持 Markdown、Ctrl+V 贴图）'}
+          </button>
+          <button type="button" class="ld-apple-btn ld-apple-btn-primary ld-apple-btn-sm" onClick={openDock}>
+            <IconSend size={13} />
+            回复
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div class="ld-apple-composer-dock" data-ld-part="reply-dock">
+    <div
+      class="ld-apple-composer-dock"
+      data-ld-part="reply-dock"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && !latestRef.current.trim() && !replyTarget) {
+          e.stopPropagation();
+          setExpanded(false);
+        }
+      }}
+    >
       {replyTarget && (
         <div class="ld-apple-composer-reply-bar">
           <span>
@@ -209,7 +253,7 @@ export const ReplyDock = memo(function ReplyDock({
           topicId={topicId}
           sourceLabel="回复 Markdown"
           placeholder="写下你的想法…支持 Markdown、Ctrl+V 粘贴图片、Ctrl+Enter 发送"
-          minHeight={72}
+          minHeight={54}
           layout="dock"
           previewOpen={previewOpen}
           onPreviewOpenChange={setPreviewOpen}
@@ -275,15 +319,27 @@ export const ReplyDock = memo(function ReplyDock({
             )}
           </div>
 
-          <button
-            type="button"
-            class="ld-apple-btn ld-apple-btn-primary ld-apple-btn-sm"
-            disabled={submitting || !replyText.trim()}
-            onClick={() => void handleSubmit()}
-          >
-            <IconSend size={13} />
-            {submitting ? '发送中…' : '发布回复'}
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <button
+              type="button"
+              class="ld-apple-btn ld-apple-btn-ghost ld-apple-btn-sm"
+              onClick={() => {
+                setExpanded(false);
+                setEmojiOpen(false);
+              }}
+            >
+              收起
+            </button>
+            <button
+              type="button"
+              class="ld-apple-btn ld-apple-btn-primary ld-apple-btn-sm"
+              disabled={submitting || !replyText.trim()}
+              onClick={() => void handleSubmit()}
+            >
+              <IconSend size={13} />
+              {submitting ? '发送中…' : '发布回复'}
+            </button>
+          </div>
         </div>
       </div>
     </div>

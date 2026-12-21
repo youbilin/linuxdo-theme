@@ -80,7 +80,7 @@
   ],
   "web_accessible_resources": [
     {
-      "resources": ["themes/*.js"],
+      "resources": ["themes/*.js", "chunks/*.js"],
       "matches": [
         "https://linux.do/*",
         "https://www.linux.do/*",
@@ -88,7 +88,7 @@
       ]
     },
     {
-      "resources": ["hosts/*.js"],
+      "resources": ["hosts/*.js", "chunks/*.js"],
       "matches": [
         "https://github.com/*",
         "https://*.feishu.cn/*",

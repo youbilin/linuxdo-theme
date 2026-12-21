@@ -7,7 +7,7 @@
  *   - panel.html / panel.css / panel.js (Preact popup + side panel)
  *   - themes/<id>.js (independent lazy ES module chunks for each theme)
  */
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
@@ -68,6 +68,56 @@ async function bundleEntry({ entry, fileName, format, targetDir, isLib = false }
   });
 }
 
+async function bundleSharedEsEntries({ entries, targetDir }) {
+  await build({
+    configFile: false,
+    logLevel: 'silent',
+    root: repoRoot,
+    resolve: {
+      alias: {
+        '@ld-shared': sharedDir,
+      },
+    },
+    plugins: [preact()],
+    esbuild: {
+      legalComments: 'none',
+      drop: ['debugger'],
+    },
+    build: {
+      outDir: targetDir,
+      emptyOutDir: false,
+      target: 'es2022',
+      minify: 'esbuild',
+      cssMinify: 'esbuild',
+      rollupOptions: {
+        input: entries,
+        preserveEntrySignatures: 'strict',
+        output: {
+          format: 'es',
+          entryFileNames: '[name].js',
+          chunkFileNames: 'chunks/[name]-[hash].js',
+          manualChunks(id) {
+            const norm = id.replace(/\\/g, '/');
+            if (norm.includes('/node_modules/preact/')) return 'preact';
+            if (norm.includes('/shared/') && !norm.includes('.css')) return 'shared-core';
+            return undefined;
+          },
+        },
+      },
+    },
+  });
+}
+
+function getDirTotalSize(dir) {
+  let total = 0;
+  for (const name of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, name.name);
+    if (name.isDirectory()) total += getDirTotalSize(full);
+    else if (name.isFile()) total += statSync(full).size;
+  }
+  return total;
+}
+
 async function main() {
   const start = Date.now();
   rmSync(outDir, { recursive: true, force: true });
@@ -108,7 +158,8 @@ async function main() {
     targetDir: outDir,
   });
 
-  // 2b. Lazy real-site host chunks (zero UI bundled in host-boot.js!)
+  // 2b & 3. Unified multi-entry ES build for all 5 workplace hosts + 6 themes
+  //         so Preact & shared-core are emitted once into `chunks/*.js`!
   const hostChunks = [
     { id: 'github', entry: join(extRoot, 'src', 'hosts', 'github', 'entry.ts') },
     { id: 'feishu', entry: join(extRoot, 'src', 'hosts', 'feishu', 'entry.ts') },
@@ -116,31 +167,24 @@ async function main() {
     { id: 'chat', entry: join(extRoot, 'src', 'hosts', 'chat', 'entry.ts') },
     { id: 'mail', entry: join(extRoot, 'src', 'hosts', 'mail', 'entry.ts') },
   ];
-  for (const hc of hostChunks) {
-    await bundleEntry({
-      entry: hc.entry,
-      fileName: `${hc.id}.js`,
-      format: 'es',
-      targetDir: hostsOutDir,
-      isLib: true,
-    });
-  }
 
-  // 3. Lazy per-theme ES chunks (one per discovered theme in `themes/`)
   const themes = listThemes();
+  const sharedEntries = {};
+  for (const hc of hostChunks) {
+    sharedEntries[`hosts/${hc.id}`] = hc.entry;
+  }
   for (const theme of themes) {
     const entry = join(theme.root, theme.entry);
     if (!existsSync(entry)) {
       throw new Error(`[build-extension] 缺少入口: ${entry}`);
     }
-    await bundleEntry({
-      entry,
-      fileName: `${theme.id}.js`,
-      format: 'es',
-      targetDir: themesOutDir,
-      isLib: true,
-    });
+    sharedEntries[`themes/${theme.id}`] = entry;
   }
+
+  await bundleSharedEsEntries({
+    entries: sharedEntries,
+    targetDir: outDir,
+  });
 
   // 4. Isolation assertions: content.js & host-boot.js must stay lean and never inline UI chunks
   const contentCode = readFileSync(join(outDir, 'content.js'), 'utf8');
@@ -171,11 +215,18 @@ async function main() {
   console.log(`\n[build-extension] MV3 扩展构建完成 (${Date.now() - start}ms) → extension/dist/`);
   for (const file of ['background.js', 'content.js', 'host-boot.js', 'panel.js']) {
     const size = statSync(join(outDir, file)).size;
-    console.log(`  ${file.padEnd(22)} ${formatKb(size)}`);
+    console.log(`  ${file.padEnd(26)} ${formatKb(size)}`);
+  }
+  const chunksOutDir = join(outDir, 'chunks');
+  if (existsSync(chunksOutDir)) {
+    for (const chunkFile of readdirSync(chunksOutDir).sort()) {
+      const size = statSync(join(chunksOutDir, chunkFile)).size;
+      console.log(`  ${`chunks/${chunkFile}`.padEnd(26)} ${formatKb(size)}  (shared ES chunk)`);
+    }
   }
   for (const hc of hostChunks) {
     const size = statSync(join(hostsOutDir, `${hc.id}.js`)).size;
-    console.log(`  ${`hosts/${hc.id}.js`.padEnd(22)} ${formatKb(size)}  (lazy ES chunk)`);
+    console.log(`  ${`hosts/${hc.id}.js`.padEnd(26)} ${formatKb(size)}  (lazy ES entry)`);
   }
   for (const theme of themes) {
     const file = join(themesOutDir, `${theme.id}.js`);
@@ -184,8 +235,10 @@ async function main() {
     if (!code.includes('mountTheme')) {
       throw new Error(`[build-extension] themes/${theme.id}.js 缺少 mountTheme 导出`);
     }
-    console.log(`  themes/${`${theme.id}.js`.padEnd(15)} ${formatKb(size)}  (lazy ES chunk)`);
+    console.log(`  ${`themes/${theme.id}.js`.padEnd(26)} ${formatKb(size)}  (lazy ES entry)`);
   }
+  const totalBytes = getDirTotalSize(outDir);
+  console.log(`  TOTAL extension/dist/      ${(totalBytes / 1024).toFixed(1)} kB (${(totalBytes / (1024 * 1024)).toFixed(2)} MB)`);
 }
 
 main().catch((err) => {

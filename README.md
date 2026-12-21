@@ -27,8 +27,8 @@
 ## 为什么选择它
 
 - **极简无破绽伪装（Zero-Tell Stealth）**：真实办公宿主与伪装主题全面去除了显眼的脚本/论坛按钮文案，Excel 与腾讯文档表格以 **全视口空网格 + 实时活动单元格公式栏** 铺满屏幕；站内按下全局老板键 `Alt+B` 不再是突兀白屏，而是 **默认切换至通用办公周报文档（可按职业在扩展面板选择周报文档 / 数据排期表 / 开发终端 / 极简空白页，并自动匹配 Excel/Terminal 主题）**，办公站点则 0ms 无痕还原原生页面。
-- **代码嵌入型终端伪装（Terminal TUI）**：独家支持 **Claude Code CLI / OpenAI Codex CLI / Neovim 代码缓冲** 三态切换（快捷键 `1` / `2` / `3`），将帖子与楼层确定性地嵌入 **TypeScript / Rust / Python / Go** 语法高亮代码、连续行号与 JSDoc/Review 注释块中（`l` 切语言、`x` 开关代码嵌入、`b` 切换工程目录树、`n` / `/new` 发起新缓冲话题）。
-- **全主题完整互动（告别「半残阅读器」）**：不再只有 Apple UI 能发帖——通过共享前缀无关 `TopicComposerModal`，**飞书、Word、Excel、企微、终端** 以及 **GitHub / 飞书真实办公宿主** 均支持直接发起新话题/Issue/云文档（含分级版块、实时标签联想、图片粘贴上传、表情贴纸与草稿自动保存）。
+- **独立高还原终端三态（Terminal TUI）**：真正区分三种终端形态（快捷键 `1` / `2` / `3`）——**Claude Code CLI**（暖黑终端、陶土橙 `Claude Code v2.1` 欢迎框与像素吉祥物、`Resume Session` 列表、`❯` 用户提示块 / `✻ Brewed` / `●` 工具流与 `⏵⏵ bypass permissions on` 底栏）、**OpenAI Codex CLI**（极简纯黑单色终端、`>_ OpenAI Codex` 启动框、`› Threads` 与 `• Explored` 回复流）与 **Neovim IDE**（Tokyo Night + 左侧工程目录树 + TS/Rust/Py/Go 代码嵌入缓冲，按 `x` / `b` / `l` 按需切换）。
+- **全主题与宿主固定极简回复栏 + 完整发帖**：不再只有 Apple UI 能发帖——通过共享 `TopicComposerModal`，全系 6 套主题与 GitHub / 飞书真实宿主均支持发起新话题；所有话题阅读页（含飞书云文档、Word、Excel、企微、GitHub、邮箱）现已统一配备 **底部固定约 42px 极简可展开回复栏（`CompactReplyDock` / 可折叠 Apple `ReplyDock`）**，即使长楼层无限加载期间也能随时点击一行即回、展开完整 Markdown 编辑器，告别拉不到底回不了帖的痛点。
 - **Apple UI 液态玻璃控制中心 + 高频快捷隐身条**：Popup 与 Chrome 侧边栏双态同步，首屏内置 **4 键快捷隐身条（隐头像 / 隐表情 / 隐图片 / 防窥水印）**，自动感知当前标签页提供一键穿插与过盾登录态检测；修改任意配置 **零重载原地热同步**。
 - **6 大真实办公站点穿插 + 跨站阅读接力**：覆盖 **GitHub、飞书云文档/知识库（通配 `*.feishu.cn` / `*.larkoffice.com`）、飞书网页聊天、腾讯文档（表格 + 文档）、钉钉网页版、腾讯企业邮箱**。公司域名 **零 `localStorage` 痕迹**，楼内图经 Service Worker 按需代理转本地 Data URL（绕开严格 CSP 且不泄 Referer），支持在 GitHub 读到一半后切到飞书继续接力同一楼层与回复草稿。
 - **共享 Chunk 轻量化 MV3 架构（1.25 MB）**：公共 `preact` / `shared-core` / `ui` ES Chunk 跨 6 套主题与 5 大宿主按需复用（较单入口重复打包体积缩减 **77%**），未启用主题与未激活站点保持 **0 字节 UI 内存占用**；支持 `linux.do` `0ms` 零闪屏预绘（自动识别并放行 Cloudflare 人机验证页）。
@@ -117,31 +117,31 @@
   <tr>
     <td align="center" width="50%">
       <img src="docs/screenshots/showcase/wecom-split-light.png" alt="WeCom Theme" /><br />
-      <sub><b>企业微信 (`wecom`) · 纯独立 5.x 三栏 IM（可拖拽分栏）</b></sub>
+      <sub><b>企业微信 (`wecom`) · 三栏 IM（含底部极简固定回复栏）</b></sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/screenshots/showcase/terminal-list-claude.png" alt="Claude Code Session Picker" /><br />
-      <sub><b>终端 TUI (`terminal`) · 代码嵌入列表、目录树与 Vim 键盘流</b></sub>
+      <img src="docs/screenshots/showcase/terminal-list-claude.png" alt="Claude Code CLI Startup & Session Picker" /><br />
+      <sub><b>终端 TUI (`terminal`) · 1: Claude Code CLI 启动框与会话列表</b></sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/screenshots/showcase/terminal-topic-claude.png" alt="Claude Code CLI Theme" /><br />
-      <sub><b>终端 TUI (`terminal`) · Claude Code 代码注释伪装视图</b></sub>
+      <img src="docs/screenshots/showcase/terminal-list-codex.png" alt="OpenAI Codex CLI Startup & Threads" /><br />
+      <sub><b>终端 TUI (`terminal`) · 2: OpenAI Codex CLI 极简纯黑终端首页</b></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/showcase/terminal-topic-claude.png" alt="Claude Code CLI Conversation Stream" /><br />
+      <sub><b>终端 TUI (`terminal`) · Claude Code CLI（✻ Brewed / ● 回复流 + 底栏）</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/showcase/terminal-topic-codex.png" alt="OpenAI Codex CLI Conversation Stream" /><br />
+      <sub><b>终端 TUI (`terminal`) · OpenAI Codex CLI（• Explored └ 探索树回复流）</b></sub>
     </td>
     <td align="center" width="50%">
       <img src="docs/screenshots/showcase/terminal-topic-nvim.png" alt="Neovim Code Buffer Theme" /><br />
-      <sub><b>终端 TUI (`terminal`) · Neovim (Tokyo Night) 代码缓冲伪装</b></sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/showcase/terminal-topic-codex.png" alt="OpenAI Codex CLI Theme" /><br />
-      <sub><b>终端 TUI (`terminal`) · OpenAI Codex CLI 真实终端伪装</b></sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/apple-ui/02-topic-sheet-light.png" alt="Apple UI Topic Sheet" /><br />
-      <sub><b>Apple UI · iPadOS 悬浮纸张阅读浮层</b></sub>
+      <sub><b>终端 TUI (`terminal`) · 3: Neovim IDE（目录树 + 代码嵌入缓冲）</b></sub>
     </td>
   </tr>
 </table>
@@ -178,7 +178,7 @@
 | `word` | **Word 文档视图** | 蓝色标题栏、高密度分组 Ribbon 功能区、左侧大纲导航窗格、980px A4 白纸页、24px 状态栏 | [`gbxhq/discourse-word-ui`](https://github.com/gbxhq/discourse-word-ui) | `themes/word/dist/linuxdo-word.user.js` |
 | `excel` | **Excel 摸鱼表格** | 腾讯文档 / MS Excel 双皮肤、全视口空网格线、实时单元格公式栏、元数据前置列、Boost 批注 | [`urzeye/tampermonkey-scripts`](https://github.com/urzeye/tampermonkey-scripts) | `themes/excel/dist/linuxdo-excel.user.js` |
 | `wecom` | **企业微信** | 纯独立企业微信 5.x 三栏 IM、可拖拽分栏宽度、会话伪装、发起新讨论与即时消息流 | [`czm15053/linuxdo-idea-ui`](https://github.com/czm15053/linuxdo-idea-ui) | `themes/wecom/dist/linuxdo-wecom.user.js` |
-| `terminal` | **终端 TUI** | Claude Code / Codex CLI / Neovim 三态 + TS/Rust/Py/Go 语法代码嵌入伪装、工程目录树与 Vim 键盘流 | [`czm15053/linuxdo-idea-ui`](https://github.com/czm15053/linuxdo-idea-ui) | `themes/terminal/dist/linuxdo-terminal.user.js` |
+| `terminal` | **终端 TUI** | 真实还原 Claude Code CLI（暖黑 + 陶土橙 + `✻ Brewed`/`●`）与 OpenAI Codex CLI（纯黑单色 + `>_ OpenAI Codex` + `• Explored`）纯终端对话；`nvim` 模式保留目录树与 TS/Rust/Py/Go 代码嵌入缓冲 | [`czm15053/linuxdo-idea-ui`](https://github.com/czm15053/linuxdo-idea-ui) | `themes/terminal/dist/linuxdo-terminal.user.js` |
 
 ---
 

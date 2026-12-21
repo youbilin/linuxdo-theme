@@ -27,8 +27,8 @@
 ## Why Use This
 
 - **Zero-Tell Stealth Disguise**: Replaced conspicuous Chinese/forum labels across workplace hosts and disguise themes with native subtle icon triggers; Excel & Tencent Sheet views render **full-viewport empty gridlines with interactive active cell references**; pressing the global Boss Key (`Alt+B`) on `linux.do` snaps to a **universal work-report document by default (or automatically matches Excel/Terminal, with 5 presets selectable in Panel -> Hosts: Auto / Work Doc / Schedule Sheet / CI Terminal / Blank)**, while workplace tabs restore in **0ms**.
-- **Code-Embedded Terminal Disguise (`terminal`)**: Switch effortlessly between **Claude Code CLI, OpenAI Codex CLI, and Neovim Buffer** profiles (`1` / `2` / `3`) powered by `codeDisguise.ts` — embedding topic feeds and replies deterministically inside **TypeScript, Rust, Python, or Go** source buffers with continuous line-number gutters (`l` cycles language, `x` toggles code-embed, `b` toggles workspace tree, `n` / `/new` creates a buffer topic).
-- **Full Topic Creation Everywhere**: Extracted a prefix-agnostic `TopicComposerModal` so **Lark, Word, Excel, WeCom, Terminal**, plus **GitHub & Feishu workplace hosts** all support creating topics/issues/docs with hierarchical categories, live tag autocomplete, image paste/upload, emoji/stickers, and autosaved drafts.
+- **Authentic 3-Profile Terminal TUI (`terminal`)**: Distinct real-CLI layouts switched via `1` / `2` / `3` — **Claude Code CLI** (warm charcoal + terracotta welcome box & mascot, `Resume Session` list, shaded `❯` prompts, `✻ Brewed` / `●` turns, `⏵⏵ bypass permissions on` footer), **OpenAI Codex CLI** (matte black monochrome, compact `>_ OpenAI Codex` banner, `› Threads` & `• Explored` turns), and **Neovim IDE** (Tokyo Night + Workspace Explorer + TS/Rust/Py/Go code-embedded buffer, toggled on demand via `x` / `b` / `l`).
+- **Full Topic Creation + Slim Always-Reachable Bottom Reply Dock**: Extracted `TopicComposerModal` and a collapsible ~42px pinned `CompactReplyDock` (plus collapsible Apple UI `ReplyDock`) across all 6 standalone themes and all 5 workplace hosts — giving maximum vertical reading space while letting you reply at any floor without scrolling past infinite-loading posts.
 - **Apple UI Liquid Glass Control Center + Quick Stealth Strip**: Popup & Chrome Side Panel with Ceramic Light / Obsidian Dark, a **1-row 4-toggle Quick Stealth Bar** (Hide Avatars / Emojis / Images / Watermark), active-tab host awareness, and zero-remount hot sync across all open tabs.
 - **6 Real-Workplace Frameless Hosts + Cross-Site Relay**: Covers **GitHub**, **Feishu / Lark Cloud Docs** (`*.feishu.cn` / `*.larkoffice.com`), **Feishu Web Messenger**, **Tencent / WeCom Docs** (Sheet + Doc), **DingTalk Web**, and **Enterprise Mail**. Leaves **zero `localStorage` traces** on workplace domains, proxies images via Service Worker without leaking Referer, and relays open topics, scroll offsets, and unsent reply drafts across hosts.
 - **Shared-Chunk Lightweight MV3 Build (1.25 MB)**: Shared `preact`, `shared-core`, and `ui` ES chunks are reused across all 6 themes and 5 hosts (cutting total unpacked extension size by **77%**), keeping inactive themes and dormant hosts at **0 bytes of UI memory**, with `0ms` prepaint shielding on `linux.do` (auto-releasing on Cloudflare challenges).
@@ -117,31 +117,31 @@
   <tr>
     <td align="center" width="50%">
       <img src="docs/screenshots/showcase/wecom-split-light.png" alt="WeCom Theme" /><br />
-      <sub><b>WeCom (`wecom`) · Pure Standalone 5.x 3-Pane IM with Resizers</b></sub>
+      <sub><b>WeCom (`wecom`) · 3-Pane IM with Slim Collapsible Bottom Reply Dock</b></sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/screenshots/showcase/terminal-list-claude.png" alt="Claude Code Session Picker" /><br />
-      <sub><b>Terminal TUI (`terminal`) · Code-Embedded Dispatch Table & Vim Keys</b></sub>
+      <img src="docs/screenshots/showcase/terminal-list-claude.png" alt="Claude Code CLI Startup & Session Picker" /><br />
+      <sub><b>Terminal TUI (`terminal`) · 1: Claude Code CLI Banner & Resume Picker</b></sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/screenshots/showcase/terminal-topic-claude.png" alt="Claude Code CLI Theme" /><br />
-      <sub><b>Terminal TUI (`terminal`) · Claude Code Comment-Embedded Disguise</b></sub>
+      <img src="docs/screenshots/showcase/terminal-list-codex.png" alt="OpenAI Codex CLI Startup & Threads" /><br />
+      <sub><b>Terminal TUI (`terminal`) · 2: OpenAI Codex CLI Monochrome Home</b></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/showcase/terminal-topic-claude.png" alt="Claude Code CLI Conversation Stream" /><br />
+      <sub><b>Terminal TUI (`terminal`) · Claude Code CLI (`✻ Brewed` / `●` Turn Stream)</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/showcase/terminal-topic-codex.png" alt="OpenAI Codex CLI Conversation Stream" /><br />
+      <sub><b>Terminal TUI (`terminal`) · OpenAI Codex CLI (`• Explored └` Turn Stream)</b></sub>
     </td>
     <td align="center" width="50%">
       <img src="docs/screenshots/showcase/terminal-topic-nvim.png" alt="Neovim Code Buffer Theme" /><br />
-      <sub><b>Terminal TUI (`terminal`) · Neovim (Tokyo Night) Code Buffer Disguise</b></sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/showcase/terminal-topic-codex.png" alt="OpenAI Codex CLI Theme" /><br />
-      <sub><b>Terminal TUI (`terminal`) · OpenAI Codex CLI Disguise</b></sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/apple-ui/02-topic-sheet-light.png" alt="Apple UI Topic Sheet" /><br />
-      <sub><b>Apple UI · iPadOS Floating Reader Sheet</b></sub>
+      <sub><b>Terminal TUI (`terminal`) · 3: Neovim IDE (Explorer + Code-Embedded Buffer)</b></sub>
     </td>
   </tr>
 </table>
@@ -178,7 +178,7 @@
 | `word` | **Word Document** | Classic blue titlebar, dense grouped Ribbon tabs, outline navigation pane, 980px A4 paper, 24px status bar | [`gbxhq/discourse-word-ui`](https://github.com/gbxhq/discourse-word-ui) | `themes/word/dist/linuxdo-word.user.js` |
 | `excel` | **Excel Spreadsheet** | Tencent Docs & MS Excel dual skins, full-viewport empty gridlines, live active-cell formula bar, metadata columns | [`urzeye/tampermonkey-scripts`](https://github.com/urzeye/tampermonkey-scripts) | `themes/excel/dist/linuxdo-excel.user.js` |
 | `wecom` | **WeCom** | Pure standalone WeCom 5.x 3-pane IM, draggable pane resizers, group name disguise, new discussion composer | [`czm15053/linuxdo-idea-ui`](https://github.com/czm15053/linuxdo-idea-ui) | `themes/wecom/dist/linuxdo-wecom.user.js` |
-| `terminal` | **Terminal TUI** | Claude Code / Codex / Neovim profiles + TS/Rust/Py/Go code-embedded buffer disguise, workspace tree & Vim keys | [`czm15053/linuxdo-idea-ui`](https://github.com/czm15053/linuxdo-idea-ui) | `themes/terminal/dist/linuxdo-terminal.user.js` |
+| `terminal` | **Terminal TUI** | Authentic Claude Code CLI (warm charcoal + terracotta + `✻ Brewed`/`●`) and OpenAI Codex CLI (matte black monochrome + `>_ OpenAI Codex` + `• Explored`), plus dedicated `nvim` IDE mode (Explorer tree & TS/Rust/Py/Go code-embedded buffer) | [`czm15053/linuxdo-idea-ui`](https://github.com/czm15053/linuxdo-idea-ui) | `themes/terminal/dist/linuxdo-terminal.user.js` |
 
 ---
 

@@ -499,6 +499,7 @@ async function main() {
     await gh.waitForSelector('#ld-gh-host-root [data-ld-part="topic-row"]');
     await gh.click('#ld-gh-host-root [data-ld-part="topic-row"]');
     await gh.waitForSelector('#ld-gh-host-root [data-ld-part="article-title"]');
+    await gh.waitForSelector('#ld-gh-host-root [data-ld-part="reply-dock"]', { timeout: 6000 });
     await gh.waitForTimeout(350);
     await snap(gh, 'github-topic-dark.png');
     await gh.close();
@@ -523,7 +524,7 @@ async function main() {
           .wrap{flex:1;display:flex;min-height:0}
           aside{width:240px;border-right:1px solid #eceef2;background:#f7f8fa;padding:12px 8px;font-size:13.5px}
           .nav-item{padding:8px 12px;border-radius:6px;color:#1f2329;margin-bottom:2px}
-          main{flex:1;min-width:0;display:flex;flex-direction:column}
+          main{flex:1;min-width:0;min-height:0;overflow:hidden;display:flex;flex-direction:column}
         </style></head><body>
           <header><span class="brand">飞书云文档</span><div class="search">搜索云文档、知识库...</div></header>
           <div class="wrap">
@@ -556,7 +557,7 @@ async function main() {
           .feed-list{flex:1;overflow:auto}
           .conv{display:flex;align-items:center;gap:10px;padding:10px 14px;font-size:13px}
           .ava{width:36px;height:36px;border-radius:8px;color:#fff;display:grid;place-items:center;font-weight:700;flex-shrink:0}
-          main{flex:1;min-width:0;display:flex;flex-direction:column}
+          main{flex:1;min-width:0;min-height:0;overflow:hidden;display:flex;flex-direction:column}
         </style></head><body>
           <div class="rail"><div>消息</div><div>云文档</div><div>日历</div></div>
           <aside>
@@ -575,6 +576,7 @@ async function main() {
     await feishuChat.waitForSelector('#ld-chat-embedded-root [data-ld-part="topic-row"]');
     await feishuChat.click('#ld-chat-embedded-root [data-ld-part="topic-row"]');
     await feishuChat.waitForSelector('#ld-chat-embedded-root [data-ld-part="post-block"]');
+    await feishuChat.waitForSelector('#ld-chat-embedded-root [data-ld-part="reply-dock"]', { timeout: 6000 });
     await feishuChat.waitForTimeout(300);
     await snap(feishuChat, 'feishu-chat-embedded.png');
     await feishuChat.close();
@@ -631,7 +633,7 @@ async function main() {
           aside{width:210px;border-right:1px solid #e3e7ee;background:#f7f9fc;padding:14px 8px}
           .folder-list{list-style:none;margin:0;padding:0;font-size:13.5px}
           .folder-list li{padding:8px 12px;border-radius:6px;color:#1f2329}
-          main{flex:1;min-width:0;display:flex;flex-direction:column}
+          main{flex:1;min-width:0;min-height:0;overflow:hidden;display:flex;flex-direction:column}
         </style></head><body>
           <header><strong>腾讯企业邮箱</strong><span>linus@company.com</span></header>
           <div class="wrap">
@@ -706,17 +708,38 @@ async function main() {
     await forum.waitForTimeout(300);
     await snap(forum, 'terminal-list-claude.png');
 
+    await forum.click('#ld-term-root .ld-term-tab:has-text("codex")');
+    await forum.waitForTimeout(300);
+    await snap(forum, 'terminal-list-codex.png');
+
+    await forum.click('#ld-term-root .ld-term-tab:has-text("claude")');
+    await forum.waitForTimeout(250);
     await forum.click('#ld-term-root [data-ld-part="topic-row"]');
     await forum.waitForSelector('#ld-term-root [data-ld-part="article-title"]');
-    await forum.waitForTimeout(350);
+    await forum.waitForTimeout(250);
+    await forum.evaluate(() => {
+      const el = document.querySelector('#ld-term-root .ld-term-viewport');
+      if (el) el.scrollTop = 340;
+    });
+    await forum.waitForTimeout(200);
     await snap(forum, 'terminal-topic-claude.png');
 
     await forum.click('#ld-term-root .ld-term-tab:has-text("codex")');
-    await forum.waitForTimeout(300);
+    await forum.waitForTimeout(200);
+    await forum.evaluate(() => {
+      const el = document.querySelector('#ld-term-root .ld-term-viewport');
+      if (el) el.scrollTop = 340;
+    });
+    await forum.waitForTimeout(200);
     await snap(forum, 'terminal-topic-codex.png');
 
     await forum.click('#ld-term-root .ld-term-tab:has-text("nvim")');
-    await forum.waitForTimeout(300);
+    await forum.waitForTimeout(200);
+    await forum.evaluate(() => {
+      const el = document.querySelector('#ld-term-root .ld-term-viewport');
+      if (el) el.scrollTop = 0;
+    });
+    await forum.waitForTimeout(200);
     await snap(forum, 'terminal-topic-nvim.png');
 
     console.log(`\n[capture-showcase] Captured ${saved.length} screenshots in docs/screenshots/showcase/`);

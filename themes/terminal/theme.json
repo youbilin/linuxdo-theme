@@ -10,8 +10,8 @@
   "dist": "dist/linuxdo-terminal.user.js",
   "build": {
     "budget": {
-      "raw": 399360,
-      "gzip": 122880
+      "raw": 450560,
+      "gzip": 135168
     }
   },
   "tags": ["terminal", "tui", "claude", "codex", "linuxdo", "discourse"],

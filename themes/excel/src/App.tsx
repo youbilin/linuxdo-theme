@@ -12,6 +12,7 @@ import { QuickSearch } from '@ld-shared/ui/QuickSearch';
 import { SettingsPanel } from '@ld-shared/ui/SettingsPanel';
 import { SiteLauncher } from '@ld-shared/ui/SiteLauncher';
 import { MarkdownComposer } from '@ld-shared/ui/MarkdownComposer';
+import { TopicComposerModal } from '@ld-shared/ui/TopicComposerModal';
 import { PollCard } from '@ld-shared/ui/PollCard';
 import { UserCardPopover } from '@ld-shared/ui/UserCardPopover';
 import { PostActionBar } from '@ld-shared/ui/PostActionBar';
@@ -27,6 +28,7 @@ import {
   IconHome,
   IconMoon,
   IconPlay,
+  IconPlus,
   IconRestore,
   IconBookOpen,
   IconSearch,
@@ -107,6 +109,8 @@ export function App({ onDisableOverride }: ExcelAppProps = {}) {
     setSettingsOpen,
     searchOpen,
     setSearchOpen,
+    composerOpen,
+    setComposerOpen,
     sitesOpen,
     setSitesOpen,
     disableTheme,
@@ -264,6 +268,15 @@ export function App({ onDisableOverride }: ExcelAppProps = {}) {
         )}
 
         <div class="ld-excel-toolbar">
+          <button
+            type="button"
+            class="ld-excel-tool"
+            title="新增工作表记录"
+            onClick={() => (user ? setComposerOpen(true) : pushToast('请先登录 LINUX DO 账号', 'warning'))}
+          >
+            <IconPlus size={12} />
+            <span>新增行</span>
+          </button>
           <button
             type="button"
             class="ld-excel-tool"
@@ -835,6 +848,22 @@ export function App({ onDisableOverride }: ExcelAppProps = {}) {
       )}
 
       <AutoReadDock autoReader={autoReader} hasActiveTopic={Boolean(activeTopic)} />
+
+      <TopicComposerModal
+        open={composerOpen}
+        categories={categories}
+        defaultCategoryId={feed.state.activeCategoryId}
+        dialogTitle="新增记录"
+        titlePlaceholder="输入条目名称…"
+        submitLabel="写入工作表"
+        onClose={() => setComposerOpen(false)}
+        onCreated={(id) => {
+          setComposerOpen(false);
+          openTopic({ id });
+          void feed.reload();
+        }}
+        onToast={pushToast}
+      />
 
       {toasts.length > 0 && (
         <div class="ld-excel-toast-stack">

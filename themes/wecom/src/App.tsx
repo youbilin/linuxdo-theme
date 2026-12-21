@@ -12,6 +12,7 @@ import { QuickSearch } from '@ld-shared/ui/QuickSearch';
 import { SettingsPanel } from '@ld-shared/ui/SettingsPanel';
 import { SiteLauncher } from '@ld-shared/ui/SiteLauncher';
 import { MarkdownComposer } from '@ld-shared/ui/MarkdownComposer';
+import { TopicComposerModal } from '@ld-shared/ui/TopicComposerModal';
 import { PollCard } from '@ld-shared/ui/PollCard';
 import { UserCardPopover } from '@ld-shared/ui/UserCardPopover';
 import { PostActionBar } from '@ld-shared/ui/PostActionBar';
@@ -32,6 +33,7 @@ import {
   IconMessage,
   IconMoon,
   IconPlay,
+  IconPlus,
   IconRestore,
   IconSearch,
   IconSettings,
@@ -112,6 +114,8 @@ export function App({ onDisableOverride }: WeComAppProps = {}) {
     setSettingsOpen,
     searchOpen,
     setSearchOpen,
+    composerOpen,
+    setComposerOpen,
     sitesOpen,
     setSitesOpen,
     disableTheme,
@@ -300,6 +304,15 @@ export function App({ onDisableOverride }: WeComAppProps = {}) {
             >
               <IconSearch size={13} />
               <span>搜索</span>
+            </button>
+            <button
+              type="button"
+              class="ld-wecom-mini-btn"
+              title="发起新讨论"
+              aria-label="发起新讨论"
+              onClick={() => (user ? setComposerOpen(true) : pushToast('请先登录 LINUX DO 账号', 'warning'))}
+            >
+              <IconPlus size={14} />
             </button>
             <button
               type="button"
@@ -710,6 +723,22 @@ export function App({ onDisableOverride }: WeComAppProps = {}) {
       )}
 
       <AutoReadDock autoReader={autoReader} hasActiveTopic={Boolean(activeTopic)} />
+
+      <TopicComposerModal
+        open={composerOpen}
+        categories={categories}
+        defaultCategoryId={feed.state.activeCategoryId}
+        dialogTitle="发起新讨论"
+        titlePlaceholder="输入讨论主题…"
+        submitLabel="发布"
+        onClose={() => setComposerOpen(false)}
+        onCreated={(id) => {
+          setComposerOpen(false);
+          openTopic({ id });
+          void feed.reload();
+        }}
+        onToast={pushToast}
+      />
 
       {toasts.length > 0 && (
         <div class="ld-wecom-toast-stack">

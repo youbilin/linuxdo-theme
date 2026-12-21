@@ -1,5 +1,5 @@
 import { Fragment } from 'preact';
-import { useRef } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import type { LdFeedKind } from '../../../../shared/types/discourse';
 import { formatRelativeTime, resolveAvatarUrl } from '../../../../shared/utils/format';
 import { formatSubcategoryLabel } from '../../../../shared/utils/categories';
@@ -9,6 +9,7 @@ import { matchesWatchKeywords } from '../../../../shared/features/keyword-highli
 import { QuickSearch } from '../../../../shared/ui/QuickSearch';
 import { SettingsPanel } from '../../../../shared/ui/SettingsPanel';
 import { MarkdownComposer } from '../../../../shared/ui/MarkdownComposer';
+import { TopicComposerModal } from '../../../../shared/ui/TopicComposerModal';
 import { PollCard } from '../../../../shared/ui/PollCard';
 import { UserCardPopover } from '../../../../shared/ui/UserCardPopover';
 import { PostActionBar } from '../../../../shared/ui/PostActionBar';
@@ -22,6 +23,7 @@ import {
   IconBell,
   IconClose,
   IconPlay,
+  IconPlus,
   IconRefresh,
   IconSearch,
   IconSettings,
@@ -40,6 +42,7 @@ export function FeishuEmbeddedApp({ apiOrigin, hostFusion, initialTopic, onExit 
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const replyTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const [composerOpen, setComposerOpen] = useState(false);
 
   const f = useHostForum({ rootRef, scrollRef, apiOrigin, initialTopic, onExit });
 
@@ -116,6 +119,17 @@ export function FeishuEmbeddedApp({ apiOrigin, hostFusion, initialTopic, onExit 
         )}
 
         <div class="ld-ef-bar-right">
+          {f.user && (
+            <button
+              type="button"
+              class="ld-ef-tab is-active"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+              onClick={() => setComposerOpen(true)}
+            >
+              <IconPlus size={12} />
+              <span>新建</span>
+            </button>
+          )}
           {f.activeTopic && f.reader.detail && (
             <button
               type="button"
@@ -507,6 +521,22 @@ export function FeishuEmbeddedApp({ apiOrigin, hostFusion, initialTopic, onExit 
       )}
 
       <AutoReadDock autoReader={f.autoReader} hasActiveTopic={Boolean(f.activeTopic)} />
+
+      <TopicComposerModal
+        open={composerOpen}
+        categories={f.categories}
+        defaultCategoryId={f.feed.state.activeCategoryId}
+        dialogTitle="新建云文档"
+        titlePlaceholder="输入云文档标题…"
+        submitLabel="保存文档"
+        onClose={() => setComposerOpen(false)}
+        onCreated={(id) => {
+          setComposerOpen(false);
+          f.openTopic({ id });
+          void f.feed.reload();
+        }}
+        onToast={f.pushToast}
+      />
 
       {f.toasts.length > 0 && (
         <div class="ld-ef-toast-stack">

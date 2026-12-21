@@ -6,6 +6,7 @@ import { QuickSearch } from '@ld-shared/ui/QuickSearch';
 import { SettingsPanel } from '@ld-shared/ui/SettingsPanel';
 import { SiteLauncher } from '@ld-shared/ui/SiteLauncher';
 import { AutoReadDock } from '@ld-shared/ui/AutoReadDock';
+import { TopicComposerModal } from '@ld-shared/ui/TopicComposerModal';
 import { NotificationPopover } from '@ld-shared/ui/NotificationPopover';
 import { Scope } from '@ld-shared/runtime/scope';
 import {
@@ -109,6 +110,8 @@ export function App({ onDisableOverride }: TerminalAppProps = {}) {
     setSettingsOpen,
     searchOpen,
     setSearchOpen,
+    composerOpen,
+    setComposerOpen,
     sitesOpen,
     setSitesOpen,
     selectedIndex,
@@ -236,6 +239,12 @@ export function App({ onDisableOverride }: TerminalAppProps = {}) {
         setThemePref('variant', 'nvim');
         return;
       }
+      if (e.key === 'n' && !e.metaKey && !e.ctrlKey && !e.altKey && !activeTopic) {
+        e.preventDefault();
+        if (user) setComposerOpen(true);
+        else pushToast('login required before :new', 'warning');
+        return;
+      }
       if (!activeTopic && visibleTopics.length > 0) {
         if (e.key === 'j' || e.key === 'ArrowDown') {
           e.preventDefault();
@@ -265,6 +274,7 @@ export function App({ onDisableOverride }: TerminalAppProps = {}) {
     setSelectedIndex,
     setThemePref,
     showTree,
+    user,
     visibleTopics,
   ]);
 
@@ -320,6 +330,10 @@ export function App({ onDisableOverride }: TerminalAppProps = {}) {
       case 'auto':
       case 'autoread':
         autoReader.setPanelOpen((v) => !v);
+        return true;
+      case 'new':
+        if (user) setComposerOpen(true);
+        else pushToast('login required before :new', 'warning');
         return true;
       case 'config':
       case 'set':
@@ -452,6 +466,14 @@ export function App({ onDisableOverride }: TerminalAppProps = {}) {
             onClick={() => autoReader.setPanelOpen((v) => !v)}
           >
             /watch
+          </button>
+          <button
+            type="button"
+            class="ld-term-cmd-btn"
+            title="New buffer topic (key: n)"
+            onClick={() => (user ? setComposerOpen(true) : pushToast('login required before :new', 'warning'))}
+          >
+            /new
           </button>
           <button
             type="button"
@@ -771,6 +793,22 @@ export function App({ onDisableOverride }: TerminalAppProps = {}) {
       />
 
       <AutoReadDock autoReader={autoReader} hasActiveTopic={Boolean(activeTopic)} />
+
+      <TopicComposerModal
+        open={composerOpen}
+        categories={categories}
+        defaultCategoryId={feed.state.activeCategoryId}
+        dialogTitle=":new buffer"
+        titlePlaceholder="buffer title..."
+        submitLabel=":wq publish"
+        onClose={() => setComposerOpen(false)}
+        onCreated={(id) => {
+          setComposerOpen(false);
+          openTopic({ id });
+          void feed.reload();
+        }}
+        onToast={pushToast}
+      />
 
       {toasts.length > 0 && (
         <div class="ld-term-toast-stack" aria-live="polite">

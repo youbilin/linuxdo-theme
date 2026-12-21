@@ -12,6 +12,7 @@ import { QuickSearch } from '@ld-shared/ui/QuickSearch';
 import { SettingsPanel } from '@ld-shared/ui/SettingsPanel';
 import { SiteLauncher } from '@ld-shared/ui/SiteLauncher';
 import { MarkdownComposer } from '@ld-shared/ui/MarkdownComposer';
+import { TopicComposerModal } from '@ld-shared/ui/TopicComposerModal';
 import { PollCard } from '@ld-shared/ui/PollCard';
 import { UserCardPopover } from '@ld-shared/ui/UserCardPopover';
 import { PostActionBar } from '@ld-shared/ui/PostActionBar';
@@ -30,6 +31,7 @@ import {
   IconBookOpen,
   IconMore,
   IconPlay,
+  IconPlus,
   IconSearch,
   IconStar,
 } from '@ld-shared/ui/DisguiseIcons';
@@ -113,6 +115,8 @@ export function App({ onDisableOverride }: LarkAppProps = {}) {
     setSettingsOpen,
     searchOpen,
     setSearchOpen,
+    composerOpen,
+    setComposerOpen,
     sitesOpen,
     setSitesOpen,
     disableTheme,
@@ -174,6 +178,15 @@ export function App({ onDisableOverride }: LarkAppProps = {}) {
         </button>
 
         <div class="ld-lark-topbar-right" onClick={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            class="ld-lark-icon-btn"
+            title="新建云文档"
+            aria-label="新建云文档"
+            onClick={() => (user ? setComposerOpen(true) : pushToast('请先登录 LINUX DO 账号', 'warning'))}
+          >
+            <IconPlus size={15} />
+          </button>
           <button
             type="button"
             class="ld-lark-share-btn"
@@ -778,6 +791,22 @@ export function App({ onDisableOverride }: LarkAppProps = {}) {
       )}
 
       <AutoReadDock autoReader={autoReader} hasActiveTopic={Boolean(activeTopic)} />
+
+      <TopicComposerModal
+        open={composerOpen}
+        categories={categories}
+        defaultCategoryId={feed.state.activeCategoryId}
+        dialogTitle="新建云文档"
+        titlePlaceholder="输入云文档标题…"
+        submitLabel="创建并保存"
+        onClose={() => setComposerOpen(false)}
+        onCreated={(id) => {
+          setComposerOpen(false);
+          openTopic({ id });
+          void feed.reload();
+        }}
+        onToast={pushToast}
+      />
 
       {toasts.length > 0 && (
         <div class="ld-lark-toast-stack">

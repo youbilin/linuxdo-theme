@@ -10,8 +10,8 @@
   "dist": "dist/linuxdo-wecom.user.js",
   "build": {
     "budget": {
-      "raw": 389120,
-      "gzip": 122880
+      "raw": 419840,
+      "gzip": 126976
     }
   },
   "tags": ["wecom", "im", "chat", "linuxdo", "discourse"],

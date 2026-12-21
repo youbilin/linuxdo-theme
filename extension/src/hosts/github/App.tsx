@@ -9,6 +9,7 @@ import { formatSubcategoryLabel } from '../../../../shared/utils/categories';
 import { QuickSearch } from '../../../../shared/ui/QuickSearch';
 import { SettingsPanel } from '../../../../shared/ui/SettingsPanel';
 import { MarkdownComposer } from '../../../../shared/ui/MarkdownComposer';
+import { TopicComposerModal } from '../../../../shared/ui/TopicComposerModal';
 import { PollCard } from '../../../../shared/ui/PollCard';
 import { UserCardPopover } from '../../../../shared/ui/UserCardPopover';
 import { PostActionBar } from '../../../../shared/ui/PostActionBar';
@@ -22,6 +23,7 @@ import {
   IconBell,
   IconClose,
   IconPlay,
+  IconPlus,
   IconRefresh,
   IconSearch,
   IconSettings,
@@ -79,6 +81,7 @@ export function GitHubHostApp({ apiOrigin, hostFusion, variant, initialTopic, on
   const replyTextareaRef = useRef<HTMLTextAreaElement>(null);
 
   const [ghTheme, setGhTheme] = useState<'light' | 'dark'>(() => detectGitHubColorMode());
+  const [composerOpen, setComposerOpen] = useState(false);
 
   // Watch GitHub's color-mode attribute live
   useEffect(() => {
@@ -251,10 +254,21 @@ export function GitHubHostApp({ apiOrigin, hostFusion, variant, initialTopic, on
               <IconSettings size={14} />
             </button>
 
-            <button type="button" class="ld-gh-btn ld-gh-btn-green" onClick={() => feed.reload()}>
+            <button type="button" class={`ld-gh-btn${user ? '' : ' ld-gh-btn-green'}`} onClick={() => feed.reload()}>
               <IconRefresh size={13} />
               <span>Sync</span>
             </button>
+
+            {user && (
+              <button
+                type="button"
+                class="ld-gh-btn ld-gh-btn-green"
+                onClick={() => setComposerOpen(true)}
+              >
+                <IconPlus size={13} />
+                <span>New issue</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -741,6 +755,22 @@ export function GitHubHostApp({ apiOrigin, hostFusion, variant, initialTopic, on
       )}
 
       <AutoReadDock autoReader={autoReader} hasActiveTopic={Boolean(activeTopic)} />
+
+      <TopicComposerModal
+        open={composerOpen}
+        categories={categories}
+        defaultCategoryId={feed.state.activeCategoryId}
+        dialogTitle="New issue"
+        titlePlaceholder="Title"
+        submitLabel="Submit new issue"
+        onClose={() => setComposerOpen(false)}
+        onCreated={(id) => {
+          setComposerOpen(false);
+          openTopic({ id });
+          void feed.reload();
+        }}
+        onToast={pushToast}
+      />
 
       {toasts.length > 0 && (
         <div class="ld-gh-toast-stack">

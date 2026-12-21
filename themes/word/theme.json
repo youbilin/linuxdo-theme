@@ -10,8 +10,8 @@
   "dist": "dist/linuxdo-word.user.js",
   "build": {
     "budget": {
-      "raw": 389120,
-      "gzip": 122880
+      "raw": 419840,
+      "gzip": 126976
     }
   },
   "tags": ["word", "office", "doc", "linuxdo", "discourse"],

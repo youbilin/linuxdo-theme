@@ -107,6 +107,7 @@ export function useThemeShell(options: UseThemeShellOptions) {
   const [activeTopic, setActiveTopic] = useState<ActiveTopicRef | null>(initialRoute.initialTopic);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [composerOpen, setComposerOpen] = useState(false);
   const [sitesOpen, setSitesOpen] = useState(false);
   const [focusReader, setFocusReader] = useState(false);
   const [readMap, setReadMap] = useState(() => loadReadMap());
@@ -699,6 +700,8 @@ export function useThemeShell(options: UseThemeShellOptions) {
     setSettingsOpen,
     searchOpen,
     setSearchOpen,
+    composerOpen,
+    setComposerOpen,
     sitesOpen,
     setSitesOpen,
     selectedIndex,

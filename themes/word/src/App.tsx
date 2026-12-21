@@ -11,6 +11,7 @@ import { QuickSearch } from '@ld-shared/ui/QuickSearch';
 import { SettingsPanel } from '@ld-shared/ui/SettingsPanel';
 import { SiteLauncher } from '@ld-shared/ui/SiteLauncher';
 import { MarkdownComposer } from '@ld-shared/ui/MarkdownComposer';
+import { TopicComposerModal } from '@ld-shared/ui/TopicComposerModal';
 import { PollCard } from '@ld-shared/ui/PollCard';
 import { UserCardPopover } from '@ld-shared/ui/UserCardPopover';
 import { PostActionBar } from '@ld-shared/ui/PostActionBar';
@@ -25,6 +26,7 @@ import {
   IconHome,
   IconMoon,
   IconPlay,
+  IconPlus,
   IconPrint,
   IconRestore,
   IconSearch,
@@ -94,6 +96,8 @@ export function App({ onDisableOverride }: WordAppProps = {}) {
     setSettingsOpen,
     searchOpen,
     setSearchOpen,
+    composerOpen,
+    setComposerOpen,
     sitesOpen,
     setSitesOpen,
     disableTheme,
@@ -234,6 +238,15 @@ export function App({ onDisableOverride }: WordAppProps = {}) {
         <div class="ld-word-ribbon">
           <div class="ld-word-group">
             <div class="ld-word-group-row">
+              <button
+                type="button"
+                class="ld-word-cmd is-wide"
+                title="新建文档"
+                onClick={() => (user ? setComposerOpen(true) : pushToast('请先登录 LINUX DO 账号', 'warning'))}
+              >
+                <IconPlus size={15} />
+                <span>新建</span>
+              </button>
               <button
                 type="button"
                 class="ld-word-cmd is-wide"
@@ -757,6 +770,22 @@ export function App({ onDisableOverride }: WordAppProps = {}) {
       )}
 
       <AutoReadDock autoReader={autoReader} hasActiveTopic={Boolean(activeTopic)} />
+
+      <TopicComposerModal
+        open={composerOpen}
+        categories={categories}
+        defaultCategoryId={feed.state.activeCategoryId}
+        dialogTitle="新建文档"
+        titlePlaceholder="输入文档标题…"
+        submitLabel="保存文档"
+        onClose={() => setComposerOpen(false)}
+        onCreated={(id) => {
+          setComposerOpen(false);
+          openTopic({ id });
+          void feed.reload();
+        }}
+        onToast={pushToast}
+      />
 
       {toasts.length > 0 && (
         <div class="ld-word-toast-stack">

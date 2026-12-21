@@ -208,6 +208,21 @@
   background: var(--et-hover);
 }
 
+.ld-et-empty-row td {
+  height: 28px;
+  padding: 0 10px;
+}
+
+.ld-et-empty-row td:not(.ld-et-rownum) {
+  cursor: cell;
+}
+
+.ld-et-cell-active {
+  outline: 2px solid var(--et-accent);
+  outline-offset: -2px;
+  background: color-mix(in srgb, var(--et-accent) 4%, transparent);
+}
+
 .ld-et-title {
   color: var(--et-text);
   text-decoration: none;

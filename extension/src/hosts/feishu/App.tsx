@@ -20,6 +20,7 @@ import { AutoReadDock } from '../../../../shared/ui/AutoReadDock';
 import {
   IconBack,
   IconBell,
+  IconClose,
   IconPlay,
   IconRefresh,
   IconSearch,
@@ -144,11 +145,11 @@ export function FeishuEmbeddedApp({ apiOrigin, hostFusion, initialTopic, onExit 
             type="button"
             class={`ld-ef-icon-btn${f.autoReader.state.status === 'running' ? ' is-active' : ''}`}
             data-ld-part="autoread-trigger"
-            title="自动浏览（当前话题 / 随机话题 · Alt+Shift+A）"
+            aria-label="自动浏览"
+            title="同步阅读节奏 (Alt+Shift+A)"
             onClick={() => f.autoReader.setPanelOpen((v) => !v)}
           >
             <IconPlay size={12} />
-            <span>自动浏览</span>
           </button>
           <button
             type="button"
@@ -186,10 +187,11 @@ export function FeishuEmbeddedApp({ apiOrigin, hostFusion, initialTopic, onExit 
           <button
             type="button"
             class="ld-ef-icon-btn"
-            title={`返回真实飞书 (${hostFusion.bossKeyShortcut})`}
+            aria-label="返回原页面"
+            title={`返回飞书页面 (${hostFusion.bossKeyShortcut})`}
             onClick={onExit}
           >
-            退出
+            <IconClose size={14} />
           </button>
         </div>
       </div>

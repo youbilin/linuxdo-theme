@@ -168,13 +168,12 @@ export function App({ onDisableOverride }: WordAppProps = {}) {
               type="button"
               class={`ld-word-tb-btn${autoReader.state.status === 'running' ? ' is-active' : ''}`}
               data-ld-part="autoread-trigger"
-              title="自动浏览（当前话题 / 随机话题 · Alt+Shift+A）"
+              title="同步阅读进度 (Alt+Shift+A)"
               aria-label="自动浏览"
               aria-pressed={autoReader.state.panelOpen}
               onClick={() => autoReader.setPanelOpen((v) => !v)}
             >
-              <IconPlay size={13} />
-              <span>自动浏览</span>
+              <IconPlay size={14} />
             </button>
             <button
               type="button"
@@ -237,38 +236,64 @@ export function App({ onDisableOverride }: WordAppProps = {}) {
             <div class="ld-word-group-row">
               <button
                 type="button"
+                class="ld-word-cmd is-wide"
+                title="复制当前文档链接"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(location.href);
+                  pushToast('已复制文档链接');
+                }}
+              >
+                <span class="ld-word-glyph">📋</span>
+                <span>复制</span>
+              </button>
+              <button
+                type="button"
                 class={`ld-word-cmd is-wide${showNavPane ? ' is-active' : ''}`}
                 onClick={() => setThemePref('showNavPane', !showNavPane)}
               >
                 <IconSidebar size={16} />
                 <span>导航窗格</span>
               </button>
+            </div>
+            <div class="ld-word-group-caption">剪贴板与窗格</div>
+          </div>
+
+          <div class="ld-word-group">
+            <div class="ld-word-group-row">
               <button
                 type="button"
                 class={`ld-word-cmd is-wide${!activeTopic && feed.state.feedKind === 'latest' ? ' is-active' : ''}`}
                 onClick={() => navigateFeed('latest', null)}
               >
-                <span class="ld-word-glyph">A</span>
-                <span>最新</span>
+                <span class="ld-word-glyph">¶</span>
+                <span>正文</span>
               </button>
               <button
                 type="button"
                 class={`ld-word-cmd is-wide${!activeTopic && feed.state.feedKind === 'unread' ? ' is-active' : ''}`}
                 onClick={() => navigateFeed('unread', null)}
               >
-                <span class="ld-word-glyph">U</span>
-                <span>未读</span>
+                <span class="ld-word-glyph">Δ</span>
+                <span>修订</span>
               </button>
               <button
                 type="button"
                 class={`ld-word-cmd is-wide${!activeTopic && feed.state.feedKind === 'top' ? ' is-active' : ''}`}
                 onClick={() => navigateFeed('top', null)}
               >
-                <span class="ld-word-glyph">H</span>
-                <span>热门</span>
+                <span class="ld-word-glyph">★</span>
+                <span>重点</span>
+              </button>
+              <button
+                type="button"
+                class={`ld-word-cmd is-wide${!activeTopic && feed.state.feedKind === 'bookmarks' ? ' is-active' : ''}`}
+                onClick={() => navigateFeed('bookmarks', null)}
+              >
+                <span class="ld-word-glyph">§</span>
+                <span>书签</span>
               </button>
             </div>
-            <div class="ld-word-group-caption">视图</div>
+            <div class="ld-word-group-caption">文档样式</div>
           </div>
 
           <div class="ld-word-group">

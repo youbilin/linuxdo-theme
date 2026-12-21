@@ -32,6 +32,7 @@ import {
   type ExtensionThemeId,
 } from '../types';
 import { matchesShortcut } from '../hosts/shortcut';
+import { renderBossMaskContent } from './boss-mask';
 
 // Signal theme chunks that they are managed by the MV3 extension runtime,
 // NOT standalone userscripts (so they export `mountTheme` without auto-booting).
@@ -147,17 +148,12 @@ function setBossMask(show: boolean): void {
   const mask = document.createElement('div');
   mask.id = BOSS_MASK_ID;
   mask.setAttribute('data-ld-boss-mask', '1');
-  mask.style.cssText =
-    'position:fixed;inset:0;z-index:2147483647;background:#ffffff;color:#1f2328;' +
-    'display:flex;flex-direction:column;align-items:center;justify-content:center;' +
-    'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;';
-  mask.innerHTML =
-    '<div style="max-width:420px;text-align:center;opacity:0.72">' +
-    '<div style="font-size:15px;font-weight:600;margin-bottom:6px">Workspace Ready</div>' +
-    '<div style="font-size:12.5px;color:#59636e">Press ' +
-    (currentConfig.hostFusion.bossKeyShortcut || 'Alt+B') +
-    ' to resume.</div>' +
-    '</div>';
+  const isDark =
+    currentConfig.settings?.theme === 'dark' ||
+    (currentConfig.settings?.theme !== 'light' &&
+      (activeThemeId === 'terminal' ||
+        Boolean(window.matchMedia?.('(prefers-color-scheme: dark)').matches)));
+  renderBossMaskContent(mask, isDark);
   mask.addEventListener('dblclick', () => setBossMask(false));
   (document.body || document.documentElement).appendChild(mask);
 }

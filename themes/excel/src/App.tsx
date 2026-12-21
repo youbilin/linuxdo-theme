@@ -59,6 +59,10 @@ export function App({ onDisableOverride }: ExcelAppProps = {}) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const replyTextareaRef = useRef<HTMLTextAreaElement>(null);
   const [hoveredRow, setHoveredRow] = useState<{ idx: number; title: string } | null>(null);
+  const [selectedCell, setSelectedCell] = useState<{ row: number; col: string }>({
+    row: 1,
+    col: 'D',
+  });
   const [notifOpen, setNotifOpen] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [replying, setReplying] = useState(false);
@@ -192,13 +196,12 @@ export function App({ onDisableOverride }: ExcelAppProps = {}) {
               type="button"
               class={`ld-excel-icon-btn${autoReader.state.status === 'running' ? ' is-active' : ''}`}
               data-ld-part="autoread-trigger"
-              title="自动浏览（当前话题 / 随机话题 · Alt+Shift+A）"
+              title="同步工作表进度 (Alt+Shift+A)"
               aria-label="自动浏览"
               aria-pressed={autoReader.state.panelOpen}
               onClick={() => autoReader.setPanelOpen((v) => !v)}
             >
-              <IconPlay size={13} />
-              <span>自动浏览</span>
+              <IconPlay size={14} />
             </button>
             <button
               type="button"
@@ -336,8 +339,8 @@ export function App({ onDisableOverride }: ExcelAppProps = {}) {
             {activeTopic
               ? `B${reader.posts.length || 1}`
               : hoveredRow
-                ? `D${hoveredRow.idx}`
-                : 'A1'}
+                ? `${metaLeading ? 'D' : 'A'}${hoveredRow.idx}`
+                : `${selectedCell.col}${selectedCell.row}`}
           </div>
           <div class="ld-excel-fx-badge">fx</div>
           <div class="ld-excel-fx-path">
@@ -513,6 +516,33 @@ export function App({ onDisableOverride }: ExcelAppProps = {}) {
                           </td>
                         </>
                       )}
+                    </tr>
+                  );
+                })}
+                {Array.from({ length: Math.max(0, 34 - visibleTopics.length) }, (_, i) => {
+                  const rowNum = visibleTopics.length + i + 1;
+                  const cols = [
+                    ...(metaLeading ? ['A', 'B', 'C'] : []),
+                    metaLeading ? 'D' : 'A',
+                    ...(metaCol ? [metaLeading ? 'E' : 'B'] : []),
+                    ...(!metaLeading ? (metaCol ? ['C', 'D', 'E'] : ['B', 'C', 'D']) : []),
+                  ];
+                  return (
+                    <tr key={`empty-${rowNum}`} class="ld-excel-row ld-excel-empty-row">
+                      {showRowIndex && <td class="ld-excel-rownum">{rowNum}</td>}
+                      {cols.map((col) => {
+                        const active = !hoveredRow && selectedCell.row === rowNum && selectedCell.col === col;
+                        return (
+                          <td
+                            key={col}
+                            class={active ? 'ld-excel-cell-selected' : undefined}
+                            onClick={() => {
+                              setHoveredRow(null);
+                              setSelectedCell({ row: rowNum, col });
+                            }}
+                          />
+                        );
+                      })}
                     </tr>
                   );
                 })}

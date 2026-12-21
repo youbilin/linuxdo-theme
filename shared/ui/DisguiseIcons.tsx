@@ -259,3 +259,15 @@ export const IconPlay = (p: IconProps) => (
     <polygon points="6 4 20 12 6 20 6 4" />
   </Svg>
 );
+
+export const IconClose = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M18 6 6 18M6 6l12 12" />
+  </Svg>
+);
+
+export const IconPlus = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 5v14M5 12h14" />
+  </Svg>
+);

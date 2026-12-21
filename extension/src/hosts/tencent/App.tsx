@@ -19,6 +19,7 @@ import { AutoReadDock } from '../../../../shared/ui/AutoReadDock';
 import {
   IconBack,
   IconBell,
+  IconClose,
   IconPlay,
   IconRefresh,
   IconSearch,
@@ -39,6 +40,10 @@ export function TencentEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopi
   const scrollRef = useRef<HTMLDivElement>(null);
   const replyTextareaRef = useRef<HTMLTextAreaElement>(null);
   const [hoveredRow, setHoveredRow] = useState<number>(1);
+  const [selectedCell, setSelectedCell] = useState<{ row: number; col: 'A' | 'B' | 'C' | 'D' | 'E' }>({
+    row: 1,
+    col: 'D',
+  });
   const mode = variant === 'doc' ? 'doc' : 'sheet';
 
   const f = useHostForum({ rootRef, scrollRef, apiOrigin, initialTopic, onExit });
@@ -56,7 +61,7 @@ export function TencentEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopi
       {/* ── Compact Formula / Filter Strip (Zero Duplicate Topbar/Ribbon!) ── */}
       <div class="ld-et-fxbar" data-ld-part="topbar">
         <span class="ld-et-cell-ref">
-          {mode === 'doc' ? '§' : f.activeTopic ? `B${f.reader.posts.length || 1}` : `D${hoveredRow}`}
+          {mode === 'doc' ? '§' : f.activeTopic ? `B${f.reader.posts.length || 1}` : `${selectedCell.col}${selectedCell.row}`}
         </span>
         <span class="ld-et-fx">{mode === 'doc' ? '¶' : 'fx'}</span>
         <div class="ld-et-fx-tools">
@@ -109,11 +114,11 @@ export function TencentEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopi
             type="button"
             class={`ld-et-btn${f.autoReader.state.status === 'running' ? ' is-active' : ''}`}
             data-ld-part="autoread-trigger"
-            title="自动浏览（当前话题 / 随机话题 · Alt+Shift+A）"
+            aria-label="自动浏览"
+            title="同步工作表进度 (Alt+Shift+A)"
             onClick={() => f.autoReader.setPanelOpen((v) => !v)}
           >
             <IconPlay size={12} />
-            <span>自动浏览</span>
           </button>
           <button
             type="button"
@@ -146,10 +151,11 @@ export function TencentEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopi
           <button
             type="button"
             class="ld-et-btn"
+            aria-label="返回原页面"
             title={`恢复真实腾讯文档 (${hostFusion.bossKeyShortcut})`}
             onClick={onExit}
           >
-            退出
+            <IconClose size={13} />
           </button>
         </div>
       </div>
@@ -383,6 +389,27 @@ export function TencentEmbeddedApp({ apiOrigin, hostFusion, variant, initialTopi
                       </a>
                     </td>
                     <td>{cat && <span class="ld-et-pill">{cat.name}</span>}</td>
+                  </tr>
+                );
+              })}
+              {Array.from({ length: Math.max(0, 32 - f.visibleTopics.length) }, (_, i) => {
+                const rowNum = f.visibleTopics.length + i + 1;
+                return (
+                  <tr key={`empty-${rowNum}`} class="ld-et-empty-row">
+                    <td class="ld-et-rownum">{rowNum}</td>
+                    {(['A', 'B', 'C', 'D', 'E'] as const).map((col) => {
+                      const active = selectedCell.row === rowNum && selectedCell.col === col;
+                      return (
+                        <td
+                          key={col}
+                          class={active ? 'ld-et-cell-active' : undefined}
+                          onClick={() => {
+                            setHoveredRow(rowNum);
+                            setSelectedCell({ row: rowNum, col });
+                          }}
+                        />
+                      );
+                    })}
                   </tr>
                 );
               })}

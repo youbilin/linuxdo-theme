@@ -461,13 +461,12 @@ export function App({ onDisableOverride }: WeComAppProps = {}) {
               type="button"
               class={`ld-wecom-mini-btn${autoReader.state.status === 'running' ? ' is-active' : ''}`}
               data-ld-part="autoread-trigger"
-              title="自动浏览（当前话题 / 随机话题 · Alt+Shift+A）"
+              title="同步会话进度 (Alt+Shift+A)"
               aria-label="自动浏览"
               aria-pressed={autoReader.state.panelOpen}
               onClick={() => autoReader.setPanelOpen((v) => !v)}
             >
-              <IconPlay size={12} />
-              <span>自动浏览</span>
+              <IconPlay size={13} />
             </button>
             <button
               type="button"

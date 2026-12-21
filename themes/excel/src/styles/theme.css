@@ -391,6 +391,25 @@
   box-shadow: inset 0 0 0 1px var(--ex-accent);
 }
 
+.ld-excel-empty-row {
+  cursor: cell;
+}
+
+.ld-excel-empty-row td {
+  height: 28px;
+  padding: 0 10px;
+}
+
+.ld-excel-table td.ld-excel-cell-selected {
+  outline: 2px solid var(--ex-accent);
+  outline-offset: -2px;
+  background: color-mix(in srgb, var(--ex-accent) 4%, transparent);
+}
+
+.ld-excel-table thead tr.ld-excel-letters th {
+  cursor: col-resize;
+}
+
 .ld-excel-row.is-read .ld-excel-title-link {
   color: var(--ex-muted);
   font-weight: 400;

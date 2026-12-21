@@ -20,6 +20,7 @@ import { AutoReadDock } from '../../../../shared/ui/AutoReadDock';
 import {
   IconBack,
   IconBell,
+  IconClose,
   IconPlay,
   IconRefresh,
   IconSearch,
@@ -225,11 +226,11 @@ export function GitHubHostApp({ apiOrigin, hostFusion, variant, initialTopic, on
               type="button"
               class={`ld-gh-btn${autoReader.state.status === 'running' ? ' ld-gh-btn-green' : ''}`}
               data-ld-part="autoread-trigger"
-              title="自动浏览 (Current / Random · Alt+Shift+A)"
+              aria-label="自动浏览"
+              title="Auto-sync reading progress (Alt+Shift+A)"
               onClick={() => autoReader.setPanelOpen((v) => !v)}
             >
               <IconPlay size={12} />
-              <span>自动浏览</span>
             </button>
 
             <button
@@ -258,10 +259,11 @@ export function GitHubHostApp({ apiOrigin, hostFusion, variant, initialTopic, on
             <button
               type="button"
               class="ld-gh-btn"
+              aria-label="Return to repository"
               title={`Return to GitHub (${hostFusion.toggleShortcut} / ${hostFusion.bossKeyShortcut})`}
               onClick={onExit}
             >
-              Close
+              <IconClose size={13} />
             </button>
           </div>
 
@@ -349,9 +351,9 @@ export function GitHubHostApp({ apiOrigin, hostFusion, variant, initialTopic, on
                 </span>
               </div>
               <div class="ld-gh-box-head-right">
-                <span>{user ? `@${user.username}` : 'Guest view'}</span>
+                <span>{user ? `@${user.username}` : 'Read-only'}</span>
                 <span>·</span>
-                <span>{hostFusion.bossKeyShortcut} hide</span>
+                <span>Sort: Updated ▾</span>
               </div>
             </div>
 
@@ -473,11 +475,11 @@ export function GitHubHostApp({ apiOrigin, hostFusion, variant, initialTopic, on
                   type="button"
                   class={`ld-gh-btn${autoReader.state.status === 'running' ? ' ld-gh-btn-green' : ''}`}
                   data-ld-part="autoread-trigger"
-                  title="自动浏览 (Current / Random · Alt+Shift+A)"
+                  aria-label="自动浏览"
+                  title="Auto-sync reading progress (Alt+Shift+A)"
                   onClick={() => autoReader.setPanelOpen((v) => !v)}
                 >
                   <IconPlay size={12} />
-                  <span>自动浏览</span>
                 </button>
                 <button
                   type="button"
@@ -486,8 +488,14 @@ export function GitHubHostApp({ apiOrigin, hostFusion, variant, initialTopic, on
                 >
                   {settings.onlyOP ? 'Author only: ON' : 'All comments'}
                 </button>
-                <button type="button" class="ld-gh-btn" onClick={onExit}>
-                  Return to GitHub
+                <button
+                  type="button"
+                  class="ld-gh-btn"
+                  aria-label="Return to repository"
+                  title="Return to repository (Esc)"
+                  onClick={onExit}
+                >
+                  <IconClose size={13} />
                 </button>
               </div>
             </div>

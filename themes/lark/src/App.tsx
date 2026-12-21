@@ -196,11 +196,10 @@ export function App({ onDisableOverride }: LarkAppProps = {}) {
             data-ld-part="autoread-trigger"
             aria-label="自动浏览"
             aria-pressed={autoReader.state.panelOpen}
-            title="自动浏览（当前话题 / 随机话题 · Alt+Shift+A）"
+            title="同步阅读进度 (Alt+Shift+A)"
             onClick={() => autoReader.setPanelOpen((v) => !v)}
           >
-            <IconPlay size={14} />
-            <span>自动浏览</span>
+            <IconPlay size={15} />
           </button>
 
           <button
@@ -248,6 +247,17 @@ export function App({ onDisableOverride }: LarkAppProps = {}) {
 
           {menuOpen && (
             <div class="ld-lark-menu-pop" role="menu">
+              <button
+                type="button"
+                class="ld-lark-menu-item"
+                onClick={() => {
+                  setThemePref('docMode', isDocMode ? 'classic' : 'document');
+                  setMenuOpen(false);
+                }}
+              >
+                <span>阅读排版</span>
+                <span>{isDocMode ? '文档视图' : '经典视图'}</span>
+              </button>
               <button
                 type="button"
                 class="ld-lark-menu-item"
@@ -680,53 +690,44 @@ export function App({ onDisableOverride }: LarkAppProps = {}) {
                 )}
               </article>
 
-              {/* V2 Bottom-Left Doc/Classic Switch */}
-              <button
-                type="button"
-                class="ld-lark-mode-pill"
-                onClick={() => setThemePref('docMode', isDocMode ? 'classic' : 'document')}
-              >
-                {isDocMode ? '经典视图' : '文档视图'}
-              </button>
-
-              {/* V2 Bottom-Right Hover Timeline + Back Button (zero script FAB look) */}
-              <div
-                class="ld-lark-v2-corner"
-                onMouseEnter={() => setTimelineHover(true)}
-                onMouseLeave={() => setTimelineHover(false)}
-              >
-                {timelineHover && reader.detail && (
-                  <div class="ld-lark-v2-timeline">
-                    <div>
-                      进度：{reader.posts.length} / {reader.detail.highest_post_number}
+              {/* Subtle Bottom-Right Hover Outline / Progress Chip (No conspicuous script pills) */}
+              {reader.detail && (
+                <div
+                  class="ld-lark-v2-corner"
+                  onMouseEnter={() => setTimelineHover(true)}
+                  onMouseLeave={() => setTimelineHover(false)}
+                >
+                  {timelineHover && (
+                    <div class="ld-lark-v2-timeline">
+                      <div>
+                        章节进度：{reader.posts.length} / {reader.detail.highest_post_number}
+                      </div>
+                      <input
+                        type="range"
+                        min={1}
+                        max={Math.max(1, reader.detail.highest_post_number)}
+                        value={reader.posts.length}
+                        onChange={(e) => void reader.jumpToFloor(Number((e.target as HTMLInputElement).value))}
+                      />
+                      <button
+                        type="button"
+                        class="ld-lark-menu-item"
+                        onClick={() => scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
+                      >
+                        回到文档顶部
+                      </button>
                     </div>
-                    <input
-                      type="range"
-                      min={1}
-                      max={Math.max(1, reader.detail.highest_post_number)}
-                      value={reader.posts.length}
-                      onChange={(e) => void reader.jumpToFloor(Number((e.target as HTMLInputElement).value))}
-                    />
-                    <button
-                      type="button"
-                      class="ld-lark-menu-item"
-                      onClick={() => scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
-                    >
-                      回到文档顶部
-                    </button>
-                  </div>
-                )}
-                <div class="ld-lark-v2-corner-row">
+                  )}
                   <button
                     type="button"
                     class="ld-lark-mode-pill"
-                    style={{ position: 'static' }}
-                    onClick={closeTopic}
+                    onClick={() => scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
+                    title="回到顶部"
                   >
-                    返回目录
+                    § {reader.posts.length} / {reader.detail.highest_post_number}
                   </button>
                 </div>
-              </div>
+              )}
             </section>
           )}
         </main>

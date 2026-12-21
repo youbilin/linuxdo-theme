@@ -326,22 +326,35 @@ body {
 .ext-body {
   flex: 1;
   min-height: 0;
-  padding: 12px 14px 16px;
+  padding: 10px 14px 14px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.ext-body:hover {
   scrollbar-color: var(--ap-border) transparent;
 }
 
 .ext-body::-webkit-scrollbar {
-  width: 5px;
+  width: 4px;
+}
+
+.ext-body::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .ext-body::-webkit-scrollbar-thumb {
-  background: var(--ap-border);
+  background: transparent;
   border-radius: 999px;
+}
+
+.ext-body:hover::-webkit-scrollbar-thumb {
+  background: var(--ap-border);
 }
 
 .ext-loading-box {
@@ -565,27 +578,85 @@ body {
   animation: ext-spin-kf 0.9s linear infinite;
 }
 
+/* ── Quick Stealth Strip (1-row 4-pill bar in Themes tab) ──────────────── */
+.ext-quick-stealth-strip {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ext-quick-pill {
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 9px;
+  border: 0.5px solid var(--ap-hairline);
+  background: var(--ap-surface);
+  color: var(--ap-text-2);
+  box-shadow: var(--ap-shadow-card), var(--ap-inner-hl);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: background 140ms var(--ap-ease), color 140ms var(--ap-ease), border-color 140ms var(--ap-ease), transform 120ms var(--ap-ease);
+}
+
+.ext-quick-pill:hover:not(:disabled) {
+  background: var(--ap-hover);
+  color: var(--ap-text);
+}
+
+.ext-quick-pill:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.ext-quick-pill.is-on {
+  background: var(--ap-accent-soft);
+  border-color: var(--ap-accent-ring);
+  color: var(--ap-accent);
+  font-weight: 600;
+}
+
+.ext-quick-pill-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ap-text-3);
+  opacity: 0.5;
+  flex-shrink: 0;
+}
+
+.ext-quick-pill.is-on .ext-quick-pill-dot {
+  background: var(--ap-accent);
+  opacity: 1;
+}
+
 /* ── 2-Column Bento Theme Cards ────────────────────────────────────────── */
 .ext-theme-grid {
   flex-shrink: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 7px;
 }
 
 .ext-theme-card {
   width: 100%;
   text-align: left;
-  padding: 10px 11px;
-  border-radius: 14px;
+  padding: 9px 10px;
+  border-radius: 13px;
   border: 0;
   background: var(--ap-surface);
   color: var(--ap-text);
-  box-shadow: var(--ap-shadow-card);
+  box-shadow: var(--ap-shadow-card), var(--ap-inner-hl);
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   transition: transform 140ms var(--ap-ease), box-shadow 160ms var(--ap-ease), background 140ms var(--ap-ease);
 }
 
@@ -622,7 +693,7 @@ body {
 }
 
 .ext-theme-card.is-active {
-  box-shadow: 0 0 0 2px var(--ap-accent), 0 4px 14px var(--ap-accent-soft);
+  box-shadow: 0 0 0 1.5px var(--ap-accent), 0 4px 16px var(--ap-accent-soft), var(--ap-inner-hl);
 }
 
 .ext-theme-card-head {

@@ -598,6 +598,16 @@ export function PanelApp() {
       window.matchMedia?.('(prefers-color-scheme: dark)').matches);
 
   const isSidePanelView = typeof window !== 'undefined' && window.innerHeight >= 640;
+  const extVersion =
+    (typeof chrome !== 'undefined' && chrome.runtime?.getManifest?.()?.version) || '2.3.0';
+  const extVerLabel = `v${extVersion.replace(/\.0$/, '')}`;
+
+  const quickStealthItems: Array<{ key: keyof LdSettings; label: string; hint: string }> = [
+    { key: 'hideAvatars', label: '隐头像', hint: '隐藏用户头像 (Q)' },
+    { key: 'hideEmoji', label: '隐表情', hint: '表情转文字 (W)' },
+    { key: 'hidePostImages', label: '隐图片', hint: '楼内图转占位 (E)' },
+    { key: 'watermarkEnabled', label: '防窥水印', hint: '全局防截屏水印' },
+  ];
 
   return (
     <div class="ext-app">
@@ -617,7 +627,7 @@ export function PanelApp() {
             <div class="ext-brand-copy">
               <div class="ext-title-row">
                 <h1 class="ext-title">LINUX DO</h1>
-                <span class="ext-ver">v2.3</span>
+                <span class="ext-ver">{extVerLabel}</span>
               </div>
               <span class="ext-subtitle">当前：{activeMeta?.name || '原版界面'}</span>
             </div>
@@ -727,6 +737,29 @@ export function PanelApp() {
 
         {config && tab === 'themes' && (
           <>
+            <div class="ext-quick-stealth-strip" role="group" aria-label="高频摸鱼快捷开关">
+              {quickStealthItems.map((item) => {
+                const on = Boolean(config.settings[item.key]);
+                return (
+                  <button
+                    key={String(item.key)}
+                    type="button"
+                    role="switch"
+                    aria-checked={on}
+                    title={item.hint}
+                    disabled={busy}
+                    class={`ext-quick-pill${on ? ' is-on' : ''}`}
+                    onClick={() =>
+                      void patchSettings({ [item.key]: !on } as Partial<LdSettings>)
+                    }
+                  >
+                    <span class="ext-quick-pill-dot" aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
             <SectionHeader title="现代与原生外观" badge="懒加载隔离" />
             <div class="ext-theme-grid">
               {coreThemes.map((t) => renderThemeCard(t, false))}

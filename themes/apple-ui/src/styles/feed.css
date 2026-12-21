@@ -5,10 +5,17 @@
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
   padding: var(--ld-main-pad-y) max(var(--ld-main-pad-x), var(--ld-safe-right))
     calc(var(--ld-main-pad-b) + var(--ld-safe-bottom))
     max(var(--ld-main-pad-x), var(--ld-safe-left));
 }
+.ld-apple-main-scroll:hover { scrollbar-color: var(--ld-border-subtle) transparent; }
+.ld-apple-main-scroll::-webkit-scrollbar { width: 6px; }
+.ld-apple-main-scroll::-webkit-scrollbar-track { background: transparent; }
+.ld-apple-main-scroll::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px; }
+.ld-apple-main-scroll:hover::-webkit-scrollbar-thumb { background: var(--ld-border-subtle); }
 
 .ld-apple-feed-container {
   max-width: var(--ld-feed-max);
@@ -61,7 +68,7 @@
 .ld-apple-grouped-list {
   background: var(--ld-bg-surface);
   border-radius: var(--ld-radius-lg);
-  box-shadow: var(--ld-shadow-card);
+  box-shadow: var(--ld-shadow-card), var(--ld-inner-highlight);
   overflow: hidden;
   contain: layout style;
 }
@@ -100,8 +107,11 @@
   border-radius: 0;
   background: var(--ld-bg-hover);
 }
-.ld-apple-topic-row.is-selected { background: var(--ld-accent-soft); }
 .ld-apple-topic-row.is-unread { box-shadow: inset 2.5px 0 0 var(--ld-accent); }
+.ld-apple-topic-row.is-selected {
+  background: var(--ld-accent-soft);
+  box-shadow: inset 3px 0 0 var(--ld-accent);
+}
 .ld-apple-topic-row.is-read .ld-apple-topic-title {
   color: var(--ld-text-read);
   font-weight: 480;

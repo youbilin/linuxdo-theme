@@ -158,8 +158,16 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
   padding: 24px 30px 36px;
 }
+.ld-apple-sheet-scroll:hover { scrollbar-color: var(--ld-border-subtle) transparent; }
+.ld-apple-sheet-scroll::-webkit-scrollbar { width: 6px; }
+.ld-apple-sheet-scroll::-webkit-scrollbar-track { background: transparent; }
+.ld-apple-sheet-scroll::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px; }
+.ld-apple-sheet-scroll:hover::-webkit-scrollbar-thumb { background: var(--ld-border-subtle); }
 
 .ld-apple-article-wrap {
   max-width: 840px;

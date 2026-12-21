@@ -1,4 +1,4 @@
-import type { HostFusionConfig } from '../types';
+import type { BossMaskStyle, HostFusionConfig } from '../types';
 import { SectionHeader, SettingRow, ToggleSwitch } from './components';
 
 interface HostsSectionProps {
@@ -163,6 +163,25 @@ export function HostsSection({
             <option value="redirect">跳转安全网址</option>
           </select>
         </SettingRow>
+        {hostFusion.bossKeyMode === 'mask' && (
+          <SettingRow title="老板键遮罩画面" hint="默认通用办公周报，可按职业自由切换">
+            <select
+              class="ext-select"
+              value={hostFusion.bossMaskStyle || 'auto'}
+              onChange={(e) =>
+                void onPatch({
+                  bossMaskStyle: (e.target as HTMLSelectElement).value as BossMaskStyle,
+                })
+              }
+            >
+              <option value="auto">自动匹配主题（默认周报）</option>
+              <option value="doc">通用办公周报文档</option>
+              <option value="sheet">数据排期表格</option>
+              <option value="terminal">开发构建终端</option>
+              <option value="blank">极简空白页</option>
+            </select>
+          </SettingRow>
+        )}
         {hostFusion.bossKeyMode === 'redirect' && (
           <div class="ext-row-stack">
             <label class="ext-field">

@@ -73,6 +73,8 @@ export const VALID_THEME_IDS = new Set<string>(EXTENSION_THEMES.map((t) => t.id)
 
 export const EXTENSION_CONFIG_KEY = 'ld_ext_config_v2';
 
+export type BossMaskStyle = 'auto' | 'doc' | 'sheet' | 'terminal' | 'blank';
+
 export interface HostFusionConfig {
   /** Enable GitHub native Primer Issues/Discussions parasitism. */
   githubEnabled: boolean;
@@ -106,6 +108,8 @@ export interface HostFusionConfig {
   hideOnBlur: boolean;
   /** Behavior on linux.do tabs when Boss Key fires: fullscreen neutral mask or redirect. */
   bossKeyMode: 'mask' | 'redirect';
+  /** Visual preset for the fullscreen Boss Mask on linux.do (`auto` defaults to universal office doc). */
+  bossMaskStyle: BossMaskStyle;
   /** Safe work URL for redirect mode (must be https://). */
   bossKeyUrl: string;
   /** Discourse API origin for cross-site host proxy. */
@@ -129,6 +133,7 @@ export const DEFAULT_HOST_FUSION: HostFusionConfig = {
   bossKeyShortcut: 'Alt+B',
   hideOnBlur: false,
   bossKeyMode: 'mask',
+  bossMaskStyle: 'auto',
   bossKeyUrl: 'https://github.com',
   apiOrigin: 'https://linux.do',
 };

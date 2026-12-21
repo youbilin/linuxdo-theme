@@ -137,6 +137,19 @@ let currentConfig: ExtensionConfig = {
 };
 let bossMaskActive = false;
 
+function renderBossMaskNode(mask: HTMLElement): void {
+  const isDark =
+    currentConfig.settings?.theme === 'dark' ||
+    (currentConfig.settings?.theme !== 'light' &&
+      (activeThemeId === 'terminal' ||
+        Boolean(window.matchMedia?.('(prefers-color-scheme: dark)').matches)));
+  renderBossMaskContent(mask, {
+    style: currentConfig.hostFusion.bossMaskStyle || 'auto',
+    activeTheme: activeThemeId,
+    isDark,
+  });
+}
+
 function setBossMask(show: boolean): void {
   bossMaskActive = show;
   const existing = document.getElementById(BOSS_MASK_ID);
@@ -144,16 +157,14 @@ function setBossMask(show: boolean): void {
     existing?.remove();
     return;
   }
-  if (existing) return;
+  if (existing) {
+    renderBossMaskNode(existing);
+    return;
+  }
   const mask = document.createElement('div');
   mask.id = BOSS_MASK_ID;
   mask.setAttribute('data-ld-boss-mask', '1');
-  const isDark =
-    currentConfig.settings?.theme === 'dark' ||
-    (currentConfig.settings?.theme !== 'light' &&
-      (activeThemeId === 'terminal' ||
-        Boolean(window.matchMedia?.('(prefers-color-scheme: dark)').matches)));
-  renderBossMaskContent(mask, isDark);
+  renderBossMaskNode(mask);
   mask.addEventListener('dblclick', () => setBossMask(false));
   (document.body || document.documentElement).appendChild(mask);
 }
@@ -253,6 +264,10 @@ async function applyConfig(next: ExtensionConfig): Promise<void> {
   // Same theme active: reconcile settings in-place with ZERO remount!
   if (!themeChanged) {
     saveThemeHint(next.activeTheme, next.settings?.theme);
+    if (bossMaskActive) {
+      const existingMask = document.getElementById(BOSS_MASK_ID);
+      if (existingMask) renderBossMaskNode(existingMask);
+    }
     if (activeThemeId === 'native' && nativeFeatureHost) {
       nativeFeatureHost.reconcile(next.settings);
       return;

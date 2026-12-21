@@ -9,6 +9,7 @@ import {
   DEFAULT_HOST_FUSION,
   EXTENSION_CONFIG_KEY,
   VALID_THEME_IDS,
+  type BossMaskStyle,
   type ExtensionConfig,
   type ExtensionMessage,
   type ExtensionResponse,
@@ -118,6 +119,15 @@ function cleanLabel(raw: unknown, fallback: string, maxLen = 20): string {
   return trimmed || fallback;
 }
 
+const VALID_BOSS_MASK_STYLES = new Set<BossMaskStyle>(['auto', 'doc', 'sheet', 'terminal', 'blank']);
+
+function normalizeBossMaskStyle(raw: unknown): BossMaskStyle {
+  if (typeof raw === 'string' && VALID_BOSS_MASK_STYLES.has(raw as BossMaskStyle)) {
+    return raw as BossMaskStyle;
+  }
+  return DEFAULT_HOST_FUSION.bossMaskStyle;
+}
+
 function normalizeHostFusion(raw?: Partial<HostFusionConfig> | null): HostFusionConfig {
   const src = raw && typeof raw === 'object' ? raw : {};
   const apiOrigin =
@@ -168,6 +178,7 @@ function normalizeHostFusion(raw?: Partial<HostFusionConfig> | null): HostFusion
     hideOnBlur:
       typeof src.hideOnBlur === 'boolean' ? src.hideOnBlur : DEFAULT_HOST_FUSION.hideOnBlur,
     bossKeyMode: src.bossKeyMode === 'redirect' ? 'redirect' : 'mask',
+    bossMaskStyle: normalizeBossMaskStyle(src.bossMaskStyle),
     bossKeyUrl: sanitizeBossUrl(src.bossKeyUrl),
     apiOrigin,
   };

@@ -50,6 +50,7 @@
     "dev:a11y": "node scripts/dev-a11y.mjs",
     "verify:browser": "node scripts/verify-browser.mjs",
     "verify:extension": "node extension/scripts/verify-extension.mjs",
+    "capture:showcase": "node extension/scripts/capture-showcase.mjs",
     "verify": "node scripts/check-architecture.mjs && node scripts/run-tests.mjs && node scripts/check-harness.mjs && node scripts/check-scaffold.mjs && node scripts/typecheck-all.mjs && node scripts/build-all.mjs --skip-typecheck && npm run typecheck:extension && npm run build:extension",
     "probe:reader": "node scripts/probe-reader.mjs"
   },

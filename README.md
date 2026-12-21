@@ -20,13 +20,13 @@
 ---
 
 > **核心体验**：告别高仿 Demo 的「塑料穿帮感」与功能残缺的伪装壳。  
-> 在 **GitHub、飞书云文档/聊天、腾讯文档、钉钉、企业邮箱** 中，保留真实顶栏、侧栏、地址栏与 Favicon，仅在主工作区原地无壳穿插；全系 6 套主题与真实办公宿主共享 **完整发帖、实时标签、Markdown 预览、阅读进度同步** 与 **拟真 CI/Vitest 终端老板键**，所有公共运行时按 ES Chunk 共享，整套 MV3 扩展仅 **1.25 MB**。
+> 在 **GitHub、飞书云文档/聊天、腾讯文档、钉钉、企业邮箱** 中，保留真实顶栏、侧栏、地址栏与 Favicon，仅在主工作区原地无壳穿插；全系 6 套主题与真实办公宿主共享 **完整发帖、实时标签、Markdown 预览、阅读进度同步** 与 **多职业自适应老板键遮罩（默认通用办公周报文档，可选排期表格/开发终端）**，整套 MV3 扩展仅 **1.25 MB**。
 
 ---
 
 ## 为什么选择它
 
-- **极简无破绽伪装（Zero-Tell Stealth）**：真实办公宿主与伪装主题全面去除了显眼的脚本/论坛按钮文案，Excel 与腾讯文档表格以 **全视口空网格 + 实时活动单元格公式栏** 铺满屏幕；站内按下全局老板键 `Alt+B` 不再是突兀白屏，而是 **一秒切换至自适应明暗的开发者 CI/Vitest 构建终端界面**，办公站点则 0ms 无痕还原原生页面。
+- **极简无破绽伪装（Zero-Tell Stealth）**：真实办公宿主与伪装主题全面去除了显眼的脚本/论坛按钮文案，Excel 与腾讯文档表格以 **全视口空网格 + 实时活动单元格公式栏** 铺满屏幕；站内按下全局老板键 `Alt+B` 不再是突兀白屏，而是 **默认切换至通用办公周报文档（可按职业在扩展面板选择周报文档 / 数据排期表 / 开发终端 / 极简空白页，并自动匹配 Excel/Terminal 主题）**，办公站点则 0ms 无痕还原原生页面。
 - **代码嵌入型终端伪装（Terminal TUI）**：独家支持 **Claude Code CLI / OpenAI Codex CLI / Neovim 代码缓冲** 三态切换（快捷键 `1` / `2` / `3`），将帖子与楼层确定性地嵌入 **TypeScript / Rust / Python / Go** 语法高亮代码、连续行号与 JSDoc/Review 注释块中（`l` 切语言、`x` 开关代码嵌入、`b` 切换工程目录树、`n` / `/new` 发起新缓冲话题）。
 - **全主题完整互动（告别「半残阅读器」）**：不再只有 Apple UI 能发帖——通过共享前缀无关 `TopicComposerModal`，**飞书、Word、Excel、企微、终端** 以及 **GitHub / 飞书真实办公宿主** 均支持直接发起新话题/Issue/云文档（含分级版块、实时标签联想、图片粘贴上传、表情贴纸与草稿自动保存）。
 - **Apple UI 液态玻璃控制中心 + 高频快捷隐身条**：Popup 与 Chrome 侧边栏双态同步，首屏内置 **4 键快捷隐身条（隐头像 / 隐表情 / 隐图片 / 防窥水印）**，自动感知当前标签页提供一键穿插与过盾登录态检测；修改任意配置 **零重载原地热同步**。
@@ -120,8 +120,18 @@
       <sub><b>企业微信 (`wecom`) · 纯独立 5.x 三栏 IM（可拖拽分栏）</b></sub>
     </td>
     <td align="center" width="50%">
+      <img src="docs/screenshots/showcase/terminal-list-claude.png" alt="Claude Code Session Picker" /><br />
+      <sub><b>终端 TUI (`terminal`) · 代码嵌入列表、目录树与 Vim 键盘流</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
       <img src="docs/screenshots/showcase/terminal-topic-claude.png" alt="Claude Code CLI Theme" /><br />
-      <sub><b>终端 TUI (`terminal`) · Claude Code / Codex / Neovim 代码嵌入伪装</b></sub>
+      <sub><b>终端 TUI (`terminal`) · Claude Code 代码注释伪装视图</b></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/showcase/terminal-topic-nvim.png" alt="Neovim Code Buffer Theme" /><br />
+      <sub><b>终端 TUI (`terminal`) · Neovim (Tokyo Night) 代码缓冲伪装</b></sub>
     </td>
   </tr>
   <tr>
@@ -130,8 +140,8 @@
       <sub><b>终端 TUI (`terminal`) · OpenAI Codex CLI 真实终端伪装</b></sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/screenshots/showcase/terminal-list-claude.png" alt="Claude Code Session Picker" /><br />
-      <sub><b>终端 TUI (`terminal`) · `/resume` 会话列表与 Vim 键盘流</b></sub>
+      <img src="docs/screenshots/apple-ui/02-topic-sheet-light.png" alt="Apple UI Topic Sheet" /><br />
+      <sub><b>Apple UI · iPadOS 悬浮纸张阅读浮层</b></sub>
     </td>
   </tr>
 </table>
@@ -185,7 +195,7 @@
 | **钉钉网页版** | `im.dingtalk.com/*` | 左侧真实会话列表插入伪装群聊，右侧原地聊天流 |
 | **腾讯企业邮箱** | `exmail.qq.com/*`, `*.exmail.qq.com/*`, `wx.mail.qq.com/*`, `mail.qq.com/*` | 左侧文件夹栏插入「归档周报」，右侧原地收件箱与邮件阅读视图 |
 
-> **极速防穿帮逃生**：任意时刻按 `Alt+B`（全局老板键）、`Esc`、点击宿主任意真实导航/同事聊天/工作表标签，或开启「窗口失焦自动隐身」，真实办公站点 **0ms 还原全部原生页面**，同时 `linux.do` 标签页自动切入拟真 CI/Vitest 构建终端遮罩或跳转预设安全网址。
+> **极速防穿帮逃生**：任意时刻按 `Alt+B`（全局老板键）、`Esc`、点击宿主任意真实导航/同事聊天/工作表标签，或开启「窗口失焦自动隐身」，真实办公站点 **0ms 还原全部原生页面**，同时 `linux.do` 标签页自动切入拟真老板键遮罩（默认通用办公周报文档，可选数据排期表/开发终端/空白页）或跳转预设安全网址。
 
 ---
 
@@ -194,7 +204,7 @@
 | 快捷键 | 作用域 | 功能 |
 | :--- | :--- | :--- |
 | `Alt + M` | 6 大真实办公站点 | 原地开启 / 退出无壳穿插模式 |
-| `Alt + B` | 全局（真实站点 + `linux.do`） | **全局老板键**：办公站点 0ms 还原原页，站内切入拟真构建终端遮罩或跳转 |
+| `Alt + B` | 全局（真实站点 + `linux.do`） | **全局老板键**：办公站点 0ms 还原原页，站内切入通用周报/表格/终端遮罩或跳转 |
 | `Esc` | 真实站点穿插页 / 弹窗 | 逐层关闭浮层，无浮层时退出穿插 |
 | `Q` / `W` / `E` | 站内全主题 + 原版页 | 快捷隐藏头像 / 隐藏表情 / 隐藏楼内图片 |
 | `R` / `H` | 站内全主题 + 原版页 | 快捷切换只看楼主 / 隐藏侧边栏 |

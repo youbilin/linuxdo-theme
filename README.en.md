@@ -20,13 +20,13 @@
 ---
 
 > **Core Experience**: No plastic "demo-looking" overlays and no half-baked read-only shells.  
-> Across **GitHub, Feishu/Lark Docs & Web Chat, Tencent Docs, DingTalk Web, and Enterprise Mail**, the real header, sidebar, URL bar, and favicon stay intact while forum threads blend seamlessly into the main canvas. All 6 standalone themes and workplace hosts now support **full topic creation, live tag search, Markdown preview, and a realistic CI/Vitest build-console boss screen** — bundled into a **1.25 MB** shared-chunk MV3 extension.
+> Across **GitHub, Feishu/Lark Docs & Web Chat, Tencent Docs, DingTalk Web, and Enterprise Mail**, the real header, sidebar, URL bar, and favicon stay intact while forum threads blend seamlessly into the main canvas. All 6 standalone themes and workplace hosts now support **full topic creation, live tag search, Markdown preview, and a multi-persona Boss Mask (defaults to a universal cloud work-report doc, with optional spreadsheet/terminal/blank presets)** — bundled into a **1.25 MB** shared-chunk MV3 extension.
 
 ---
 
 ## Why Use This
 
-- **Zero-Tell Stealth Disguise**: Replaced conspicuous Chinese/forum labels across workplace hosts and disguise themes with native subtle icon triggers; Excel & Tencent Sheet views render **full-viewport empty gridlines with interactive active cell references**; pressing the global Boss Key (`Alt+B`) on `linux.do` snaps to an authentic **light/dark developer CI & Vitest watch console** (never a suspicious blank screen), while workplace tabs restore in **0ms**.
+- **Zero-Tell Stealth Disguise**: Replaced conspicuous Chinese/forum labels across workplace hosts and disguise themes with native subtle icon triggers; Excel & Tencent Sheet views render **full-viewport empty gridlines with interactive active cell references**; pressing the global Boss Key (`Alt+B`) on `linux.do` snaps to a **universal work-report document by default (or automatically matches Excel/Terminal, with 5 presets selectable in Panel -> Hosts: Auto / Work Doc / Schedule Sheet / CI Terminal / Blank)**, while workplace tabs restore in **0ms**.
 - **Code-Embedded Terminal Disguise (`terminal`)**: Switch effortlessly between **Claude Code CLI, OpenAI Codex CLI, and Neovim Buffer** profiles (`1` / `2` / `3`) powered by `codeDisguise.ts` — embedding topic feeds and replies deterministically inside **TypeScript, Rust, Python, or Go** source buffers with continuous line-number gutters (`l` cycles language, `x` toggles code-embed, `b` toggles workspace tree, `n` / `/new` creates a buffer topic).
 - **Full Topic Creation Everywhere**: Extracted a prefix-agnostic `TopicComposerModal` so **Lark, Word, Excel, WeCom, Terminal**, plus **GitHub & Feishu workplace hosts** all support creating topics/issues/docs with hierarchical categories, live tag autocomplete, image paste/upload, emoji/stickers, and autosaved drafts.
 - **Apple UI Liquid Glass Control Center + Quick Stealth Strip**: Popup & Chrome Side Panel with Ceramic Light / Obsidian Dark, a **1-row 4-toggle Quick Stealth Bar** (Hide Avatars / Emojis / Images / Watermark), active-tab host awareness, and zero-remount hot sync across all open tabs.
@@ -120,18 +120,28 @@
       <sub><b>WeCom (`wecom`) · Pure Standalone 5.x 3-Pane IM with Resizers</b></sub>
     </td>
     <td align="center" width="50%">
+      <img src="docs/screenshots/showcase/terminal-list-claude.png" alt="Claude Code Session Picker" /><br />
+      <sub><b>Terminal TUI (`terminal`) · Code-Embedded Dispatch Table & Vim Keys</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
       <img src="docs/screenshots/showcase/terminal-topic-claude.png" alt="Claude Code CLI Theme" /><br />
-      <sub><b>Terminal TUI (`terminal`) · Claude Code / Codex / Neovim Code Disguise</b></sub>
+      <sub><b>Terminal TUI (`terminal`) · Claude Code Comment-Embedded Disguise</b></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/showcase/terminal-topic-nvim.png" alt="Neovim Code Buffer Theme" /><br />
+      <sub><b>Terminal TUI (`terminal`) · Neovim (Tokyo Night) Code Buffer Disguise</b></sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
       <img src="docs/screenshots/showcase/terminal-topic-codex.png" alt="OpenAI Codex CLI Theme" /><br />
-      <sub><b>Terminal TUI (`terminal`) · Authentic OpenAI Codex CLI Disguise</b></sub>
+      <sub><b>Terminal TUI (`terminal`) · OpenAI Codex CLI Disguise</b></sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/screenshots/showcase/terminal-list-claude.png" alt="Claude Code Session Picker" /><br />
-      <sub><b>Terminal TUI (`terminal`) · `/resume` Interactive Session Picker & Vim Keys</b></sub>
+      <img src="docs/screenshots/apple-ui/02-topic-sheet-light.png" alt="Apple UI Topic Sheet" /><br />
+      <sub><b>Apple UI · iPadOS Floating Reader Sheet</b></sub>
     </td>
   </tr>
 </table>
@@ -185,7 +195,7 @@ Keeps real workplace topbars, sidebars, URLs, and favicons intact while swapping
 | **DingTalk Web** | `im.dingtalk.com/*` | Disguised group chat entry in real session list; frameless chat stream |
 | **Enterprise Mail** | `exmail.qq.com/*`, `*.exmail.qq.com/*`, `wx.mail.qq.com/*`, `mail.qq.com/*` | Disguised sidebar archive folder; frameless mail inbox & reader pane |
 
-> **Instant Escape**: Press `Alt+B` (Global Boss Key), `Esc`, click any real workplace nav item / colleague chat / sheet tab, or enable **Auto-Hide on Window Blur**. Real workplace pages restore in **0ms**, while open `linux.do` tabs switch to a realistic CI/Vitest build console mask or redirect to your configured safe URL.
+> **Instant Escape**: Press `Alt+B` (Global Boss Key), `Esc`, click any real workplace nav item / colleague chat / sheet tab, or enable **Auto-Hide on Window Blur**. Real workplace pages restore in **0ms**, while open `linux.do` tabs switch to your chosen Boss Mask (defaulting to a universal work-report doc, or schedule sheet / CI console / blank) or redirect to your configured safe URL.
 
 ---
 
@@ -194,7 +204,7 @@ Keeps real workplace topbars, sidebars, URLs, and favicons intact while swapping
 | Shortcut | Scope | Action |
 | :--- | :--- | :--- |
 | `Alt + M` | 6 Real Workplace Hosts | Toggle frameless in-place fusion |
-| `Alt + B` | Global (Workplaces + `linux.do`) | **Global Boss Key**: 0ms restore on workplaces, realistic CI console mask / redirect on `linux.do` |
+| `Alt + B` | Global (Workplaces + `linux.do`) | **Global Boss Key**: 0ms restore on workplaces, realistic work-doc / sheet / CI mask or redirect on `linux.do` |
 | `Esc` | Active Workplace Fusion / Modals | Close active modal layer, or exit host fusion |
 | `Q` / `W` / `E` | In-Site Themes & Native | Quick-toggle Hide Avatars / Hide Emojis / Hide Post Images |
 | `R` / `H` | In-Site Themes & Native | Quick-toggle OP-Only Mode / Hide Sidebar |

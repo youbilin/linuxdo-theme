@@ -4,12 +4,12 @@
 
 # LINUX DO Theme Studio & Workplace Fusion
 
-**All-Preact Multi-Theme Studio, Frameless Real-Workplace Parasitic Fusion & Manifest V3 Browser Extension for [LINUX DO](https://linux.do/) (Discourse 3.5+)**
+**Zero-Tell Workplace Disguise, Full Topic Creation Across Every Theme & Lightweight 1.25 MB MV3 Extension for [LINUX DO](https://linux.do/)**
 
 [简体中文](README.md) · [English](README.en.md)
 
-[![Manifest V3](https://img.shields.io/badge/Chrome%20%2F%20Edge-Manifest%20V3-0071e3?style=flat-square&logo=googlechrome&logoColor=white)](#quick-start)
-[![Preact 10](https://img.shields.io/badge/UI-Preact%2010%20%2B%20TypeScript-673ab8?style=flat-square&logo=preact&logoColor=white)](#architecture)
+[![Manifest V3](https://img.shields.io/badge/Chrome%20%2F%20Edge-Manifest%20V3%20(1.25%20MB)-0071e3?style=flat-square&logo=googlechrome&logoColor=white)](#quick-start)
+[![Preact 10](https://img.shields.io/badge/UI-Preact%2010%20%2B%20TypeScript-673ab8?style=flat-square&logo=preact&logoColor=white)](#engineering--security-boundaries)
 [![Standalone Themes](https://img.shields.io/badge/Standalone%20Themes-6%20Themes-10b981?style=flat-square)](#6-standalone-preact-themes)
 [![Workplace Hosts](https://img.shields.io/badge/Real--Site%20Fusion-6%20Workplaces-f59e0b?style=flat-square)](#real-workplace-frameless-fusion)
 [![Userscripts](https://img.shields.io/badge/Dual--Build-MV3%20%2B%20Userscripts-24292f?style=flat-square)](#quick-start)
@@ -19,20 +19,19 @@
 
 ---
 
-> **Design Philosophy**: Zero hybridized Frankenstein skins, and zero awkward floating sidebar widgets over your workspace.  
-> Every theme shares one strictly leak-free **`shared/` Preact feature engine** that dual-builds into both a **lazy-loaded Manifest V3 Browser Extension** and **standalone single-file `.user.js` Userscripts**. Across real workplace web apps (GitHub, Feishu/Lark Docs & Messenger, Tencent Docs, DingTalk Web, and Enterprise Mail), a non-destructive **"Keep Real Shell · Hide Canvas · In-Place Slot Mount · 0ms Boss Key Restore"** engine embeds seamlessly inside your real browser tab.
+> **Core Experience**: No plastic "demo-looking" overlays and no half-baked read-only shells.  
+> Across **GitHub, Feishu/Lark Docs & Web Chat, Tencent Docs, DingTalk Web, and Enterprise Mail**, the real header, sidebar, URL bar, and favicon stay intact while forum threads blend seamlessly into the main canvas. All 6 standalone themes and workplace hosts now support **full topic creation, live tag search, Markdown preview, and a realistic CI/Vitest build-console boss screen** — bundled into a **1.25 MB** shared-chunk MV3 extension.
 
 ---
 
-## Key Highlights
+## Why Use This
 
-- **Apple UI Liquid Glass Control Center (Popup + Adaptive Chrome Side Panel)**: Ceramic Light & Obsidian Dark UI with an active-tab context banner (auto-detecting Feishu/GitHub/Tencent/DingTalk/Mail/LINUX DO for 1-click toggle & session probe). Live-switches across **Native Discourse + 6 standalone themes**, hot-reloads settings in-place with **zero remount**, and keeps inactive themes at **0 bytes of runtime memory**.
-- **6 Real-Workplace Frameless Hosts + Cross-Site Reading Relay**: Seamless in-place fusion across **GitHub**, **Feishu / Lark Cloud Docs** (any tenant subdomain like `*.feishu.cn` / `*.larkoffice.com`), **Feishu Web Messenger**, **Tencent / WeCom Docs** (Spreadsheet + Document), **DingTalk Web**, and **Enterprise Mail**. Leaves **zero `localStorage` traces** on workplace domains, proxies post images via Service Worker (bypassing strict host `img-src` CSP without leaking Referer), and seamlessly relays your open topic, floor, scroll offset & unsent reply draft across workplaces (`Alt+M` / `Alt+B`).
-- **0ms Zero-Flash Prepaint & Browser-Wide Boss Key (MV3 `chrome.commands`)**: Synchronously shields `linux.do` at `document_start` (auto-releasing on Cloudflare challenges) to eliminate un-disguised flash; browser-level `Alt+B` works even when focus is in the address bar, DevTools, or unrelated tabs.
-- **Local Read-Later Queue & Opt-In Sharded Cloud Sync**: Save topics inside any embedded workplace view without touching browser bookmarks and reopen them directly in-place; opt-in `chrome.storage.sync` automatically shards preferences & governance lists under Chrome's 8 KB/item quota while keeping reading relay traces strictly local.
-- **6 Pure Standalone Preact Themes (Zero UI Hybridization)**: **Apple UI**, **Feishu/Lark Cloud Docs**, **Microsoft Word**, **Excel Spreadsheet** (Tencent Docs / MS Excel dual skins), **Standalone WeCom 5.x**, and **Terminal TUI** (Claude Code / Codex dual palettes) — complete with 1:1 custom vector icons and authentic tab favicon & title disguise.
-- **16 Shared Engine Capabilities + Category Level Sub-Filters**: Built once in `shared/` and reused everywhere — including **hierarchical category & level filtering** (e.g. `All levels / Lv1 / Lv2 / Lv3` under parent categories), user blacklist, multi-tag colored user notes, ReDoS-safe keyword filter, automatic spam-reply folding, watch-keyword highlighting, sequential pagination with middle-gap expansion (`PostGapBar`), zoom/rotate lightbox, anti-shoulder-surf watermark, quote-jump stack, native polls, and TL3 read-timing sync.
-- **Honest Security, CF-Safe Pacing & Auto-Resume**: Strict origin allowlist (`linux.do` / `idcflare.com` only) with per-origin concurrency caps (max 2 API / 2 media + gentle pacing) and automatic CF/429 circuit-breaker cooldowns. On Cloudflare Turnstile challenges, it pauses cleanly with **zero bypass attempts** and automatically resumes all workplace tabs the moment you finish verifying on `linux.do`.
+- **Zero-Tell Stealth Disguise**: Replaced conspicuous Chinese/forum labels across workplace hosts and disguise themes with native subtle icon triggers; Excel & Tencent Sheet views render **full-viewport empty gridlines with interactive active cell references**; pressing the global Boss Key (`Alt+B`) on `linux.do` snaps to an authentic **light/dark developer CI & Vitest watch console** (never a suspicious blank screen), while workplace tabs restore in **0ms**.
+- **Code-Embedded Terminal Disguise (`terminal`)**: Switch effortlessly between **Claude Code CLI, OpenAI Codex CLI, and Neovim Buffer** profiles (`1` / `2` / `3`) powered by `codeDisguise.ts` — embedding topic feeds and replies deterministically inside **TypeScript, Rust, Python, or Go** source buffers with continuous line-number gutters (`l` cycles language, `x` toggles code-embed, `b` toggles workspace tree, `n` / `/new` creates a buffer topic).
+- **Full Topic Creation Everywhere**: Extracted a prefix-agnostic `TopicComposerModal` so **Lark, Word, Excel, WeCom, Terminal**, plus **GitHub & Feishu workplace hosts** all support creating topics/issues/docs with hierarchical categories, live tag autocomplete, image paste/upload, emoji/stickers, and autosaved drafts.
+- **Apple UI Liquid Glass Control Center + Quick Stealth Strip**: Popup & Chrome Side Panel with Ceramic Light / Obsidian Dark, a **1-row 4-toggle Quick Stealth Bar** (Hide Avatars / Emojis / Images / Watermark), active-tab host awareness, and zero-remount hot sync across all open tabs.
+- **6 Real-Workplace Frameless Hosts + Cross-Site Relay**: Covers **GitHub**, **Feishu / Lark Cloud Docs** (`*.feishu.cn` / `*.larkoffice.com`), **Feishu Web Messenger**, **Tencent / WeCom Docs** (Sheet + Doc), **DingTalk Web**, and **Enterprise Mail**. Leaves **zero `localStorage` traces** on workplace domains, proxies images via Service Worker without leaking Referer, and relays open topics, scroll offsets, and unsent reply drafts across hosts.
+- **Shared-Chunk Lightweight MV3 Build (1.25 MB)**: Shared `preact`, `shared-core`, and `ui` ES chunks are reused across all 6 themes and 5 hosts (cutting total unpacked extension size by **77%**), keeping inactive themes and dormant hosts at **0 bytes of UI memory**, with `0ms` prepaint shielding on `linux.do` (auto-releasing on Cloudflare challenges).
 
 ---
 
@@ -122,7 +121,7 @@
     </td>
     <td align="center" width="50%">
       <img src="docs/screenshots/showcase/terminal-topic-claude.png" alt="Claude Code CLI Theme" /><br />
-      <sub><b>Terminal TUI (`terminal`) · Authentic Claude Code v2.1 CLI Disguise</b></sub>
+      <sub><b>Terminal TUI (`terminal`) · Claude Code / Codex / Neovim Code Disguise</b></sub>
     </td>
   </tr>
   <tr>
@@ -138,12 +137,12 @@
 </table>
 
 <details>
-<summary>Expand more <strong>Apple UI</strong> screenshots (Floating Reader / 54-Category Mega Menu / ⌘K Spotlight / Connect TL Progress / Dark Mode)</summary>
+<summary>Expand more <strong>Apple UI</strong> screenshots (Floating Reader / Category Mega Menu / ⌘K Spotlight / Connect TL Progress / Dark Mode)</summary>
 <br />
 <table>
   <tr>
     <td align="center" width="50%"><img src="docs/screenshots/apple-ui/02-topic-sheet-light.png" alt="Topic Sheet Light" /><br /><sub>iPadOS Floating Topic Reader</sub></td>
-    <td align="center" width="50%"><img src="docs/screenshots/apple-ui/03-category-mega-menu.png" alt="Category Mega Menu" /><br /><sub>54-Category Mega Menu</sub></td>
+    <td align="center" width="50%"><img src="docs/screenshots/apple-ui/03-category-mega-menu.png" alt="Category Mega Menu" /><br /><sub>Category Mega Menu</sub></td>
   </tr>
   <tr>
     <td align="center" width="50%"><img src="docs/screenshots/apple-ui/05-spotlight.png" alt="Spotlight" /><br /><sub>⌘K Global Spotlight Search</sub></td>
@@ -160,83 +159,53 @@
 
 ## 6 Standalone Preact Themes
 
-> Built 100% in Preact with zero UI cross-contamination. Every theme inherits all 16 shared capabilities, sequential floor pagination, and click-to-open user profile cards.
+> Built 100% in Preact with zero UI cross-contamination. Every theme inherits all 16 shared capabilities, level subcategory filters, topic creation, sequential floor pagination, and user profile cards.
 
 | Theme ID | Display Name | Visual Highlights | Upstream Inspiration | Standalone Userscript |
 | :--- | :--- | :--- | :--- | :--- |
-| `apple-ui` | **Apple UI** | Ceramic Light / Obsidian Dark Liquid Glass, floating reader sheet, native Chat, LDC Credit & Connect TL progress | Original | `themes/apple-ui/dist/linuxdo-apple-ui.user.js` |
-| `lark` | **Feishu / Lark Docs** | Cloud Drive table, continuous paper document, yellow owner callouts, 1:1 SVG icons, authentic favicon & title disguise | [`starwingcc/linuxdo-lark-ui`](https://github.com/starwingcc/linuxdo-lark-ui) | `themes/lark/dist/linuxdo-lark.user.js` |
-| `word` | **Word Document** | Classic blue titlebar, grouped Ribbon tabs, outline navigation pane, 980px A4 paper, 24px status bar | [`gbxhq/discourse-word-ui`](https://github.com/gbxhq/discourse-word-ui) | `themes/word/dist/linuxdo-word.user.js` |
-| `excel` | **Excel Spreadsheet** | Tencent Docs & MS Excel dual skins, `A–E` column headers & row numbers, formula bar, metadata columns, Boost comments | [`urzeye/tampermonkey-scripts`](https://github.com/urzeye/tampermonkey-scripts) | `themes/excel/dist/linuxdo-excel.user.js` |
-| `wecom` | **WeCom** | Pure standalone WeCom 5.x 3-pane IM (no 3-in-1 hybrid), draggable pane resizers, compact image previews | [`czm15053/linuxdo-idea-ui`](https://github.com/czm15053/linuxdo-idea-ui) | `themes/wecom/dist/linuxdo-wecom.user.js` |
-| `terminal` | **Terminal TUI** | Claude Code & Codex CLI dual palettes, Vim keyboard navigation, collapsible Thinking blocks, inline `[img]` preview toggles | [`czm15053/linuxdo-idea-ui`](https://github.com/czm15053/linuxdo-idea-ui) | `themes/terminal/dist/linuxdo-terminal.user.js` |
+| `apple-ui` | **Apple UI** | Ceramic Light / Obsidian Dark Liquid Glass, unread row accent strips, floating reader sheet, Chat, LDC Credit & Connect TL progress | Original | `themes/apple-ui/dist/linuxdo-apple-ui.user.js` |
+| `lark` | **Feishu / Lark Docs** | Cloud Drive table, continuous paper document, yellow owner callouts, top breadcrumb & document creation | [`starwingcc/linuxdo-lark-ui`](https://github.com/starwingcc/linuxdo-lark-ui) | `themes/lark/dist/linuxdo-lark.user.js` |
+| `word` | **Word Document** | Classic blue titlebar, dense grouped Ribbon tabs, outline navigation pane, 980px A4 paper, 24px status bar | [`gbxhq/discourse-word-ui`](https://github.com/gbxhq/discourse-word-ui) | `themes/word/dist/linuxdo-word.user.js` |
+| `excel` | **Excel Spreadsheet** | Tencent Docs & MS Excel dual skins, full-viewport empty gridlines, live active-cell formula bar, metadata columns | [`urzeye/tampermonkey-scripts`](https://github.com/urzeye/tampermonkey-scripts) | `themes/excel/dist/linuxdo-excel.user.js` |
+| `wecom` | **WeCom** | Pure standalone WeCom 5.x 3-pane IM, draggable pane resizers, group name disguise, new discussion composer | [`czm15053/linuxdo-idea-ui`](https://github.com/czm15053/linuxdo-idea-ui) | `themes/wecom/dist/linuxdo-wecom.user.js` |
+| `terminal` | **Terminal TUI** | Claude Code / Codex / Neovim profiles + TS/Rust/Py/Go code-embedded buffer disguise, workspace tree & Vim keys | [`czm15053/linuxdo-idea-ui`](https://github.com/czm15053/linuxdo-idea-ui) | `themes/terminal/dist/linuxdo-terminal.user.js` |
 
 ---
 
 ## Real-Workplace Frameless Fusion
 
-Powered by a **3-Tier Resilient Slot Engine** (*Tier 1 Semantic Container Swap → Tier 2 Geometric Chrome-Aware Overlay → Tier 3 0ms Non-Destructive Restore*):
+Keeps real workplace topbars, sidebars, URLs, and favicons intact while swapping only the canvas in-place:
 
 | Workplace Host | Matched Domains (Wildcard Multi-Tenant) | Embedded Appearance & Trigger |
 | :--- | :--- | :--- |
-| **GitHub** | `github.com/*` | Subtle `Notes` UnderlineNav tab or `Alt+M`; auto-synced Primer Issues & thread view |
-| **Feishu / Lark Cloud Docs** | `*.feishu.cn/*`, `*.larkoffice.com/*`, `*.larksuite.com/*` | Disguised sidebar item or `Alt+M`; frameless continuous cloud doc canvas |
+| **GitHub** | `github.com/*` | Subtle `Notes` UnderlineNav tab or `Alt+M`; Primer Issues, `New issue` composer & thread view |
+| **Feishu / Lark Cloud Docs** | `*.feishu.cn/*`, `*.larkoffice.com/*`, `*.larksuite.com/*` | Disguised sidebar item or `Alt+M`; frameless continuous cloud doc canvas & doc creation |
 | **Feishu Web Messenger** | `*.feishu.cn/next/messenger*`, `*.larkoffice.com/next/messenger*` | Disguised group chat in real left conversation list; frameless chat pane on the right |
-| **Tencent / WeCom Docs** | `docs.qq.com/*`, `*.docs.qq.com/*`, `doc.weixin.qq.com/*` | Hides sheet `<canvas>` via bottom `Sheet_Notes` tab (Excel grid), or frameless A4 paper on `/doc` |
+| **Tencent / WeCom Docs** | `docs.qq.com/*`, `*.docs.qq.com/*`, `doc.weixin.qq.com/*` | Hides sheet `<canvas>` via bottom `Sheet_Notes` tab (full-viewport Excel grid), or A4 paper on `/doc` |
 | **DingTalk Web** | `im.dingtalk.com/*` | Disguised group chat entry in real session list; frameless chat stream |
 | **Enterprise Mail** | `exmail.qq.com/*`, `*.exmail.qq.com/*`, `wx.mail.qq.com/*`, `mail.qq.com/*` | Disguised sidebar archive folder; frameless mail inbox & reader pane |
 
-> **Instant Escape**: Press `Alt+B` (Global Boss Key), `Esc`, click any real workplace nav item / colleague chat / sheet tab, or enable **Auto-Hide on Window Blur**. Real workplace pages restore in **0ms**, while open `linux.do` tabs simultaneously activate a neutral mask or redirect to your configured safe URL.
+> **Instant Escape**: Press `Alt+B` (Global Boss Key), `Esc`, click any real workplace nav item / colleague chat / sheet tab, or enable **Auto-Hide on Window Blur**. Real workplace pages restore in **0ms**, while open `linux.do` tabs switch to a realistic CI/Vitest build console mask or redirect to your configured safe URL.
 
 ---
 
-## 16 Shared Engine Capabilities
+## Keyboard Shortcuts
 
-Implemented once inside `shared/runtime/` and `shared/features/` with deterministic LIFO `Scope` teardown and a single rAF-coalesced `MutationObserver`:
-
-- **Stealth Display Controls**: Hide Avatars (`Q`), Hide Emojis as `[alt]` (`W`), Collapse Post Images to clickable `[img]` (`E`), Hide User Titles / Sidebar (`H`) / Topic Map, Compact & Wide Modes, Font Size Offset (`-4` to `+4px`), Image Max-Width Slider.
-- **Content Governance**: User Blacklist (fold or remove), Multi-Tag Colored User Notes, Keyword & Regex Mute Filter (with ReDoS protection), Auto-Fold Short Spam Replies, Watch-Keyword Highlighting, Highlight OP & OP-Only Mode (`R`).
-- **Reading & Interaction**: Zoom/Pan/Rotate Image Lightbox, Quote-Jump Return Stack, Sequential Pagination + Middle-Gap Loader (`PostGapBar`), Built-in Polls (`PollCard`), Clickable User Profile Popovers (`UserCardPopover`), Open-in-New-Tab Bypass, Accurate Visible-Floor Read Timing Sync (TL3), Anti-Shoulder-Surf Watermark, Dynamic Shortcuts, and JSON Backup/Restore.
-
----
-
-## Architecture
-
-```mermaid
-flowchart LR
-  subgraph Shared["shared/ Unified Engine (Preact + TS)"]
-    API["Discourse API / Pluggable HttpTransport"]
-    Store["StorageBackend (Cross-Chunk Bridge)"]
-    Feat["16 Shared Features + LIFO Scope"]
-    Hooks["useThemeShell / useTopicReader / PostGapBar"]
-  end
-
-  subgraph Userscripts["Standalone Userscripts (.user.js)"]
-    T1["apple-ui / lark / word / excel / wecom / terminal"]
-  end
-
-  subgraph MV3["Chrome / Edge Manifest V3 Extension"]
-    SW["Service Worker (Config Sync + Allowlisted Proxy + Global Boss Key)"]
-    Panel["Apple UI Control Panel (Popup / Side Panel)"]
-    Content["content.js (In-Site Lazy Host)"]
-    HostBoot["host-boot.js (Dormant Workplace Boot + Slot Engine)"]
-    Chunks["Lazy ES Chunks: themes/*.js & hosts/*.js"]
-  end
-
-  Shared --> Userscripts
-  Shared --> MV3
-  Panel <--> SW
-  Content <--> SW
-  HostBoot <--> SW
-  Content -. Lazy Import .-> Chunks
-  HostBoot -. On Activation .-> Chunks
-```
+| Shortcut | Scope | Action |
+| :--- | :--- | :--- |
+| `Alt + M` | 6 Real Workplace Hosts | Toggle frameless in-place fusion |
+| `Alt + B` | Global (Workplaces + `linux.do`) | **Global Boss Key**: 0ms restore on workplaces, realistic CI console mask / redirect on `linux.do` |
+| `Esc` | Active Workplace Fusion / Modals | Close active modal layer, or exit host fusion |
+| `Q` / `W` / `E` | In-Site Themes & Native | Quick-toggle Hide Avatars / Hide Emojis / Hide Post Images |
+| `R` / `H` | In-Site Themes & Native | Quick-toggle OP-Only Mode / Hide Sidebar |
+| `1` / `2` / `3` / `l` / `x` / `b` / `n` | Terminal TUI (`terminal`) | Switch Claude / Codex / Neovim · Cycle TS/RS/PY/GO · Code-embed · Explorer tree · New buffer |
+| `/` or `⌘K` | In-Site Themes | Open quick search |
 
 ---
 
 ## Quick Start
 
-### Option 1: Load the Manifest V3 Browser Extension (Recommended)
+### Option 1: Load the Manifest V3 Browser Extension (Recommended — 1.25 MB Total)
 
 ```bash
 # 1. Clone & install dependencies (Node.js >= 20)
@@ -244,10 +213,10 @@ git clone https://github.com/youbilin/linuxdo-theme.git
 cd linuxdo-theme
 npm install
 
-# 2. Build the MV3 extension into extension/dist/
+# 2. Build the MV3 extension into extension/dist/ (shared ES chunks split automatically)
 npm run build:extension
 
-# 3. Package submission-ready Chrome Web Store & Edge Add-ons release bundles into release/
+# 3. Package Chrome Web Store & Edge Add-ons release archives into release/
 npm run pack:extension
 ```
 
@@ -266,43 +235,65 @@ Install any standalone bundle directly into Tampermonkey, Violentmonkey, or Scri
 
 ---
 
-## Keyboard Shortcuts
+## Engineering & Security Boundaries
 
-| Shortcut | Scope | Action |
-| :--- | :--- | :--- |
-| `Alt + M` | 6 Real Workplace Hosts | Toggle frameless in-place fusion |
-| `Alt + B` | Global (Workplaces + `linux.do`) | **Global Boss Key**: 0ms restore on workplaces, mask/redirect on `linux.do` |
-| `Esc` | Active Workplace Fusion / Modals | Close active modal layer, or exit host fusion |
-| `Q` / `W` / `E` | In-Site Themes & Native | Quick-toggle Hide Avatars / Hide Emojis / Hide Post Images |
-| `R` / `H` | In-Site Themes & Native | Quick-toggle OP-Only Mode / Hide Sidebar |
-| `/` or `⌘K` | In-Site Themes | Open quick search |
+<details>
+<summary>Expand: 16 Shared Capabilities, Shared-Chunk MV3 Architecture, CF-Safe Pacing & Verification Commands</summary>
 
----
+<br />
 
-## Development & Verification
+```mermaid
+flowchart LR
+  subgraph Shared["shared/ Unified Engine (Preact + TS)"]
+    API["Discourse API / Pluggable HttpTransport"]
+    Store["StorageBackend (Cross-Chunk Bridge)"]
+    Feat["16 Shared Features + LIFO Scope"]
+    Hooks["useThemeShell / TopicComposerModal / PostGapBar"]
+  end
+
+  subgraph Userscripts["Standalone Userscripts (.user.js)"]
+    T1["apple-ui / lark / word / excel / wecom / terminal"]
+  end
+
+  subgraph MV3["Chrome / Edge Manifest V3 Extension (1.25 MB)"]
+    SW["Service Worker (Config Sync + Allowlisted Proxy + Global Boss Key)"]
+    Panel["Apple UI Control Panel (Popup / Side Panel)"]
+    Content["content.js (In-Site 0ms Prepaint + Lazy Host)"]
+    HostBoot["host-boot.js (Dormant Workplace Boot + 3-Tier Slot Engine)"]
+    Chunks["Shared ES Chunks (chunks/*.js) + Lazy Entries (themes/*.js & hosts/*.js)"]
+  end
+
+  Shared --> Userscripts
+  Shared --> MV3
+  Panel <--> SW
+  Content <--> SW
+  HostBoot <--> SW
+  Content -. Lazy Import .-> Chunks
+  HostBoot -. On Activation .-> Chunks
+```
+
+- **16 Shared Capabilities & Deterministic Cleanup**: Driven by LIFO `Scope` disposal and a single rAF-coalesced `MutationObserver` — covering stealth toggles (avatars/emojis/images/sidebar, font & image width sliders), content governance (blacklist, colored user notes, ReDoS-safe keyword/regex filters, spam folding, watch highlights, OP-only mode), and reading/sync enhancements (zoom/rotate lightbox, quote-jump stack, sequential pagination with `PostGapBar`, polls, user cards, TL3 read-timing sync, anti-shoulder-surf watermark, local Read-Later queue, and opt-in `chrome.storage.sync` sharding).
+- **Zero-Compromise Security & CF Pacing**: Strict Service Worker origin allowlist (`linux.do` / `idcflare.com` only), per-origin concurrency caps (max 2 API / 2 media + request pacing), and automatic CF/429 circuit-breaker cooldowns. Never attempts to bypass Cloudflare Turnstile — pauses cleanly and auto-resumes all workplace tabs once you verify on `linux.do`.
 
 ```bash
 # List all auto-discovered themes
 npm run theme:list
 
-# Full verification gate: architecture check + unit tests + harness/scaffold checks + typecheck + build (all themes & MV3 extension)
+# Full verification gate: architecture check + 65 unit tests + harness/scaffold checks + typecheck + build (all themes & MV3 extension)
 npm run verify
 
-# End-to-end real Chromium MV3 extension verification (all themes, 6 workplace hosts & global boss key)
+# Real Chromium MV3 E2E verification (21 assertions covering all themes, workplace hosts, cross-site relay & global boss key)
 npm run verify:extension
 
-# Develop or build a single theme
-npm run dev:theme -- lark
+# Develop, build, or scaffold a theme
+npm run dev:theme -- terminal
 npm run build -- --theme=excel
-
-# Scaffold a brand-new theme with built-in contract validation
 npm run theme:create -- my-theme "My Theme" --verify
 ```
 
-Further documentation:
-- [Architecture Guide (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md)
-- [Theme Authoring Guide (`docs/THEME-AUTHORING.md`)](docs/THEME-AUTHORING.md)
-- [V2 Runtime & Host Fusion Design (`docs/DESIGN-V2.md`)](docs/DESIGN-V2.md)
+Further documentation: [Architecture Guide (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md) · [Theme Authoring Guide (`docs/THEME-AUTHORING.md`)](docs/THEME-AUTHORING.md) · [V2 Runtime & Host Fusion Design (`docs/DESIGN-V2.md`)](docs/DESIGN-V2.md)
+
+</details>
 
 ---
 
